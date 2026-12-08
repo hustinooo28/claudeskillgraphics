@@ -18,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
@@ -324,7 +325,10 @@ private val BAR_GAP = 12.dp
 @Composable
 private fun BottomBar(current: Route, menuOpen: Boolean, onTab: (Route) -> Unit, onFab: () -> Unit, onPick: (Sheet) -> Unit) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val pill = if (dark) Color(0xFF262626) else Color(0xFF151515)
+    // Light mode: white pill with a hairline. Dark mode: charcoal pill.
+    val pill = if (dark) Color(0xFF262626) else Color.White
+    val pillEdge = if (dark) Color(0xFF333333) else Color(0xFFE6E6E6)
+    val closeBg = if (dark) Color(0xFF262626) else Color(0xFF151515)
     val panel = MaterialTheme.colorScheme.surfaceContainer
     val p = remember { Animatable(if (menuOpen) 1f else 0f) }
     LaunchedEffect(menuOpen) { p.animateTo(if (menuOpen) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f)) }
@@ -352,15 +356,15 @@ private fun BottomBar(current: Route, menuOpen: Boolean, onTab: (Route) -> Unit,
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.weight(1f).height(BAR_H).clip(CircleShape).background(pill).padding(6.dp),
+                Modifier.weight(1f).height(BAR_H).clip(CircleShape).background(pill).border(1.dp, pillEdge, CircleShape).padding(6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                tabs.forEach { t -> TabItem(t, current == t.route) { onTab(t.route) } }
+                tabs.forEach { t -> TabItem(t, current == t.route, dark) { onTab(t.route) } }
             }
             Spacer(Modifier.width(10.dp))
             Box(
                 Modifier.size(BAR_H).pressable(scaleTo = 0.88f, feedback = {}, onClick = onFab)
-                    .clip(CircleShape).then(if (menuOpen) Modifier.background(pill) else Modifier.background(Palette.Gradient)),
+                    .clip(CircleShape).then(if (menuOpen) Modifier.background(closeBg) else Modifier.background(Palette.Gradient)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Outlined.Add, "Quick add", tint = Color.White,
@@ -371,9 +375,11 @@ private fun BottomBar(current: Route, menuOpen: Boolean, onTab: (Route) -> Unit,
 }
 
 @Composable
-private fun TabItem(t: Tab, selected: Boolean, onClick: () -> Unit) {
-    val bg by animateColorAsState(if (selected) Color.White.copy(alpha = 0.16f) else Color.Transparent, tween(220), label = "tabBg")
-    val c by animateColorAsState(if (selected) Color.White else Color(0xFF8E8E8E), tween(220), label = "tabC")
+private fun TabItem(t: Tab, selected: Boolean, dark: Boolean, onClick: () -> Unit) {
+    val activeBg = if (dark) Color.White.copy(alpha = 0.16f) else extra.tint
+    val activeFg = if (dark) Color.White else MaterialTheme.colorScheme.primary
+    val bg by animateColorAsState(if (selected) activeBg else Color.Transparent, tween(220), label = "tabBg")
+    val c by animateColorAsState(if (selected) activeFg else Color(0xFF8E8E8E), tween(220), label = "tabC")
     Row(
         Modifier.fillMaxHeight().pressable(scaleTo = 0.9f, feedback = { it.select() }, onClick = onClick)
             .clip(CircleShape).background(bg).animateContentSize(Motion.soft()).padding(horizontal = 13.dp),

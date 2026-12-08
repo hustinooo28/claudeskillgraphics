@@ -1,6 +1,6 @@
 {
-  "version": "1.0.0",
+  "version": "1.0.1",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "51f8f97e33ba136d73eff96bddae53dc5a3b5cb04b9bcbe58c68b14624a2a4f1",
-  "notes": "First release: wallets, pay plans, savings goals, widgets, GitHub updates."
+  "sha256": "ccd3c0f9626968594b5308d8796f8165e2362b53c06aebe56ecf7c4198898af9",
+  "notes": "Light-mode tab bar: white pill with an orange active tab."
 }

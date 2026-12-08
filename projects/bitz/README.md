@@ -26,7 +26,7 @@ Bitz is a private, on-device budget planner for Android. It tracks your wallets,
 
 **[Download Bitz (bitz.apk)](https://github.com/hustinooo28/claudeskillgraphics/raw/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk)**. It runs on Android 8.0 or newer.
 
-SHA-256: `51f8f97e33ba136d73eff96bddae53dc5a3b5cb04b9bcbe58c68b14624a2a4f1` · signing certificate SHA-256: `d3c1753ad9b4bb0e61b2c0bff7ed7bf64f1bfed4104cf003c2ca0ef730631d5e`
+SHA-256: `ccd3c0f9626968594b5308d8796f8165e2362b53c06aebe56ecf7c4198898af9` · signing certificate SHA-256: `d3c1753ad9b4bb0e61b2c0bff7ed7bf64f1bfed4104cf003c2ca0ef730631d5e`
 
 1. Open the link on your phone and download `bitz.apk`.
 2. Open the file. If Android asks, allow your browser or Files app to "install unknown apps".
