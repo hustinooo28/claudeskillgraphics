@@ -22,7 +22,7 @@ loans / pay-later plans, savings goals and online orders. It never sends money, 
 **Therefore Bitz v1 uses only these safe channels:**
 
 1. **Manual entry** (always available).
-2. **On-device notification reading, opt-in per app.** Bitz reads notifications those apps already show the user, and only on the phone. The user confirms every suggestion. There is no login, no credentials and no scraping.
+2. **Share-in or paste, one message at a time.** The user shares (Android Share → Bitz) or pastes a receipt or reminder. Bitz parses it on the phone and the user confirms every suggestion. There is no login, no credentials, no scraping and no background reading. (Through v1.0.1 this was a notification listener. It was removed in v1.0.2 because Play Protect blocks sideloaded finance apps that hold notification access. See §5.)
 3. **(Planned) File import** of statements or CSVs the user downloads themselves.
 4. **(Optional, later) E-receipts by email.** Only via OAuth with a read-only, narrowly-scoped mail permission and explicit consent. This means a backend and a Google security review. Treat it as a separate project.
 
@@ -32,9 +32,10 @@ loans / pay-later plans, savings goals and online orders. It never sends money, 
 
 ## 1. Architecture as built (v1.0)
 
-- **Local-only data.** There are no accounts, no server and no cloud. The one network use is the opt-out update check (`update/Updater.kt`): it reads this repo's public GitHub Releases over HTTPS and sends no user data. The downloaded APK must match its published SHA-256 and the installed app's signing key before it reaches the system installer. The `INTERNET` permission exists only for this, so user data still never leave the phone through Bitz.
+- **Local-only data.** There are no accounts, no server and no cloud. The one network use is the opt-out update check (`update/Updater.kt`): it reads `release/latest.json` from this repo over HTTPS and sends no user data. If a newer version exists, Bitz opens the APK link in the browser, and the user installs it like the first time. Android refuses an update not signed with the same key. Bitz holds no `REQUEST_INSTALL_PACKAGES` permission. The `INTERNET` permission exists only for this, so user data never leaves the phone through Bitz.
 - **Storage:** one data file, encrypted with **AES-256-GCM**. The key is generated in and never leaves the **Android Keystore** (hardware-backed on most devices). See `data/Vault.kt`.
-- **Notification capture:** `link/Capture.kt` holds a `NotificationListenerService`. It runs only after the user grants Android's *Notification access* **and** consents per source inside Bitz.
+- **Message share-in:** `link/Capture.kt` (`ShareIn`) handles text the user shares to `MainActivity` (`ACTION_SEND`, `text/plain`) or pastes. Input is capped at 2,000 characters, screened by `Parser.isSensitive()`, redacted, and stored as an Inbox suggestion. There is no listener service, no SMS permission and no accessibility service.
+- **Backup restore** (`Repo.importJson`) checks the file before use: size cap, finite and bounded numbers, string and list limits, nesting depth, and inbox snippets re-screened and re-redacted.
 - **No third-party SDKs** for analytics, ads, crash reporting or attribution. Dependencies are AndroidX, Jetpack Compose, kotlinx.serialization and AndroidX Biometric only.
 
 Items in the table below marked **Server** only apply if you later add cloud sync, a web dashboard, email import or Open Finance. They are written so you're ready when that happens.
@@ -50,10 +51,10 @@ Status: ✅ built in v1.0 · 🟡 partial · ⏳ to do · 🖥 only needed with 
 
 | # | Feature | Why | How (Bitz) | Pri | Status |
 |---|---|---|---|---|---|
-| A1 | Never collect MPIN, OTP or passwords; no scraping and no login on the user's behalf | Credential handling makes you a takeover vector and breaches platform terms | No credential fields exist anywhere. There is no network code. The in-app copy states it plainly. | M | ✅ |
-| A2 | OTP / credential-message blocker | The listener *receives* every notification, including OTP SMS | `Parser.isSensitive()` drops anything matching OTP, one-time, verification code, MPIN, PIN, password, login, new device, "do not share" or "huwag ibigay", **before** any parsing or storage | M | ✅ |
+| A1 | Never collect MPIN, OTP or passwords; no scraping and no login on the user's behalf | Credential handling makes you a takeover vector and breaches platform terms | No credential fields exist anywhere. The only network code is the HTTPS update check. The in-app copy states it plainly. | M | ✅ |
+| A2 | OTP / credential-message blocker | A user may share or paste an OTP message by mistake | `Parser.isSensitive()` drops anything matching OTP, one-time, verification code, MPIN, PIN, password, login, new device, "do not share" or "huwag ibigay", **before** any parsing or storage | M | ✅ |
 | A3 | Allowlist of sources | Limit what's processed to money apps | Package-name hints (gcash, gotyme, shopee, tiktok, maya, lazada). SMS apps only when the text names a linked source. Everything else is ignored in memory. | M | ✅ |
-| A4 | Per-source opt-in (default **off**) | Consent must be specific | No source is enabled by default. A consent dialog per source explains what's read, what's kept and for how long, and how to unlink. | M | ✅ |
+| A4 | User-initiated only | Consent must be specific | Bitz sees a message only when the user shares or pastes it. No background reading of any kind. | M | ✅ |
 | A5 | Human-in-the-loop | Parsing can be wrong. Nothing should change money records silently. | Captures land in an **Inbox**. The user taps "Log expense", "Add pay plan" or similar, which opens a pre-filled form they confirm. | M | ✅ |
 | A6 | Statement / CSV import | Gives users without notifications a reliable path | A Storage Access Framework file picker, parsed on the device, with a preview before import. Formats must be confirmed per provider. | S | ⏳ |
 | A7 | E-receipt import from email | Covers orders from Shopee, Lazada and TikTok | Gmail API OAuth with the narrowest read scope plus a label or query filter. Needs a backend or on-device OAuth, and a Google restricted-scope security assessment. 🔎 Verify Google's current requirements. | N | 🖥 ⏳ |
@@ -84,8 +85,8 @@ Status: ✅ built in v1.0 · 🟡 partial · ⏳ to do · 🖥 only needed with 
 
 | # | Feature | Why | How | Pri | Status |
 |---|---|---|---|---|---|
-| C1 | Separate consent per account and purpose | Consent must be freely given, specific and informed (DPA §3(b)) | A dialog per source with purpose, data read, data kept, retention and "never" list. The timestamp is stored. | M | ✅ |
-| C2 | Unlink anytime, deleting imported data | Right to withdraw consent and to erasure | Wallets → toggle off → "Unlink & delete" removes the source, its consent and all its captures | M | ✅ |
+| C1 | Consent per message | Consent must be freely given, specific and informed (DPA §3(b)) | Each share or paste is a deliberate act, and each suggestion needs a tap to confirm. The Wallets card explains what is read and kept. | M | ✅ |
+| C2 | Delete per source anytime | Right to erasure | Wallets → Clear removes every Inbox item from that source | M | ✅ |
 | C3 | Export (portability) | Right to data portability (DPA §18) | Settings → Export: full JSON. A warning explains the file is unencrypted. | M | ✅ |
 | C4 | Real deletion | Right to erasure | "Erase all data" deletes the file, the temp file **and the Keystore key** (crypto-shredding) | M | ✅ |
 | C5 | Password-protected export | A plaintext backup is the weakest point | Encrypt the export with a user passphrase (Argon2id/PBKDF2 → AES-GCM) | S | ⏳ |
@@ -185,9 +186,9 @@ Status: ✅ built in v1.0 · 🟡 partial · ⏳ to do · 🖥 only needed with 
 
 ## 4. Top 5 risks specific to GCash, Shopee and TikTok
 
-1. **Notification access sees *everything*, including OTPs and private chats.**
-   Android delivers every notification to a listener service.
-   *Reduce it:* allowlist the source packages; drop OTP, PIN and login text first; ignore SMS unless it names a linked source; never log notification content; keep only extracted fields and a masked snippet; delete after 30 days. Add regression tests with real OTP formats from GCash, banks and Shopee.
+1. **A user shares or pastes the wrong message (an OTP, a chat).**
+   Since v1.0.2 Bitz has no notification access, so it only sees what the user hands it.
+   *Reduce it:* drop OTP, PIN and login text first; never log message content; keep only extracted fields and a masked snippet; delete after 30 days. Add regression tests with real OTP formats from GCash, banks and Shopee.
 
 2. **Phishing and fake "link your GCash" flows.**
    Users learn to "connect GCash" and become easier to scam by look-alike apps or pages asking for an MPIN or OTP.
@@ -238,3 +239,27 @@ Status: ✅ built in v1.0 · 🟡 partial · ⏳ to do · 🖥 only needed with 
 - Whether GCash, Shopee and TikTok terms allow reading a user's own notifications and naming their products for compatibility.
 - Whether the payoff planner or "safe to spend" figures could count as regulated financial advice (BSP, SEC, RA 11765).
 - Requirements if you later add a server, email import or Open Finance (cross-border transfer, processor agreements, outsourcing rules).
+
+---
+
+## 5. Play Protect block (v1.0.1) — cause and fix
+
+**What happened.** Installing the sideloaded v1.0.1 APK showed "App blocked to protect your device… This app can request access to sensitive data".
+
+**Cause.** Google Play Protect's *enhanced fraud protection* blocks internet-sideloaded apps that declare high-risk permissions, a check Google has run in the Philippines since 2024. Google names `RECEIVE_SMS`, `READ_SMS`, `BIND_NOTIFICATION_LISTENER_SERVICE` and `BIND_ACCESSIBILITY_SERVICE`. v1.0.1 declared a `NotificationListenerService` (`BIND_NOTIFICATION_LISTENER_SERVICE`) plus `REQUEST_INSTALL_PACKAGES`. 🔎 Verify Google's current list and countries in its Play Protect help pages, since it changes.
+
+**Fix in v1.0.2** (no protection disabled, no feature removed without a replacement):
+
+| Removed | Replaced by |
+|---|---|
+| Notification listener service | Share → Bitz (`ACTION_SEND` text/plain) and "Paste a message" |
+| `REQUEST_INSTALL_PACKAGES` and FileProvider | The update opens the APK link in the browser |
+| `FOREGROUND_SERVICE` (from WorkManager, unused) | Removed with `tools:node="remove"` |
+| Launcher query (could list every installed app) | `<queries>` with six named packages |
+| Release build falling back to the debug key | No fallback. Unsigned without `keystore.properties` |
+
+**If the warning persists.** A first-time sideloaded app from an unknown developer can still get a softer "unrecognised app" prompt with **Install anyway**. That is a reputation check, not a block. Do not disable Play Protect. The legitimate routes are:
+- Distribute through Google Play (internal testing track), which gives the app a verified developer identity.
+- If a correctly built version is flagged, submit an appeal through Google's Play Protect appeals form for developers. 🔎 Find the current form in the Play Protect help centre and Play Console Help.
+- Google is rolling out Android developer verification for sideloaded apps. 🔎 Check whether and when it applies to your region and register the signing key if needed.
+

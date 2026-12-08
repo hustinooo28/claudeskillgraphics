@@ -1,18 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Only for updates: checks and downloads new versions from GitHub Releases (see update/Updater.kt). -->
+    <!-- Only for updates: reads release/latest.json from GitHub over HTTPS (see update/Updater.kt). -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Lets Bitz hand a downloaded, verified update to Android's installer. -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- Lets "Open app" find GCash, GoTyme, Shopee, TikTok etc. among launcher apps. -->
+    <!-- WorkManager adds this for foreground work. Bitz never runs foreground work, so drop it. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
+
+    <!-- Least privilege: Bitz can only see these specific apps (for "Open app" and wallet icons),
+         not every app on the phone. Add GoTyme's package here once confirmed from its Play Store URL. -->
     <queries>
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.LAUNCHER" />
-        </intent>
+        <package android:name="com.globe.gcash.android" />
+        <package android:name="com.paymaya" />
+        <package android:name="com.shopee.ph" />
+        <package android:name="com.lazada.android" />
+        <package android:name="com.zhiliaoapp.musically" />
+        <package android:name="com.ss.android.ugc.trill" />
     </queries>
 
     <application
@@ -37,26 +42,14 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- "Share to Bitz": text of a GCash / Shopee / TikTok / bank message. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
-        <!-- Opt-in, on-device only: reads notifications from linked money apps. -->
-        <service
-            android:name=".link.CaptureService"
-            android:exported="true"
-            android:label="@string/capture_service_label"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
-        <!-- Shares a downloaded update with the system installer. -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.updates"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" />
-        </provider>
         <!-- Home-screen widgets -->
         <receiver android:name=".widget.BalanceWidgetReceiver" android:exported="true" android:label="@string/widget_balance_name">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
@@ -66,5 +59,6 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_goal" />
         </receiver>
+        <service android:name="androidx.work.impl.foreground.SystemForegroundService" tools:node="remove" />
     </application>
 </manifest>

@@ -26,7 +26,7 @@ Bitz is a private, on-device budget planner for Android. It tracks your wallets,
 
 **[Download Bitz (bitz.apk)](https://github.com/hustinooo28/claudeskillgraphics/raw/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk)**. It runs on Android 8.0 or newer.
 
-SHA-256: `ccd3c0f9626968594b5308d8796f8165e2362b53c06aebe56ecf7c4198898af9` · signing certificate SHA-256: `d3c1753ad9b4bb0e61b2c0bff7ed7bf64f1bfed4104cf003c2ca0ef730631d5e`
+SHA-256: `e0ff8aeba70f99051de20cb1b4ddd13bd7f9abf77d9116d1f3c8176cc0329b34` · signing certificate SHA-256: `d3c1753ad9b4bb0e61b2c0bff7ed7bf64f1bfed4104cf003c2ca0ef730631d5e`
 
 1. Open the link on your phone and download `bitz.apk`.
 2. Open the file. If Android asks, allow your browser or Files app to "install unknown apps".
@@ -72,21 +72,32 @@ Your data stays in place across updates.
 
 None of these four offers an official API that a personal app can use to read your balance, orders or pay-later dues. Bitz will never ask for your MPIN, OTP or passwords, never logs in for you, and never scrapes screens.
 
-What Bitz does instead, only for apps you switch on:
+What Bitz does instead:
 
-- It reads the **notifications those apps already show you**, on your phone only. It needs Android's notification-access permission.
-- Messages about OTPs, PINs, logins or new devices are **dropped before anything is parsed**.
-- What's left (amounts, due dates, order updates) lands in an **Inbox** for you to confirm. Nothing changes your balances until you tap it.
-- Unlinking an app deletes everything captured from it.
+- **Share a message to Bitz.** Long-press a GCash, GoTyme, Shopee, TikTok or bank receipt or reminder, then tap Share → Bitz. Or copy it and tap **Paste a message** in Wallets or the Inbox.
+- Bitz reads the amount and due date **on your phone**. Messages about OTPs, PINs, logins or new devices are **dropped before anything is parsed**.
+- The result lands in an **Inbox** for you to confirm. Nothing changes your balances until you tap it.
+- Bitz has **no notification access, no SMS access and no accessibility service**. It only sees a message when you hand it over.
 
 The full reasoning, and what to verify with each company and with BSP's Open Finance framework, is in [docs/PRIVACY_SECURITY.md](docs/PRIVACY_SECURITY.md).
+
+## Permissions
+
+| Permission | Why |
+|---|---|
+| `INTERNET` | Only to read `release/latest.json` from GitHub over HTTPS for the update check. Sends nothing about you. |
+| `POST_NOTIFICATIONS` | Due-date reminders. Android asks you first. |
+| `USE_BIOMETRIC` / `USE_FINGERPRINT` | Optional app lock. Added by AndroidX Biometric. |
+| `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`, `ACCESS_NETWORK_STATE` | Added by WorkManager so reminders survive a restart. All are "normal" permissions with no prompt. |
+
+Removed in 1.0.2: the notification listener (`BIND_NOTIFICATION_LISTENER_SERVICE`), `REQUEST_INSTALL_PACKAGES`, `FOREGROUND_SERVICE`, the FileProvider, and the query that could list every installed app (now limited to six wallet and shop apps).
 
 ## Privacy and security
 
 - **Your data never leaves the phone** except through an export you make yourself. The only network code is the update check (`update/Updater.kt`), which talks to GitHub over HTTPS and sends nothing about you.
 - Data is encrypted at rest with AES-256-GCM, using a key in the Android Keystore. Cloud backup and device transfer are disabled.
 - Optional app lock (fingerprint, face or screen lock) with auto-lock. Balances are hidden in the app switcher, and screenshot blocking is optional.
-- Captures auto-delete after 30 days. A local security log records links, unlinks, exports and erasures. "Erase all data" also destroys the key.
+- Captures auto-delete after 30 days. A local security log records unlocks, exports, restores and erasures. "Erase all data" also destroys the key.
 - No ads, analytics or trackers.
 
 See [docs/PRIVACY_SECURITY.md](docs/PRIVACY_SECURITY.md) for the feature table with priorities, the MVP checklist, the top 5 risks, and the Philippine compliance notes (RA 10173, NPC circulars).

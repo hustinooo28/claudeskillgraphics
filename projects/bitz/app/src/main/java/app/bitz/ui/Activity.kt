@@ -71,7 +71,7 @@ fun ActivityScreen(data: AppData) {
         }
         if (txns.isEmpty()) item {
             Spacer(Modifier.height(16.dp))
-            EmptyNote("No entries this month", "Log what you spend and receive — or let Bitz pick them up from GCash, GoTyme and Shopee notifications.",
+            EmptyNote("No entries this month", "Log what you spend and receive — or share a GCash, GoTyme or Shopee receipt to Bitz.",
                 "Add an entry") { ui.sheet(Sheet.AddTxn()) }
         }
         txns.groupBy { it.epochDay }.forEach { (day, list) ->

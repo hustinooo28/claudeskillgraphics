@@ -21,27 +21,36 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.LifecycleEventObserver
 import app.bitz.LocalUi
 import app.bitz.R
 import app.bitz.Route
 import app.bitz.data.*
 import app.bitz.link.Sources
 
-/** Re-reads whether notification access is granted each time the screen resumes. */
-@Composable
-fun rememberCaptureAllowed(): Boolean {
-    val ctx = LocalContext.current
-    var allowed by remember { mutableStateOf(Sources.captureAllowed(ctx)) }
-    val owner = LocalLifecycleOwner.current
-    DisposableEffect(owner) {
-        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) allowed = Sources.captureAllowed(ctx) }
-        owner.lifecycle.addObserver(obs)
-        onDispose { owner.lifecycle.removeObserver(obs) }
+/** Reads the clipboard only when the person taps "Paste a message", and hands it to the same parser as Share. */
+fun pasteMessage(ctx: android.content.Context) {
+    val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+    val text = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
+    val msg = when (app.bitz.link.ShareIn.handle(text)) {
+        app.bitz.link.ShareIn.Result.ADDED -> "Added to your Inbox. Check it and confirm."
+        app.bitz.link.ShareIn.Result.SENSITIVE -> "That looks like a code or login message, so Bitz ignored it."
+        app.bitz.link.ShareIn.Result.NOTHING_FOUND -> if (text.isBlank()) "Copy a receipt or reminder first, then tap Paste." else "No amount or due date found in that message."
     }
-    return allowed
+    Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+}
+
+/** How-to card shown in Wallets and in an empty Inbox. */
+@Composable
+fun ShareHowTo(modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val feel = rememberFeel()
+    BCard(modifier, color = extra.tint) {
+        Text("Add from a message", style = MaterialTheme.typography.titleSmall)
+        Text("Long-press a GCash, GoTyme, Shopee or TikTok receipt or reminder, then Share → Bitz. Or copy it and tap Paste. " +
+            "Bitz reads the amount and due date on your phone and puts it in your Inbox to confirm. Codes and login messages are ignored.",
+            style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+        PrimaryButton("Paste a message", Modifier.fillMaxWidth()) { feel.tap(); pasteMessage(ctx) }
+    }
 }
 
 @Composable
@@ -50,18 +59,15 @@ fun WalletsScreen(data: AppData, openId: String? = null) {
     val ui = LocalUi.current
     val ctx = LocalContext.current
     val cur = data.settings.currency
-    val allowed = rememberCaptureAllowed()
-    val feel = rememberFeel()
-    var consentFor by remember { mutableStateOf<String?>(null) }
     var unlinkFor by remember { mutableStateOf<String?>(null) }
-    consentFor?.let { key -> ConsentDialog(key, onAgree = { Repo.link(key); feel.success(); consentFor = null }, onCancel = { consentFor = null }) }
+    val feel = rememberFeel()
     unlinkFor?.let { key ->
         AlertDialog(
             onDismissRequest = { unlinkFor = null },
-            title = { Text("Unlink ${Sources.name(key)}?") },
-            text = { Text("Bitz will stop reading ${Sources.name(key)} notifications and delete everything it captured from it. " +
+            title = { Text("Clear ${Sources.name(key)} items?") },
+            text = { Text("Bitz will delete every Inbox item that came from ${Sources.name(key)}. " +
                 "Entries you already confirmed (expenses, pay plans, orders) stay — delete them yourself if you want.") },
-            confirmButton = { TextButton(onClick = { Repo.unlink(key); feel.close(); unlinkFor = null }) { Text("Unlink & delete", color = MaterialTheme.colorScheme.error) } },
+            confirmButton = { TextButton(onClick = { Repo.unlink(key); feel.close(); unlinkFor = null }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { unlinkFor = null }) { Text("Keep") } },
             shape = RoundedCornerShape(28.dp),
         )
@@ -85,39 +91,26 @@ fun WalletsScreen(data: AppData, openId: String? = null) {
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
 
-        item { SectionHeader("Linked apps") }
-        if (!allowed) item {
-            BCard(onClick = { Sources.openCaptureSettings(ctx) }, color = extra.tint, modifier = Modifier.padding(bottom = 10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Allow notification access", style = MaterialTheme.typography.titleSmall)
-                        Text("Read on this phone only. Never your MPIN, OTP or password.", style = MaterialTheme.typography.bodySmall,
-                            color = extra.muted, modifier = Modifier.padding(top = 2.dp))
-                    }
-                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.primary)
-                }
-            }
-        }
+        item { SectionHeader("Your apps") }
+        item { ShareHowTo(Modifier.padding(bottom = 10.dp)) }
         item {
             ListCard {
                 Sources.all.forEachIndexed { i, src ->
                     if (i > 0) Hairline(56.dp)
-                    val on = src.key in data.settings.captureSources
-                    Row(Modifier.padding(vertical = 8.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val last = data.lastCapture[src.key]
+                    val installed = remember(src.key) { Sources.isInstalled(ctx, src) }
+                    Row(Modifier.padding(vertical = 10.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         SourceBadge(src.key)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(src.name, style = MaterialTheme.typography.titleSmall)
                             Text(
-                                if (on) "Updated ${data.lastCapture[src.key]?.let { ago(it) } ?: "—"}" else "Not linked",
+                                if (last != null) "Last shared ${ago(last)}" else if (installed) "Share a message to add it" else "Not on this phone",
                                 style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1,
                             )
                         }
-                        Switch(
-                            checked = on,
-                            onCheckedChange = { v -> feel.select(); if (v) consentFor = src.key else unlinkFor = src.key },
-                            colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary, checkedThumbColor = Color.White),
-                        )
+                        if (last != null) TextButton(onClick = { feel.select(); unlinkFor = src.key }) { Text("Clear", color = extra.muted) }
+                        if (installed) TextButton(onClick = { feel.tap(); Sources.open(ctx, src) }) { Text("Open") }
                     }
                 }
             }
@@ -138,20 +131,15 @@ fun InboxScreen(data: AppData) {
     val ui = LocalUi.current
     val ctx = LocalContext.current
     val cur = data.settings.currency
-    val allowed = rememberCaptureAllowed()
     Page {
         item {
-            ScreenTitle("Inbox", "Picked up from your linked apps. Confirm what's right.", onBack = ui.back, actions = {
+            ScreenTitle("Inbox", "Messages you shared to Bitz. Confirm what's right.", onBack = ui.back, actions = {
                 if (data.inbox.isNotEmpty()) TextButton(onClick = { Repo.clearInbox() }) { Text("Clear all") }
             })
         }
-        if (!allowed) item {
-            EmptyNote("Auto-capture is off", "Allow notification access so Bitz can catch GCash, GoTyme, Shopee and TikTok updates.",
-                "Allow access") { Sources.openCaptureSettings(ctx) }
-            Spacer(Modifier.height(12.dp))
-        }
-        if (data.inbox.isEmpty() && allowed) item {
-            EmptyNote("All caught up", "New money notifications from your linked apps will show up here.")
+        item { ShareHowTo(Modifier.padding(bottom = 12.dp)) }
+        if (data.inbox.isEmpty()) item {
+            EmptyNote("All caught up", "Nothing waiting. Shared messages show up here until you confirm them.")
         }
         items(data.inbox, key = { it.id }) { c ->
             BCard(Modifier.padding(bottom = 10.dp)) {
@@ -244,37 +232,6 @@ fun ago(millis: Long): String {
     return when {
         m < 1 -> "just now"; m < 60 -> "${m}m ago"; m < 1440 -> "${m / 60}h ago"; else -> "${m / 1440}d ago"
     }
-}
-
-/** Separate, explicit consent per source and purpose — shown before any linking. */
-@Composable
-fun ConsentDialog(key: String, onAgree: () -> Unit, onCancel: () -> Unit) {
-    val name = Sources.name(key)
-    AlertDialog(
-        onDismissRequest = onCancel,
-        shape = RoundedCornerShape(28.dp),
-        title = { Text("Link $name?") },
-        text = {
-            Column {
-                Text("Purpose: suggest expenses, income, bills, pay-later dues and orders for you to confirm.", style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.height(10.dp))
-                Text("Bitz reads", style = MaterialTheme.typography.titleSmall)
-                Text("• Notifications from the $name app (and texts that mention $name)", style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(8.dp))
-                Text("Bitz keeps", style = MaterialTheme.typography.titleSmall)
-                Text("• Amount, date, type (in / out / due / order) and a short snippet with long numbers masked\n• For 30 days, then deleted automatically",
-                    style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(8.dp))
-                Text("Bitz never", style = MaterialTheme.typography.titleSmall)
-                Text("• Reads OTPs, MPINs, passwords or login alerts\n• Asks for your $name login\n• Sends anything off your phone (Bitz only goes online to check for app updates)",
-                    style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.height(8.dp))
-                Text("You can unlink anytime in Wallets. Unlinking deletes what was captured.", style = MaterialTheme.typography.bodySmall, color = extra.muted)
-            }
-        },
-        confirmButton = { TextButton(onClick = onAgree) { Text("I agree, link $name") } },
-        dismissButton = { TextButton(onClick = onCancel) { Text("Not now") } },
-    )
 }
 
 @Composable
@@ -441,17 +398,17 @@ fun PrivacySummary(onClose: () -> Unit) {
                     "Everything stays on your phone. Bitz only goes online to check GitHub for app updates, and sends nothing about you. No account, no ads, no analytics.",
                     "Your data is encrypted with a key kept in your phone's secure hardware.",
                     "Bitz never asks for your GCash MPIN, OTPs or your Shopee / TikTok password, and never logs in for you.",
-                    "Linking is optional and separate per app. Bitz only reads notifications from apps you linked, and ignores OTPs and login alerts.",
-                    "From each notification it keeps only the amount, date, type and a short snippet with long numbers masked — for 30 days.",
-                    "Unlinking deletes what was captured. \"Erase all data\" deletes everything, including the key.",
+                    "Bitz never reads your notifications or texts on its own. It only sees a message when you share or paste it, and it ignores OTPs and login messages.",
+                    "From each shared message it keeps only the amount, date, type and a short snippet with long numbers masked — for 30 days.",
+                    "Clearing an app deletes its Inbox items. \"Erase all data\" deletes everything, including the key.",
                     "You can export your data anytime (Settings → Export).",
                 ) else listOf(
                     "Nasa phone mo lang ang lahat. Nag-o-online lang ang Bitz para tingnan sa GitHub kung may bagong update, at walang ipinapadalang impormasyon tungkol sa iyo. Walang account, ads o analytics.",
                     "Naka-encrypt ang data mo gamit ang key na nasa secure hardware ng phone mo.",
                     "Hindi kailanman hihingin ng Bitz ang GCash MPIN, OTP, o password mo sa Shopee / TikTok, at hindi ito magla-login para sa iyo.",
-                    "Opsyonal ang pag-link at hiwalay para sa bawat app. Notifications lang ng mga app na ni-link mo ang binabasa, at hindi pinapansin ang OTP at login alerts.",
+                    "Hindi binabasa ng Bitz ang notifications o texts mo nang kusa. Nakikita lang nito ang mensaheng ini-share o ini-paste mo, at hindi pinapansin ang OTP at login messages.",
                     "Halaga, petsa, uri at maikling snippet lang (naka-mask ang mahahabang numero) ang itinatago — sa loob ng 30 araw.",
-                    "Kapag in-unlink mo ang isang app, buburahin ang nakuha mula rito. Ang \"Erase all data\" ay binubura ang lahat, pati ang key.",
+                    "Kapag ni-clear mo ang isang app, buburahin ang mga Inbox item nito. Ang \"Erase all data\" ay binubura ang lahat, pati ang key.",
                     "Puwede mong i-export ang data mo kahit kailan (Settings → Export).",
                 )
                 lines.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp)) }

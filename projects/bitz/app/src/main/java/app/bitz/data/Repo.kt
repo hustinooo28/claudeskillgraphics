@@ -88,7 +88,7 @@ object Repo {
             settings = d.settings.copy(captureSources = d.settings.captureSources - source, consents = d.settings.consents - source),
             inbox = d.inbox.filter { it.source != source },
             lastCapture = d.lastCapture - source,
-            audit = listOf(Audit(System.currentTimeMillis(), "Unlinked ${app.bitz.link.Sources.name(source)} · captured data deleted")) + d.audit,
+            audit = listOf(Audit(System.currentTimeMillis(), "Cleared ${app.bitz.link.Sources.name(source)} Inbox items")) + d.audit,
         )
     }
 
@@ -103,8 +103,17 @@ object Repo {
     fun exportJson(): String = Json { encodeDefaults = true; prettyPrint = true }
         .encodeToString(AppData.serializer(), _data.value)
 
+    /**
+     * Restores a backup only after checking it: size cap, every number finite and within a sane
+     * range, no oversized strings or lists, and inbox snippets re-screened for codes / long numbers.
+     */
     fun importJson(text: String): Boolean = runCatching {
-        val d = json.decodeFromString(AppData.serializer(), text)
+        require(text.length <= 5_000_000) { "Backup too large" }
+        validateBackup(json.parseToJsonElement(text))
+        val raw = json.decodeFromString(AppData.serializer(), text)
+        val d = raw.copy(inbox = raw.inbox
+            .filterNot { app.bitz.link.Parser.isSensitive(it.text) }
+            .map { it.copy(text = app.bitz.link.Parser.redact(it.text).take(220)) })
         update { applyRetention(d) }
         log("Backup restored")
     }.isSuccess
@@ -216,4 +225,17 @@ object Repo {
     fun clearInbox() = update { d -> d.copy(inbox = emptyList()) }
 
     fun settings(block: (Settings) -> Settings) = update { d -> d.copy(settings = block(d.settings)) }
+
+    internal fun validateBackup(e: kotlinx.serialization.json.JsonElement, depth: Int = 0) {
+        require(depth < 12) { "Backup nested too deep" }
+        when (e) {
+            is kotlinx.serialization.json.JsonObject -> { require(e.size <= 200); e.values.forEach { validateBackup(it, depth + 1) } }
+            is kotlinx.serialization.json.JsonArray -> { require(e.size <= 50_000); e.forEach { validateBackup(it, depth + 1) } }
+            is kotlinx.serialization.json.JsonPrimitive -> if (e.isString) require(e.content.length <= 4_000) else {
+                val n = e.content.toDoubleOrNull()
+                if (n != null) require(n.isFinite() && kotlin.math.abs(n) <= 1e13) { "Bad number in backup" }
+            }
+            else -> Unit
+        }
+    }
 }

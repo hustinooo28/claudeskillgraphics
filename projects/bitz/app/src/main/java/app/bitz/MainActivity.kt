@@ -87,6 +87,7 @@ class MainActivity : FragmentActivity() {
         Repo.init(this); Feel.init(this)
         if (savedInstanceState == null) AppLock.onLaunch()
         DeepLink.pending = intent?.getStringExtra("bitz_open")
+        if (savedInstanceState == null) intent?.let { receiveShare(it) }
         // Never show balances in the recent-apps preview.
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         if (Build.VERSION.SDK_INT >= 33) askNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -109,6 +110,7 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra("bitz_open")?.let { DeepLink.pending = it }
+        receiveShare(intent)
     }
 
     /** The coin pops with a little wiggle, then shrinks away while the splash fades into the app. Flat, 2D. */
@@ -138,6 +140,19 @@ class MainActivity : FragmentActivity() {
             })
             start()
         }
+    }
+
+    /** "Share to Bitz" from GCash, Shopee, TikTok, Messages… → parsed into the Inbox to confirm. */
+    private fun receiveShare(i: android.content.Intent) {
+        if (i.action != android.content.Intent.ACTION_SEND) return
+        val text = i.getStringExtra(android.content.Intent.EXTRA_TEXT) ?: return
+        val msg = when (app.bitz.link.ShareIn.handle(text)) {
+            app.bitz.link.ShareIn.Result.ADDED -> { DeepLink.pending = "inbox"; "Added to your Inbox. Check it and confirm." }
+            app.bitz.link.ShareIn.Result.SENSITIVE -> "That looks like a code or login message, so Bitz ignored it."
+            app.bitz.link.ShareIn.Result.NOTHING_FOUND -> "No amount or due date found in that message."
+        }
+        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
+        i.action = null
     }
 
     override fun onStart() { super.onStart(); AppLock.onForeground() }
@@ -228,6 +243,7 @@ fun AppShell(data: AppData, startWithMenu: Boolean = false) {
             "goals" -> ui.go(Route.Goals)
             "pay" -> ui.go(Route.Debts)
             "home" -> ui.go(Route.Home)
+            "inbox" -> ui.go(Route.Inbox)
         }
         DeepLink.pending = null
     }

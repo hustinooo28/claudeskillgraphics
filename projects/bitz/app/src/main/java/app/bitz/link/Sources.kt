@@ -4,13 +4,11 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.Settings
-import androidx.core.app.NotificationManagerCompat
 
 /**
- * Apps Bitz can "link" to. None of these services offer a public API for personal account
- * data, so linking works on-device: Bitz reads the notifications those apps already show you
- * (only if you turn it on), pulls out the amount / due date, and asks you to confirm.
+ * Money apps Bitz recognises. None of these services offer a public API for personal account
+ * data, so Bitz works from messages the user shares into it (see ShareIn), plus each app's
+ * installed icon and colour for the wallet cards.
  */
 data class Source(
     val key: String,
@@ -76,14 +74,5 @@ object Sources {
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         return runCatching { ctx.packageManager.queryIntentActivities(launcher, 0) }.getOrDefault(emptyList())
             .any { ri -> s.packageHints.any { ri.activityInfo.packageName.lowercase().contains(it) } }
-    }
-
-    fun captureAllowed(ctx: Context): Boolean =
-        NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
-
-    fun openCaptureSettings(ctx: Context) {
-        runCatching {
-            ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
     }
 }

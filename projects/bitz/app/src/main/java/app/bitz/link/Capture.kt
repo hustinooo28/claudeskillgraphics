@@ -1,8 +1,5 @@
 package app.bitz.link
 
-import android.app.Notification
-import android.service.notification.NotificationListenerService
-import android.service.notification.StatusBarNotification
 import app.bitz.data.Capture
 import app.bitz.data.CaptureKind
 import app.bitz.data.Repo
@@ -12,38 +9,25 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 /**
- * Listens for notifications ONLY from linked money apps (and SMS that mention them).
- * Everything else is ignored immediately and never stored. Matched notifications are
- * reduced to: source, a short text, amount, kind and due date — nothing else.
+ * "Share to Bitz": the user shares a GCash / GoTyme / Shopee / TikTok message (or a bank SMS) into
+ * Bitz from Android's share menu. Bitz never reads notifications or SMS by itself, so it needs no
+ * sensitive permission. Shared text that looks like an OTP, PIN or login message is dropped first.
+ * What's left is reduced to source, a short masked snippet, amount, kind and due date, and lands
+ * in the Inbox for the user to confirm.
  */
-class CaptureService : NotificationListenerService() {
-    override fun onListenerConnected() { Repo.init(applicationContext) }
+object ShareIn {
+    enum class Result { ADDED, SENSITIVE, NOTHING_FOUND }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (sbn.packageName == packageName) return
-        Repo.init(applicationContext)
-        val settings = Repo.data.value.settings
-        if (settings.captureSources.isEmpty()) return
-        val ex = sbn.notification.extras
-        val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-        val body = (ex.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(Notification.EXTRA_TEXT))
-            ?.toString().orEmpty()
-        val text = listOf(title, body).filter { it.isNotBlank() }.joinToString(" — ")
-        if (text.isBlank()) return
-        // Never touch one-time codes, PINs or login messages — dropped before anything else happens.
-        if (Parser.isSensitive(text)) return
-        val source = Sources.match(sbn.packageName, text, settings.captureSources) ?: return
-        val parsed = Parser.parse(text) ?: return
-        Repo.addCapture(
-            Capture(
-                source = source.key,
-                text = Parser.redact(text).take(220),
-                postedAt = sbn.postTime,
-                amount = parsed.amount,
-                kind = parsed.kind,
-                dueEpochDay = parsed.due,
-            )
-        )
+    fun handle(raw: String, now: Long = System.currentTimeMillis()): Result {
+        val text = raw.trim().take(2000)
+        if (text.isBlank()) return Result.NOTHING_FOUND
+        if (Parser.isSensitive(text)) return Result.SENSITIVE
+        val parsed = Parser.parse(text) ?: return Result.NOTHING_FOUND
+        val t = text.lowercase()
+        val source = Sources.all.firstOrNull { s -> s.textHints.any { t.contains(it) } }?.key ?: "other"
+        Repo.addCapture(Capture(source = source, text = Parser.redact(text).take(220), postedAt = now,
+            amount = parsed.amount, kind = parsed.kind, dueEpochDay = parsed.due))
+        return Result.ADDED
     }
 }
 

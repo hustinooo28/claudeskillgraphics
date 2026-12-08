@@ -1,6 +1,6 @@
 {
-  "version": "1.0.1",
+  "version": "1.0.2",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "ccd3c0f9626968594b5308d8796f8165e2362b53c06aebe56ecf7c4198898af9",
-  "notes": "Light-mode tab bar: white pill with an orange active tab."
+  "sha256": "e0ff8aeba70f99051de20cb1b4ddd13bd7f9abf77d9116d1f3c8176cc0329b34",
+  "notes": "Fixes the Play Protect block: no notification access, no installer permission. Share or paste a message to add it to your Inbox."
 }
