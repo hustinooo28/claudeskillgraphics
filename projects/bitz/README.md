@@ -1,0 +1,105 @@
+# Bitz
+
+**Pay, save and manage your fundz — bit by bit.**
+
+Bitz is a private, offline budget planner for Android. It tracks your wallets, plans how to pay off loans and pay-later dues, keeps you saving toward goals, and picks up updates from GCash, GoTyme, Shopee and TikTok without ever asking for your passwords.
+
+<p>
+<img src="screenshots/01-home.png" width="200">
+<img src="screenshots/01b-quick-add.png" width="200">
+<img src="screenshots/03-pay-plans.png" width="200">
+<img src="screenshots/06-goals.png" width="200">
+</p>
+<p>
+<img src="screenshots/05-payoff-plan.png" width="200">
+<img src="screenshots/07-wallets.png" width="200">
+<img src="screenshots/02-home-dark.png" width="200">
+<img src="screenshots/09-settings.png" width="200">
+</p>
+<p>
+<img src="screenshots/11-widget-safe-to-spend.png" width="300">
+<img src="screenshots/13-widget-goal.png" width="150">
+<img src="screenshots/14-widget-goal-wide.png" width="300">
+</p>
+
+## Install
+
+1. Download [`release/bitz-1.0.0.apk`](release/bitz-1.0.0.apk) to your phone. It needs Android 8.0 or newer.
+2. Open it and allow "Install unknown apps" for your browser or file manager when Android asks.
+3. On first launch, pick the wallets you use and enter today's balances.
+
+SHA-256: `3f2857ffe4664d97193abf2edfeb5f613384b6ced924d7a2d343f07c54f309b1`
+
+> **Before you reinstall or update:** this APK is signed with a development key. A future build signed with a different key can't install over it. Use **Settings → Export** first, then uninstall, install the new APK, and **Restore**. Cloud backup is off on purpose, so exporting is the only way to move your data.
+
+## What it does
+
+- **Home:** a "safe to spend" figure (cash on hand minus dues and goal savings until month end), what's coming up, this month's spending and your goals.
+- **Pay plans:**
+  - Loans, pay-later (SPayLater, GGives, TikTok PayLater…) and bills.
+  - Payment schedules for flat-monthly and amortized interest, plus fees, with the real yearly rate.
+  - An **avalanche/snowball payoff plan** with a debt-free date.
+- **Goals:**
+  - Savings goals with milestones (25/50/75/100%), an on-track/behind pace check, a weekly saving streak and a daily nudge.
+  - Ready challenges: emergency fund, 52-week, ₱100 a day, travel, new phone.
+- **Wallets:** cash, e-wallets, banks and credit lines; transfers between them; Shopee/TikTok orders and COD money to set aside.
+- **Widgets:** "Safe to spend" (with the next dues and a quick **+ Add**) and "Savings goal". Both hide amounts when app lock is on.
+- **Reminders:** a daily heads-up before bills, installments and COD deliveries.
+
+## "Linking" GCash, GoTyme, Shopee and TikTok — what's really possible
+
+None of these four offers an official API that a personal app can use to read your balance, orders or pay-later dues. Bitz will never ask for your MPIN, OTP or passwords, never logs in for you, and never scrapes screens.
+
+What Bitz does instead, only for apps you switch on:
+
+- It reads the **notifications those apps already show you**, on your phone only. It needs Android's notification-access permission.
+- Messages about OTPs, PINs, logins or new devices are **dropped before anything is parsed**.
+- What's left (amounts, due dates, order updates) lands in an **Inbox** for you to confirm. Nothing changes your balances until you tap it.
+- Unlinking an app deletes everything captured from it.
+
+The full reasoning, and what to verify with each company and with BSP's Open Finance framework, is in [docs/PRIVACY_SECURITY.md](docs/PRIVACY_SECURITY.md).
+
+## Privacy and security
+
+- **No internet permission.** Your data can't leave the phone except through an export you make yourself. The APK requests no `INTERNET` permission; check with `aapt dump permissions`.
+- Data is encrypted at rest with AES-256-GCM, using a key in the Android Keystore. Cloud backup and device transfer are disabled.
+- Optional app lock (fingerprint, face or screen lock) with auto-lock. Balances are hidden in the app switcher, and screenshot blocking is optional.
+- Captures auto-delete after 30 days. A local security log records links, unlinks, exports and erasures. "Erase all data" also destroys the key.
+- No ads, analytics or trackers.
+
+See [docs/PRIVACY_SECURITY.md](docs/PRIVACY_SECURITY.md) for the feature table with priorities, the MVP checklist, the top 5 risks, and the Philippine compliance notes (RA 10173, NPC circulars).
+
+## Design
+
+- **Color:** orange and white. The brand gradient (#F16001 → #E85002 → #C10801) is always paired with white. Greys are only for secondary text.
+- **Type:** [Inter](https://rsms.me/inter/), the open-source counterpart to Apple's San Francisco.
+  - Inter Display is used for large titles and amounts, with tabular figures so numbers don't jiggle while they count.
+  - SF itself is licensed for Apple platforms only, so it can't ship in an Android app.
+- **Layout:** flat, with no 3D and no glass. The tab bar is a floating dark pill whose active tab expands to show its label. The **+** button morphs into the quick-add panel.
+- **Motion:**
+  - Spring physics throughout, with push/pop page transitions.
+  - Button morphs (pill → check), a sliding segmented control and count-up amounts.
+  - The app requests the display's highest refresh rate, so it runs at 120 Hz where supported.
+- **Feedback:** soft sound effects and haptics, each with its own switch in Settings.
+
+## Build
+
+Requires JDK 17 and the Android SDK (API 35).
+
+```sh
+./gradlew assembleRelease          # app/build/outputs/apk/release/app-release.apk
+./gradlew testDebugUnitTest        # parser tests + screenshots (Robolectric/Roborazzi) into screenshots/
+```
+
+To sign with your own key, create a git-ignored `keystore.properties` next to `settings.gradle.kts`:
+
+```properties
+storeFile=/path/to/bitz.jks
+storePassword=…
+keyAlias=bitz
+keyPassword=…
+```
+
+Never commit the keystore. This repo is public.
+
+Stack: Kotlin, Jetpack Compose (Material 3), Glance widgets, WorkManager, AndroidX Biometric, kotlinx.serialization. Font license: [licenses/Inter-OFL.txt](licenses/Inter-OFL.txt).

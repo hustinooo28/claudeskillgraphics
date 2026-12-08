@@ -19,6 +19,7 @@ Claude Code skills for 3D, animation, and visual design, vendored under `.claude
 
 ## Projects
 
+- [`projects/bitz`](projects/bitz): Bitz, an offline Android budget planner with pay plans, savings goals, widgets and notification-based linking for GCash, GoTyme, Shopee and TikTok ([APK](projects/bitz/release/bitz-1.0.0.apk))
 - [`projects/lsync-glow`](projects/lsync-glow): a 40 s brand-glow 3D reel for the LSC Digital Transparency Board (LSynC)
 - [`projects/lsync-promo`](projects/lsync-promo): the first, bright 48 s promo for LSynC
 
