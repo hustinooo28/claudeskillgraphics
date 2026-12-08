@@ -5,4 +5,12 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+
+    <!-- Launch screen: the Bitz coin icon on the app background, then the exit animation in MainActivity. -->
+    <style name="Theme.Bitz.Starting" parent="Theme.SplashScreen.IconBackground">
+        <item name="windowSplashScreenBackground">@color/slate</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_fg</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_bg</item>
+        <item name="postSplashScreenTheme">@style/Theme.Bitz</item>
+    </style>
 </resources>

@@ -159,6 +159,8 @@ data class Settings(
     val lockAfterSec: Int = 60,
     /** FLAG_SECURE: blocks screenshots and screen recording. */
     val blockScreenshots: Boolean = false,
+    /** Check GitHub Releases for a newer Bitz (sends nothing about the user). */
+    val autoUpdate: Boolean = true,
 )
 
 @Serializable

@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -44,7 +45,8 @@ fun rememberCaptureAllowed(): Boolean {
 }
 
 @Composable
-fun WalletsScreen(data: AppData) {
+fun WalletsScreen(data: AppData, openId: String? = null) {
+    var hidden by rememberSaveable { mutableStateOf(false) }
     val ui = LocalUi.current
     val ctx = LocalContext.current
     val cur = data.settings.currency
@@ -72,29 +74,15 @@ fun WalletsScreen(data: AppData) {
             })
         }
         item {
-            HeroCard {
-                Text("Total on hand", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
-                MoneyText(data.cashOnHand(), cur, MaterialTheme.typography.displayLarge, Color.White, decimals = false, modifier = Modifier.padding(top = 4.dp))
-                val credit = data.accounts.filter { it.kind == AccountKind.CREDIT }
-                if (credit.isNotEmpty()) Text("${money(credit.sumOf { it.balance }, cur, false)} credit not counted",
-                    style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f))
-            }
-        }
-        item { SectionHeader("Accounts", "Add") { ui.sheet(Sheet.EditAccount()) } }
-        if (data.accounts.isEmpty()) item { EmptyNote("No accounts yet", "Add Cash, GCash, GoTyme… with their current balances.", "Add account") { ui.sheet(Sheet.EditAccount()) } }
-        else item {
-            ListCard {
-                data.accounts.forEachIndexed { i, a ->
-                    if (i > 0) Hairline(56.dp)
-                    ListRow(
-                        a.name,
-                        a.kind.label + (if (a.kind == AccountKind.CREDIT && a.creditLimit > 0) " · limit ${money(a.creditLimit, cur, false)}" else ""),
-                        money(a.balance, cur),
-                        trailingSub = if (a.kind == AccountKind.CREDIT) "available" else null,
-                        leading = { SourceBadge(a.source, fallback = a.name) },
-                    ) { ui.sheet(Sheet.EditAccount(a)) }
-                }
-            }
+            val credit = data.accounts.filter { it.kind == AccountKind.CREDIT }
+            if (data.accounts.isEmpty()) EmptyNote("No accounts yet", "Add Cash, GCash, GoTyme… with their current balances.", "Add account") { ui.sheet(Sheet.EditAccount()) }
+            else WalletStack(
+                data.accounts, cur, "Total on hand", data.cashOnHand(),
+                if (credit.isNotEmpty()) "${money(credit.sumOf { it.balance }, cur, false)} credit not counted" else null,
+                hidden, onHide = { hidden = !hidden }, onEdit = { ui.sheet(Sheet.EditAccount(it)) }, openId = openId,
+            )
+            if (data.accounts.isNotEmpty()) Text("Tap a card to pull it out.", style = MaterialTheme.typography.bodySmall, color = extra.muted,
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
 
         item { SectionHeader("Linked apps") }
@@ -278,7 +266,7 @@ fun ConsentDialog(key: String, onAgree: () -> Unit, onCancel: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
                 Text("Bitz never", style = MaterialTheme.typography.titleSmall)
-                Text("• Reads OTPs, MPINs, passwords or login alerts\n• Asks for your $name login\n• Sends anything off your phone — Bitz has no internet access",
+                Text("• Reads OTPs, MPINs, passwords or login alerts\n• Asks for your $name login\n• Sends anything off your phone (Bitz only goes online to check for app updates)",
                     style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(8.dp))
                 Text("You can unlink anytime in Wallets. Unlinking deletes what was captured.", style = MaterialTheme.typography.bodySmall, color = extra.muted)
@@ -387,7 +375,7 @@ fun SettingsScreen(data: AppData) {
                 Hairline()
                 ListRow("How Bitz handles your data", "English & Filipino", leading = { IconBadge(Icons.Outlined.Policy) }) { showPrivacy = true }
             }
-            Text("Data is encrypted on this phone with a hardware-backed key. Bitz has no internet permission, no ads and no analytics.",
+            Text("Data is encrypted on this phone with a hardware-backed key and never sent anywhere. Bitz only goes online to check GitHub for updates. No ads, no analytics.",
                 style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 8.dp))
         }
         item {
@@ -401,12 +389,16 @@ fun SettingsScreen(data: AppData) {
             }
         }
         item {
+            SectionHeader("Updates")
+            UpdateSettings(s.autoUpdate) { v -> Repo.settings { it.copy(autoUpdate = v) } }
+        }
+        item {
             SectionHeader("About")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(painterResource(R.drawable.bitz_coin), null, Modifier.size(48.dp))
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text("Bitz 1.0", style = MaterialTheme.typography.titleMedium)
+                    Text("Bitz ${remember { app.bitz.update.Updater.currentVersion(ctx) }}", style = MaterialTheme.typography.titleMedium)
                     Text("Pay, save and manage your fundz — bit by bit.", style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 }
             }
@@ -446,7 +438,7 @@ fun PrivacySummary(onClose: () -> Unit) {
                 Segmented(listOf(false, true), fil, { if (it) "Filipino" else "English" }) { fil = it }
                 Spacer(Modifier.height(12.dp))
                 val lines = if (!fil) listOf(
-                    "Everything stays on your phone. Bitz has no internet permission, no account, no ads and no analytics.",
+                    "Everything stays on your phone. Bitz only goes online to check GitHub for app updates, and sends nothing about you. No account, no ads, no analytics.",
                     "Your data is encrypted with a key kept in your phone's secure hardware.",
                     "Bitz never asks for your GCash MPIN, OTPs or your Shopee / TikTok password, and never logs in for you.",
                     "Linking is optional and separate per app. Bitz only reads notifications from apps you linked, and ignores OTPs and login alerts.",
@@ -454,7 +446,7 @@ fun PrivacySummary(onClose: () -> Unit) {
                     "Unlinking deletes what was captured. \"Erase all data\" deletes everything, including the key.",
                     "You can export your data anytime (Settings → Export).",
                 ) else listOf(
-                    "Nasa phone mo lang ang lahat. Walang internet permission ang Bitz, walang account, walang ads at walang analytics.",
+                    "Nasa phone mo lang ang lahat. Nag-o-online lang ang Bitz para tingnan sa GitHub kung may bagong update, at walang ipinapadalang impormasyon tungkol sa iyo. Walang account, ads o analytics.",
                     "Naka-encrypt ang data mo gamit ang key na nasa secure hardware ng phone mo.",
                     "Hindi kailanman hihingin ng Bitz ang GCash MPIN, OTP, o password mo sa Shopee / TikTok, at hindi ito magla-login para sa iyo.",
                     "Opsyonal ang pag-link at hiwalay para sa bawat app. Notifications lang ng mga app na ni-link mo ang binabasa, at hindi pinapansin ang OTP at login alerts.",

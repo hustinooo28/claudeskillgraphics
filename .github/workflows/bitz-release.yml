@@ -1,0 +1,73 @@
+# Builds, signs and publishes a Bitz update when a tag like bitz-v1.0.1 is pushed.
+# The installed app checks these releases and offers the update (projects/bitz/app/src/main/java/app/bitz/update/Updater.kt).
+#
+# One-time setup (repo Settings → Secrets and variables → Actions → New repository secret):
+#   BITZ_KEYSTORE_B64        base64 of bitz-release.jks
+#   BITZ_KEYSTORE_PASSWORD   the keystore password
+#   BITZ_KEY_PASSWORD        the key password
+# Updates only install over Bitz when they're signed with this same key.
+name: Bitz release
+
+on:
+  push:
+    tags: ['bitz-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: projects/bitz
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Check the tag matches versionName
+        run: |
+          VERSION="${GITHUB_REF_NAME#bitz-v}"
+          grep -q "versionName = \"$VERSION\"" app/build.gradle.kts || { echo "Tag $GITHUB_REF_NAME doesn't match versionName in app/build.gradle.kts"; exit 1; }
+
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.BITZ_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.BITZ_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.BITZ_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_B64" || { echo "Add the BITZ_KEYSTORE_B64 secret first"; exit 1; }
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/bitz-release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/bitz-release.jks"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=bitz"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > keystore.properties
+
+      - name: Test and build
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testDebugUnitTest --tests 'app.bitz.ParserTest' --tests 'app.bitz.UpdaterTest' assembleRelease
+
+      - name: Package
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk bitz.apk
+          sha256sum bitz.apk | cut -d' ' -f1 > bitz.apk.sha256
+          rm -f keystore.properties "$RUNNER_TEMP/bitz-release.jks"
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Bitz ${{ github.ref_name }}
+          files: |
+            projects/bitz/bitz.apk
+            projects/bitz/bitz.apk.sha256
+          body: |
+            Install or update Bitz on Android 8.0+: download **bitz.apk** below and open it.
+            Already have Bitz? Open it and tap the update banner, or Settings → Updates.

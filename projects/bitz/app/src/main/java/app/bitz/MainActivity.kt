@@ -4,6 +4,10 @@ import android.Manifest
 import android.app.Application
 import android.os.Build
 import android.os.Bundle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.splashscreen.SplashScreenViewProvider
 import android.view.Display
 import android.view.WindowManager
 import androidx.fragment.app.FragmentActivity
@@ -64,11 +68,19 @@ class BitzApp : Application() {
 /** Where a widget tap asked to go ("add", "goals", "pay", "home"). */
 object DeepLink { var pending by mutableStateOf<String?>(null) }
 
+/** Flips to true when the launch splash starts leaving; on-screen entrance animations wait for it. */
+object Launch { var ready by mutableStateOf(false) }
+
 class MainActivity : FragmentActivity() {
     private val askNotif = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState != null) Launch.ready = true
+        splash.setOnExitAnimationListener { p -> playSplashExit(p) }
+        // Safety net: if the system skips the splash, still run the entrance.
+        window.decorView.postDelayed({ Launch.ready = true }, 1200)
         enableEdgeToEdge()
         preferHighestRefreshRate()
         Repo.init(this); Feel.init(this)
@@ -86,6 +98,7 @@ class MainActivity : FragmentActivity() {
                 if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             }
+            LaunchedEffect(s.autoUpdate) { if (s.autoUpdate) app.bitz.update.Updater.check(applicationContext, manual = false) }
             BitzTheme(s.theme) {
                 if (AppLock.locked && s.appLock) LockScreen() else AppShell(data)
             }
@@ -95,6 +108,35 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra("bitz_open")?.let { DeepLink.pending = it }
+    }
+
+    /** The coin pops with a little wiggle, then shrinks away while the splash fades into the app. Flat, 2D. */
+    private fun playSplashExit(p: SplashScreenViewProvider) {
+        val icon = p.iconView
+        val pop = android.animation.ObjectAnimator.ofPropertyValuesHolder(
+            icon,
+            android.animation.PropertyValuesHolder.ofFloat(android.view.View.SCALE_X, 1f, 1.14f, 1f),
+            android.animation.PropertyValuesHolder.ofFloat(android.view.View.SCALE_Y, 1f, 1.14f, 1f),
+            android.animation.PropertyValuesHolder.ofFloat(android.view.View.ROTATION, 0f, -8f, 6f, 0f),
+        ).apply { duration = 300; interpolator = android.view.animation.OvershootInterpolator(2f) }
+        val away = android.animation.ObjectAnimator.ofPropertyValuesHolder(
+            icon,
+            android.animation.PropertyValuesHolder.ofFloat(android.view.View.SCALE_X, 1f, 0.2f),
+            android.animation.PropertyValuesHolder.ofFloat(android.view.View.SCALE_Y, 1f, 0.2f),
+            android.animation.PropertyValuesHolder.ofFloat(android.view.View.ALPHA, 1f, 0f),
+        ).apply { duration = 240; interpolator = android.view.animation.AccelerateInterpolator() }
+        val fade = android.animation.ObjectAnimator.ofFloat(p.view, android.view.View.ALPHA, 1f, 0f).apply {
+            duration = 260; interpolator = android.view.animation.DecelerateInterpolator()
+        }
+        android.animation.AnimatorSet().apply {
+            play(pop).before(away)
+            play(fade).with(away)
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationStart(a: android.animation.Animator) { icon.postDelayed({ Launch.ready = true }, 300) }
+                override fun onAnimationEnd(a: android.animation.Animator) { p.remove(); Launch.ready = true }
+            })
+            start()
+        }
     }
 
     override fun onStart() { super.onStart(); AppLock.onForeground() }
@@ -189,6 +231,18 @@ fun AppShell(data: AppData, startWithMenu: Boolean = false) {
         DeepLink.pending = null
     }
 
+    // App-open entrance: after the splash leaves, the screen settles in and the tab bar slides up.
+    val intro = remember { Animatable(if (Motion.entrance && !Launch.ready) 0f else 1f) }
+    val barIn = remember { Animatable(if (Motion.entrance && !Launch.ready) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (intro.value < 1f) {
+            snapshotFlow { Launch.ready }.first { it }
+            launch { intro.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 220f)) }
+            delay(160)
+            barIn.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 260f))
+        }
+    }
+
     CompositionLocalProvider(LocalUi provides ui) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             AnimatedContent(
@@ -212,7 +266,10 @@ fun AppShell(data: AppData, startWithMenu: Boolean = false) {
                 },
                 contentKey = { it.route },
                 label = "nav",
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    val v = intro.value
+                    alpha = v.coerceIn(0f, 1f); scaleX = 0.94f + 0.06f * v; scaleY = 0.94f + 0.06f * v
+                },
             ) { n ->
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
                     when (val r = n.route) {
@@ -237,7 +294,9 @@ fun AppShell(data: AppData, startWithMenu: Boolean = false) {
             }
 
             AnimatedVisibility(
-                isTab, modifier = Modifier.align(Alignment.BottomCenter),
+                isTab, modifier = Modifier.align(Alignment.BottomCenter).graphicsLayer {
+                    translationY = (1f - barIn.value) * 140.dp.toPx(); alpha = barIn.value.coerceIn(0f, 1f)
+                },
                 enter = slideInVertically(Motion.soft()) { it } + fadeIn(),
                 exit = slideOutVertically(Motion.soft()) { it } + fadeOut(),
             ) {

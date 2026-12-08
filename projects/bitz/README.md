@@ -2,7 +2,7 @@
 
 **Pay, save and manage your fundz — bit by bit.**
 
-Bitz is a private, offline budget planner for Android. It tracks your wallets, plans how to pay off loans and pay-later dues, keeps you saving toward goals, and picks up updates from GCash, GoTyme, Shopee and TikTok without ever asking for your passwords.
+Bitz is a private, on-device budget planner for Android. It tracks your wallets, plans how to pay off loans and pay-later dues, keeps you saving toward goals, and picks up updates from GCash, GoTyme, Shopee and TikTok without ever asking for your passwords.
 
 <p>
 <img src="screenshots/01-home.png" width="200">
@@ -24,13 +24,31 @@ Bitz is a private, offline budget planner for Android. It tracks your wallets, p
 
 ## Install
 
-1. Download [`release/bitz-1.0.0.apk`](release/bitz-1.0.0.apk) to your phone. It needs Android 8.0 or newer.
-2. Open it and allow "Install unknown apps" for your browser or file manager when Android asks.
+**[Download Bitz (bitz.apk)](https://github.com/hustinooo28/claudeskillgraphics/releases/latest/download/bitz.apk)**. It runs on Android 8.0 or newer.
+
+1. Open the link on your phone and download `bitz.apk`.
+2. Open the file. If Android asks, allow your browser or Files app to "install unknown apps".
 3. On first launch, pick the wallets you use and enter today's balances.
 
-SHA-256: `a474fc2112d84e38313651ed240d6b72f7b5d5341d6228fbe1d6c9905e9ce4d3`
+Bitz needs no other app, no account and no server. Everything runs on the phone.
 
-> **Before you reinstall or update:** this APK is signed with a development key. A future build signed with a different key can't install over it. Use **Settings → Export** first, then uninstall, install the new APK, and **Restore**. Cloud backup is off on purpose, so exporting is the only way to move your data.
+## Updates
+
+Bitz updates itself from this repo's [GitHub Releases](https://github.com/hustinooo28/claudeskillgraphics/releases).
+
+1. About once a day, Bitz asks GitHub whether a newer `bitz-v*` release exists. It sends nothing about you, and you can switch this off in **Settings → Updates**.
+2. When there is one, a banner appears on Home. Tap it to download.
+3. Bitz checks that the file matches its published SHA-256 and is signed with the same key as your installed copy, then hands it to Android's installer.
+4. The first time, Android asks you to allow Bitz to install apps.
+
+Your data stays in place across updates.
+
+**Publishing an update:**
+
+1. Bump `versionCode` and `versionName` in `app/build.gradle.kts` and commit.
+2. Push a tag such as `bitz-v1.0.1`.
+3. The [Bitz release workflow](../../.github/workflows/bitz-release.yml) builds, signs and publishes `bitz.apk` with its `.sha256`.
+4. It signs with the release key stored in three repository secrets (`BITZ_KEYSTORE_B64`, `BITZ_KEYSTORE_PASSWORD`, `BITZ_KEY_PASSWORD`). Every update must use this same key, so keep an offline backup of the keystore. It is never committed to this public repo.
 
 ## What it does
 
@@ -61,7 +79,7 @@ The full reasoning, and what to verify with each company and with BSP's Open Fin
 
 ## Privacy and security
 
-- **No internet permission.** Your data can't leave the phone except through an export you make yourself. The APK requests no `INTERNET` permission; check with `aapt dump permissions`.
+- **Your data never leaves the phone** except through an export you make yourself. The only network code is the update check (`update/Updater.kt`), which talks to GitHub over HTTPS and sends nothing about you.
 - Data is encrypted at rest with AES-256-GCM, using a key in the Android Keystore. Cloud backup and device transfer are disabled.
 - Optional app lock (fingerprint, face or screen lock) with auto-lock. Balances are hidden in the app switcher, and screenshot blocking is optional.
 - Captures auto-delete after 30 days. A local security log records links, unlinks, exports and erasures. "Erase all data" also destroys the key.

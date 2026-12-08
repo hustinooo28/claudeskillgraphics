@@ -19,6 +19,7 @@ import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -83,6 +84,7 @@ fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier = composed {
 fun Modifier.rise(index: Int = 0): Modifier = if (!Motion.entrance) this else composed {
     val p = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
+        snapshotFlow { app.bitz.Launch.ready }.first { it }
         delay((index.coerceAtMost(8) * 40L))
         p.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = 260f))
     }
@@ -186,18 +188,9 @@ fun Bar(progress: Float, color: Color = MaterialTheme.colorScheme.primary, modif
     }
 }
 
-/** Flat monogram tile for a linked source (no third-party logos). */
+/** The linked app's real icon (read from the phone) or a neutral monogram. */
 @Composable
-fun SourceBadge(key: String?, size: Dp = 42.dp, fallback: String = "•") {
-    val label = Sources.byKey(key)?.name?.take(1) ?: fallback.take(1)
-    Box(
-        Modifier.size(size).clip(CircleShape).background(extra.panel),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label.uppercase(), color = MaterialTheme.colorScheme.onSurface, fontFamily = Inter,
-            fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.38f).sp)
-    }
-}
+fun SourceBadge(key: String?, size: Dp = 42.dp, fallback: String = "•") = AppLogo(key, fallback, size)
 
 @Composable
 fun IconBadge(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.onSurface, size: Dp = 42.dp) {

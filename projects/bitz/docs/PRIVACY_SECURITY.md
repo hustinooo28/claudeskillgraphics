@@ -32,7 +32,7 @@ loans / pay-later plans, savings goals and online orders. It never sends money, 
 
 ## 1. Architecture as built (v1.0)
 
-- **Local-only.** There are no accounts, no server and no cloud. The APK requests **no `INTERNET` permission**, which you can check with `aapt dump permissions`. So data physically cannot leave the phone through Bitz.
+- **Local-only data.** There are no accounts, no server and no cloud. The one network use is the opt-out update check (`update/Updater.kt`): it reads this repo's public GitHub Releases over HTTPS and sends no user data. The downloaded APK must match its published SHA-256 and the installed app's signing key before it reaches the system installer. The `INTERNET` permission exists only for this, so user data still never leave the phone through Bitz.
 - **Storage:** one data file, encrypted with **AES-256-GCM**. The key is generated in and never leaves the **Android Keystore** (hardware-backed on most devices). See `data/Vault.kt`.
 - **Notification capture:** `link/Capture.kt` holds a `NotificationListenerService`. It runs only after the user grants Android's *Notification access* **and** consents per source inside Bitz.
 - **No third-party SDKs** for analytics, ads, crash reporting or attribution. Dependencies are AndroidX, Jetpack Compose, kotlinx.serialization and AndroidX Biometric only.
@@ -166,7 +166,8 @@ Status: ✅ built in v1.0 · 🟡 partial · ⏳ to do · 🖥 only needed with 
 - [x] Data encrypted at rest (AES-256-GCM, Android Keystore key)
 - [x] Cloud backup and device transfer disabled; export shows an "unencrypted" warning
 - [x] App lock (biometric / device credential), auto-lock, app-switcher hiding, optional `FLAG_SECURE`
-- [x] No `INTERNET` permission, no analytics / ads / crash SDKs (verify every release with `aapt dump permissions`)
+- [x] `INTERNET` used only by the GitHub update check (no user data sent; can be switched off); no analytics / ads / crash SDKs
+- [x] Updates: HTTPS only, cleartext disabled, SHA-256 check, same-signer check before install
 - [x] 30-day auto-deletion of captures; "Erase all data" destroys the key
 - [x] Local security log
 - [ ] Name a DPO and publish a contact address
@@ -176,7 +177,8 @@ Status: ✅ built in v1.0 · 🟡 partial · ⏳ to do · 🖥 only needed with 
 - [x] Widgets hide amounts while app lock is on
 - [x] Unit tests for the sensitive-message filter and amount/date parser (`ParserTest`)
 - [ ] Add real, anonymised notification samples to the parser tests
-- [ ] Release signing key generated and stored offline (not in git); enable Play App Signing
+- [x] Release signing key generated, kept out of git; CI signs from repository secrets
+- [ ] Keep an offline backup of the release keystore (losing it means users must reinstall to update)
 - [ ] Lawyer review of items marked ⚖
 
 ---

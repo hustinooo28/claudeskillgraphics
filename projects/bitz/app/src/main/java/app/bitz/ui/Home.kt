@@ -60,6 +60,8 @@ fun HomeScreen(data: AppData) {
             }
         }
 
+        item { UpdateBanner() }
+
         // One big greeting.
         item {
             val h = LocalTime.now().hour
@@ -69,40 +71,37 @@ fun HomeScreen(data: AppData) {
             )
         }
 
-        // Hero: one number, one quiet line, two actions.
+        // The wallet: cards for where the money is, the pocket says how much is safe to spend.
         item {
             val safe = data.safeToSpend()
-            HeroCard(Modifier.rise(1)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Safe to spend", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f), modifier = Modifier.weight(1f))
-                    Icon(if (hidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, "Hide amounts", tint = Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.size(20.dp).pressable(scaleTo = 0.85f, feedback = { it.flip() }) { hidden = !hidden })
-                }
-                if (hidden) Text("₱ • • • • •", style = MaterialTheme.typography.displayLarge, color = Color.White, modifier = Modifier.padding(top = 4.dp))
-                else MoneyText(safe, cur, MaterialTheme.typography.displayLarge, Color.White, decimals = false, modifier = Modifier.padding(top = 4.dp))
-                Text(
-                    if (safe < 0) "Dues are higher than your cash" else "until ${monthEnd().pretty()}, after dues and goals",
-                    style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f),
-                )
-                Spacer(Modifier.height(20.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HeroPill("Add expense", Icons.Outlined.Add, solid = true) { ui.sheet(Sheet.AddTxn(TxnType.OUT)) }
-                    HeroPill("Pay a due", Icons.Outlined.EventAvailable) { due.firstOrNull()?.let { ui.sheet(Sheet.Pay(it)) } ?: ui.go(Route.Debts) }
-                }
+            val cards = data.accounts.filter { it.kind != AccountKind.CREDIT }.sortedByDescending { it.balance }.take(3)
+            WalletStack(
+                cards, cur, "Safe to spend", safe,
+                if (safe < 0) "Dues are higher than your cash" else "until ${monthEnd().pretty()}, after dues and goals",
+                hidden, onHide = { hidden = !hidden }, onEdit = { ui.sheet(Sheet.EditAccount(it)) },
+                modifier = Modifier.rise(1), onSeeAll = { ui.go(Route.Wallets) },
+            )
+        }
+
+        item {
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.rise(2)) {
+                SoftButton("Add expense", Icons.Outlined.Add, Modifier.weight(1f)) { ui.sheet(Sheet.AddTxn(TxnType.OUT)) }
+                SoftButton("Pay a due", Icons.Outlined.EventAvailable, Modifier.weight(1f)) { due.firstOrNull()?.let { ui.sheet(Sheet.Pay(it)) } ?: ui.go(Route.Debts) }
             }
         }
 
-        // One strip, three numbers.
         item {
-            Spacer(Modifier.height(12.dp))
-            BCard(radius = 26.dp, padding = 0.dp, modifier = Modifier.rise(2)) {
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                    Stat("On hand", data.cashOnHand(), cur, hidden, Modifier.weight(1f)) { ui.go(Route.Wallets) }
-                    VerticalDivider(Modifier.padding(vertical = 18.dp), color = extra.hairline)
-                    Stat("You owe", data.totalDebt(), cur, hidden, Modifier.weight(1f)) { ui.go(Route.Debts) }
-                    VerticalDivider(Modifier.padding(vertical = 18.dp), color = extra.hairline)
-                    Stat("Saved", data.goals.sumOf { it.saved }, cur, hidden, Modifier.weight(1f), accent = true) { ui.go(Route.Goals) }
-                }
+            SectionHeader("Spend & save", "See more") { ui.go(Route.Activity) }
+            val budget = data.budgets.sumOf { it.monthlyLimit }
+            val spent = data.spentThisMonth()
+            val saved = data.goals.sumOf { it.saved }; val target = data.goals.sumOf { it.target }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.rise(3)) {
+                SpendSaveCard("Spent in ${java.time.LocalDate.now().month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)}",
+                    spent, if (budget > 0) "of ${money(budget, cur, false)} budget" else "this month", if (budget > 0) (spent / budget).toFloat() else 0f,
+                    cur, hidden, Modifier.weight(1f)) { ui.go(Route.Budgets) }
+                SpendSaveCard("Saved", saved, if (target > 0) "of ${money(target, cur, false)}" else "start a goal",
+                    if (target > 0) (saved / target).toFloat() else 0f, cur, hidden, Modifier.weight(1f)) { ui.go(Route.Goals) }
             }
         }
 
@@ -159,6 +158,32 @@ fun TxnIcon(type: TxnType) {
     Box(Modifier.size(42.dp).clip(CircleShape).background(extra.panel), contentAlignment = Alignment.Center) {
         Icon(if (type == TxnType.IN) Icons.Outlined.SouthWest else Icons.Outlined.ArrowOutward, null,
             tint = if (type == TxnType.IN) extra.positive else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+fun SoftButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.height(54.dp).pressable(scaleTo = 0.95f, onClick = onClick).clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
+private fun SpendSaveCard(title: String, value: Double, sub: String, progress: Float, cur: String, hidden: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    BCard(modifier, onClick = onClick, radius = 24.dp, padding = 16.dp) {
+        Text(title, style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(18.dp))
+        if (hidden) Text("•••", style = MaterialTheme.typography.headlineSmall)
+        else MoneyText(value, cur, MaterialTheme.typography.headlineSmall, decimals = false)
+        Text(sub, style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1)
+        Spacer(Modifier.height(12.dp))
+        Bar(progress, height = 6.dp, color = if (progress > 1f) extra.negative else MaterialTheme.colorScheme.primary)
     }
 }
 

@@ -79,6 +79,7 @@ class ScreenshotTest {
     @Test fun planner() = shot("05-payoff-plan") { PlannerScreen(sample) }
     @Test fun goals() = shot("06-goals") { GoalsScreen(sample) }
     @Test fun wallets() = shot("07-wallets") { WalletsScreen(sample) }
+    @Test fun walletOpen() = shot("07b-wallet-card-open") { WalletsScreen(sample, openId = gcash.id) }
     @Test fun inbox() = shot("08-inbox") { InboxScreen(sample) }
     @Test fun settings() = shot("09-settings", dark = true) { SettingsScreen(sample) }
     @OptIn(androidx.glance.ExperimentalGlanceApi::class)

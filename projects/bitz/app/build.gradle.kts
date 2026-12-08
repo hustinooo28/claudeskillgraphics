@@ -75,6 +75,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.glance:glance-appwidget:1.1.1")
+    implementation("androidx.palette:palette-ktx:1.0.0")
+    implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("androidx.fragment:fragment-ktx:1.8.5")
     // Installs the baseline profiles shipped with Compose so scrolling/animations are smooth from first launch.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
