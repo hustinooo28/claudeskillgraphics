@@ -19,7 +19,7 @@ object Feel {
 
     fun init(ctx: Context) {
         if (pool != null) return
-        val p = SoundPool.Builder().setMaxStreams(4).setAudioAttributes(
+        val p = SoundPool.Builder().setMaxStreams(6).setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
@@ -41,6 +41,14 @@ object Feel {
         SUCCESS(R.raw.sfx_success, 0.9f),   // milestone, goal reached, linked, unlocked
         FLIP(R.raw.sfx_flip, 0.7f),         // hide / show amounts
         ERROR(R.raw.sfx_error, 0.5f),
+    }
+
+    /** A coin hitting glass or another coin: the coin sound, quieter and pitched up, never twice the same. */
+    fun clink(strength: Float) {
+        val s = Repo.data.value.settings
+        if (!s.sounds || !s.jarFeedback) return
+        val v = 0.08f + 0.32f * strength.coerceIn(0f, 1f)
+        pool?.play(ids[Kind.COIN.ordinal], v, v, 0, 0, 1.35f + kotlin.random.Random.nextFloat() * 0.5f)
     }
 
     fun play(view: View, k: Kind) {

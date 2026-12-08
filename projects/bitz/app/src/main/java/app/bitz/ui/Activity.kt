@@ -47,8 +47,8 @@ fun ActivityScreen(data: AppData) {
         item {
             BCard {
                 Row {
-                    Column(Modifier.weight(1f)) { Eyebrow("Out"); Text(money(out, cur), style = MaterialTheme.typography.headlineSmall) }
-                    Column(Modifier.weight(1f)) { Eyebrow("In"); Text(money(inn, cur), style = MaterialTheme.typography.headlineSmall, color = extra.positive) }
+                    Column(Modifier.weight(1f)) { Eyebrow("Taken out"); Text(money(out, cur), style = MaterialTheme.typography.headlineSmall) }
+                    Column(Modifier.weight(1f)) { Eyebrow("Added"); Text(money(inn, cur), style = MaterialTheme.typography.headlineSmall, color = extra.positive) }
                 }
                 if (byCat.isNotEmpty()) {
                     Spacer(Modifier.height(14.dp))
@@ -71,8 +71,8 @@ fun ActivityScreen(data: AppData) {
         }
         if (txns.isEmpty()) item {
             Spacer(Modifier.height(16.dp))
-            EmptyNote("No entries this month", "Log what you spend and receive — or share a GCash, GoTyme or Shopee receipt to Bitz.",
-                "Add an entry") { ui.sheet(Sheet.AddTxn()) }
+            EmptyNote("No entries this month", "Every time you add funds or take some out of your jar, it shows up here.",
+                "Add funds") { ui.sheet(Sheet.AddTxn(TxnType.IN)) }
         }
         txns.groupBy { it.epochDay }.forEach { (day, list) ->
             item(key = "h$day") {
@@ -80,13 +80,12 @@ fun ActivityScreen(data: AppData) {
                     style = MaterialTheme.typography.labelMedium, color = extra.muted, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
             }
             items(list, key = { it.id }) { t ->
-                val acc = data.accounts.find { it.id == t.accountId }
                 ListRow(
                     title = t.note.ifBlank { t.category },
-                    subtitle = listOfNotNull(t.category.takeIf { t.note.isNotBlank() }, acc?.name).joinToString(" · ").ifBlank { null },
+                    subtitle = t.category.takeIf { t.note.isNotBlank() },
                     trailing = (if (t.type == TxnType.IN) "+" else "−") + money(t.amount, cur),
                     trailingColor = if (t.type == TxnType.IN) extra.positive else MaterialTheme.colorScheme.onSurface,
-                    leading = { SourceBadge(acc?.source, fallback = t.category) },
+                    leading = { TxnIcon(t.type) },
                 ) { ui.sheet(Sheet.AddTxn(edit = t)) }
             }
         }

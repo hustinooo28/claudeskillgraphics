@@ -35,10 +35,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.bitz.data.Account
+import app.bitz.data.Labels
 import app.bitz.data.money
 import app.bitz.data.pretty
-import app.bitz.link.Sources
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDate
@@ -188,9 +187,33 @@ fun Bar(progress: Float, color: Color = MaterialTheme.colorScheme.primary, modif
     }
 }
 
-/** The linked app's real icon (read from the phone) or a neutral monogram. */
+/** Round monogram (first letter) on a soft panel. Used for loans, bills and entries. */
 @Composable
-fun SourceBadge(key: String?, size: Dp = 42.dp, fallback: String = "•") = AppLogo(key, fallback, size)
+fun Monogram(text: String, size: Dp = 42.dp) {
+    Box(Modifier.size(size).clip(CircleShape).background(extra.panel), contentAlignment = Alignment.Center) {
+        Text(text.trim().take(1).uppercase().ifBlank { "•" }, style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+/** A small tag such as "School" or "Family". */
+@Composable
+fun LabelChip(label: String, modifier: Modifier = Modifier) {
+    if (label.isBlank()) return
+    Text(
+        label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1,
+        modifier = modifier.clip(CircleShape).background(extra.tint).padding(horizontal = 8.dp, vertical = 3.dp),
+    )
+}
+
+/** Choose a label from the presets or type your own. */
+@Composable
+fun LabelPicker(selected: String, onSelect: (String) -> Unit) {
+    FieldLabel("Label")
+    val options = (listOf("") + Labels.presets + listOfNotNull(selected.takeIf { it.isNotBlank() && it !in Labels.presets }))
+    ChoiceRow(options, selected, { it.ifBlank { "None" } }) { onSelect(it) }
+    Spacer(Modifier.height(8.dp))
+    Field(if (selected in Labels.presets) "" else selected, { onSelect(it.take(20)) }, "Or your own label")
+}
 
 @Composable
 fun IconBadge(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.onSurface, size: Dp = 42.dp) {
@@ -453,13 +476,6 @@ fun DateField(label: String, epochDay: Long?, onPick: (Long?) -> Unit, allowClea
             dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
         ) { DatePicker(state = state) }
     }
-}
-
-@Composable
-fun AccountChooser(accounts: List<Account>, selected: String?, onSelect: (String?) -> Unit, label: String = "From account", allowNone: Boolean = true) {
-    FieldLabel(label)
-    val opts: List<Account?> = (if (allowNone) listOf<Account?>(null) else emptyList()) + accounts
-    ChoiceRow(opts, accounts.find { it.id == selected }, { it?.name ?: "Don't track" }) { onSelect(it?.id) }
 }
 
 fun String.toAmount(): Double = this.replace(",", "").toDoubleOrNull() ?: 0.0

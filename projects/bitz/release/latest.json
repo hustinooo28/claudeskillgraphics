@@ -1,6 +1,6 @@
 {
-  "version": "1.0.2",
+  "version": "1.1.0",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "e0ff8aeba70f99051de20cb1b4ddd13bd7f9abf77d9116d1f3c8176cc0329b34",
-  "notes": "Fixes the Play Protect block: no notification access, no installer permission. Share or paste a message to add it to your Inbox."
+  "sha256": "dc34fd241f823055735998749d7cfde8a74e96f0eb24937e50d4825bb0acb55e",
+  "notes": "Bitz is now a glass jar: add and take out money by hand, weekly plans, a loan payment plan, streaks that unlock new 3D coins, and real coin physics."
 }

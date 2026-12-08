@@ -71,8 +71,9 @@ class BalanceWidget : GlanceAppWidget() {
 @Composable
 private fun BalanceContent(d: AppData) {
     val size = LocalSize.current
-    val hide = d.settings.appLock
     val cur = d.settings.currency
+    val pct = if (d.jar.full > 0) (d.jar.balance / d.jar.full * 100).toInt().coerceAtLeast(0) else 0
+    val plan = d.weeklyPlan()
     val white = c(Color.White)
     val soft = c(Color.White.copy(alpha = 0.8f))
     Column(
@@ -81,20 +82,20 @@ private fun BalanceContent(d: AppData) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Image(ImageProvider(R.drawable.bitz_coin), "Bitz", GlanceModifier.size(22.dp))
             Spacer(GlanceModifier.width(6.dp))
-            Text("Safe to spend", style = TextStyle(color = soft, fontSize = 12.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.defaultWeight())
+            Text(d.jar.name, style = TextStyle(color = soft, fontSize = 12.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.defaultWeight())
         }
         Spacer(GlanceModifier.height(6.dp))
         Text(
-            if (hide) "$cur ••••" else money(d.safeToSpend(), cur, decimals = false),
+            money(d.jar.balance, cur, decimals = false),
             style = TextStyle(color = white, fontSize = if (size.width < 200.dp) 24.sp else 30.sp, fontWeight = FontWeight.Bold),
             maxLines = 1,
         )
         Text(
-            if (hide) "Unlock Bitz to view" else "until ${monthEnd().pretty()}",
+            if (plan.health == Health.NO_INCOME) "$pct% full" else "$pct% full · ${money(plan.perDay, cur, false)}/day free",
             style = TextStyle(color = soft, fontSize = 11.sp),
         )
         Spacer(GlanceModifier.defaultWeight())
-        if (size.height >= 200.dp && !hide) {
+        if (size.height >= 200.dp) {
             d.upcoming(14).take(2).forEach { due ->
                 Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp)) {
                     Text(due.title, style = TextStyle(color = white, fontSize = 12.sp, fontWeight = FontWeight.Medium),
@@ -105,7 +106,7 @@ private fun BalanceContent(d: AppData) {
             Spacer(GlanceModifier.height(8.dp))
         }
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (size.width >= 200.dp && !hide) {
+            if (size.width >= 200.dp) {
                 val next = d.upcoming(30).firstOrNull()
                 Text(
                     next?.let { "Next: ${it.title} ${it.epochDay.relative()}" } ?: "Nothing due soon",
@@ -140,7 +141,6 @@ class GoalWidget : GlanceAppWidget() {
 
 @Composable
 private fun GoalContent(d: AppData) {
-    val hide = d.settings.appLock
     val cur = d.settings.currency
     val g = d.goals.filter { it.progress() < 1f }.maxByOrNull { it.progress() } ?: d.goals.firstOrNull()
     val streak = d.savingStreakWeeks()
@@ -166,7 +166,7 @@ private fun GoalContent(d: AppData) {
             )
             Spacer(GlanceModifier.height(6.dp))
             Text(
-                if (hide) "Unlock Bitz to view" else "${money((g.target - g.saved).coerceAtLeast(0.0), cur, false)} to go",
+                "${money((g.target - g.saved).coerceAtLeast(0.0), cur, false)} to go",
                 style = TextStyle(color = c(Muted), fontSize = 11.sp), maxLines = 1,
             )
             if (streak > 0 && LocalSize.current.width < 200.dp)

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import java.io.File
+import kotlin.math.min
 
 /**
  * Single source of truth. Everything lives in one JSON file in the app's private storage —
@@ -38,7 +39,7 @@ object Repo {
                 }
             }.getOrNull()
             _data.value = text?.let { runCatching { json.decodeFromString(AppData.serializer(), it) }.getOrNull() }
-                ?.let(::applyRetention) ?: AppData()
+                ?.let(::migrate)?.let(::applyRetention) ?: AppData()
             loaded = true
             if (legacy.exists()) { save(_data.value); legacy.delete() }
         }
@@ -48,7 +49,7 @@ object Repo {
     fun setForPreview(d: AppData) { synchronized(this) { _data.value = d; loaded = true } }
 
     fun update(block: (AppData) -> AppData) {
-        synchronized(this) { _data.value = block(_data.value) }
+        synchronized(this) { _data.value = Streaks.apply(block(_data.value)) }
         val snapshot = _data.value
         io.launch { save(snapshot) }
         appCtx?.let { app.bitz.widget.Widgets.refresh(it) }
@@ -60,41 +61,26 @@ object Repo {
         tmp.renameTo(file)
     }
 
-    /** Automatic deletion: captured notifications after 30 days, security log after 90 days. */
+    /** 1.0.x kept balances in wallets. Bitz 1.1 keeps them in one jar. */
+    internal fun migrate(d: AppData): AppData {
+        if (d.schema >= 2) return d.copy(schema = 2, accounts = emptyList())
+        val cash = d.accounts.filter { it.kind != AccountKind.CREDIT }.sumOf { it.balance }
+        val full = if (cash > 0) (kotlin.math.ceil(cash * 1.5 / 1000) * 1000).coerceAtLeast(5000.0) else d.jar.full
+        return d.copy(schema = 2, jar = d.jar.copy(balance = cash, full = full), accounts = emptyList())
+    }
+
+    /** Automatic deletion: security log after 90 days. */
     private fun applyRetention(d: AppData): AppData {
         val now = System.currentTimeMillis()
-        return d.copy(
-            inbox = d.inbox.filter { it.postedAt > now - 30L * 86_400_000 },
-            audit = d.audit.filter { it.at > now - 90L * 86_400_000 }.take(300),
-        )
+        return d.copy(audit = d.audit.filter { it.at > now - 90L * 86_400_000 }.take(300))
     }
 
     fun log(event: String) = update { d -> d.copy(audit = (listOf(Audit(System.currentTimeMillis(), event)) + d.audit).take(300)) }
 
-    /** Consent given for one source: start capturing from it. */
-    fun link(source: String) = update { d ->
-        d.copy(
-            settings = d.settings.copy(
-                captureSources = (d.settings.captureSources + source).distinct(),
-                consents = d.settings.consents + (source to System.currentTimeMillis()),
-            ),
-            audit = listOf(Audit(System.currentTimeMillis(), "Linked ${app.bitz.link.Sources.name(source)} (consent given)")) + d.audit,
-        )
-    }
-
-    /** Consent withdrawn: stop capturing and delete everything captured from that source. */
-    fun unlink(source: String) = update { d ->
-        d.copy(
-            settings = d.settings.copy(captureSources = d.settings.captureSources - source, consents = d.settings.consents - source),
-            inbox = d.inbox.filter { it.source != source },
-            lastCapture = d.lastCapture - source,
-            audit = listOf(Audit(System.currentTimeMillis(), "Cleared ${app.bitz.link.Sources.name(source)} Inbox items")) + d.audit,
-        )
-    }
-
     /** Wipes everything: data file, encryption key and all in-memory state. */
     fun eraseAll() {
         synchronized(this) { _data.value = AppData() }
+        appCtx?.let { app.bitz.jar.CoinStore.deleteAll(it) }
         io.launch {
             synchronized(this@Repo) { file.delete(); File(file.parentFile, "bitz.dat.tmp").delete(); Vault.destroyKey() }
         }
@@ -105,43 +91,41 @@ object Repo {
 
     /**
      * Restores a backup only after checking it: size cap, every number finite and within a sane
-     * range, no oversized strings or lists, and inbox snippets re-screened for codes / long numbers.
+     * range, no oversized strings or lists. Photo coins aren't in backups, so their slots are cleared.
      */
     fun importJson(text: String): Boolean = runCatching {
         require(text.length <= 5_000_000) { "Backup too large" }
         validateBackup(json.parseToJsonElement(text))
         val raw = json.decodeFromString(AppData.serializer(), text)
-        val d = raw.copy(inbox = raw.inbox
-            .filterNot { app.bitz.link.Parser.isSensitive(it.text) }
-            .map { it.copy(text = app.bitz.link.Parser.redact(it.text).take(220)) })
+        val d = migrate(raw).let { it.copy(settings = it.settings.copy(coinSlots = List(3) { CoinSlot() })) }
         update { applyRetention(d) }
         log("Backup restored")
     }.isSuccess
 
     // ---------- actions ----------
 
-    private fun AppData.adjust(accountId: String?, delta: Double): AppData =
-        if (accountId == null) this
-        else copy(accounts = accounts.map { if (it.id == accountId) it.copy(balance = it.balance + delta) else it })
+    private fun AppData.toJar(delta: Double): AppData = copy(jar = jar.copy(balance = jar.balance + delta))
 
+    /** Money in adds coins to the jar; money out takes them away. */
     fun addTxn(t: Txn) = update { d ->
-        d.copy(txns = listOf(t) + d.txns).adjust(t.accountId, if (t.type == TxnType.IN) t.amount else -t.amount)
+        d.copy(txns = listOf(t) + d.txns).toJar(if (t.type == TxnType.IN) t.amount else -t.amount)
     }
 
     fun deleteTxn(id: String) = update { d ->
         val t = d.txns.find { it.id == id } ?: return@update d
-        d.copy(txns = d.txns.filter { it.id != id })
-            .adjust(t.accountId, if (t.type == TxnType.IN) -t.amount else t.amount)
+        d.copy(txns = d.txns.filter { it.id != id }).toJar(if (t.type == TxnType.IN) -t.amount else t.amount)
     }
 
-    fun transfer(fromId: String, toId: String, amount: Double) = update { d ->
-        d.adjust(fromId, -amount).adjust(toId, amount)
-    }
+    fun setJar(j: Jar) = update { d -> d.copy(jar = j) }
+    fun setProfile(p: Profile) = update { d -> d.copy(profile = p) }
+    fun setPayPlan(p: PayPlan?) = update { d -> d.copy(payPlan = p) }
 
-    fun upsertAccount(a: Account) = update { d ->
-        d.copy(accounts = if (d.accounts.any { it.id == a.id }) d.accounts.map { if (it.id == a.id) a else it } else d.accounts + a)
+    /** "Nothing spent today": keeps the streak going on a no-spend day. */
+    fun checkIn(day: Long = today()) = settings { s -> if (day in s.checkIns) s else s.copy(checkIns = (s.checkIns + day).sorted().takeLast(120)) }
+    fun celebrated() = settings { it.copy(freshUnlocks = emptyList()) }
+    fun setDesign(id: String, on: Boolean) = settings { s ->
+        if (id !in s.unlocked) s else s.copy(designsOn = if (on) (s.designsOn + id).distinct() else s.designsOn - id)
     }
-    fun deleteAccount(id: String) = update { d -> d.copy(accounts = d.accounts.filter { it.id != id }) }
 
     fun upsertBudget(b: Budget) = update { d ->
         d.copy(budgets = d.budgets.filter { it.id != b.id && it.category != b.category } + b)
@@ -153,15 +137,15 @@ object Repo {
     }
     fun deleteDebt(id: String) = update { d -> d.copy(debts = d.debts.filter { it.id != id }) }
 
-    /** Marks an installment paid and, if an account is given, records the payment as an expense. */
-    fun payInstallment(debtId: String, index: Int, accountId: String?) = update { d ->
+    /** Marks an installment paid and, if [fromJar], records the payment and takes it out of the jar. */
+    fun payInstallment(debtId: String, index: Int, fromJar: Boolean) = update { d ->
         val debt = d.debts.find { it.id == debtId } ?: return@update d
         val inst = debt.schedule().getOrNull(index) ?: return@update d
         var nd = d.copy(debts = d.debts.map { if (it.id == debtId) it.copy(paid = (it.paid + index).distinct()) else it })
-        if (accountId != null) {
+        if (fromJar) {
             val t = Txn(epochDay = today(), amount = inst.amount, type = TxnType.OUT, category = "Loan payment",
-                accountId = accountId, note = "${debt.name} · ${index + 1}/${debt.schedule().size}")
-            nd = nd.copy(txns = listOf(t) + nd.txns).adjust(accountId, -inst.amount)
+                note = "${debt.name} · ${index + 1}/${debt.schedule().size}")
+            nd = nd.copy(txns = listOf(t) + nd.txns).toJar(-inst.amount)
         }
         nd
     }
@@ -173,13 +157,12 @@ object Repo {
         d.copy(bills = if (d.bills.any { it.id == b.id }) d.bills.map { if (it.id == b.id) b else it } else d.bills + b)
     }
     fun deleteBill(id: String) = update { d -> d.copy(bills = d.bills.filter { it.id != id }) }
-    fun payBill(id: String, accountId: String?) = update { d ->
+    fun payBill(id: String, fromJar: Boolean) = update { d ->
         val b = d.bills.find { it.id == id } ?: return@update d
         var nd = d.copy(bills = d.bills.map { if (it.id == id) it.next() else it })
-        if (accountId != null) {
-            val t = Txn(epochDay = today(), amount = b.amount, type = TxnType.OUT, category = b.category,
-                accountId = accountId, note = b.name)
-            nd = nd.copy(txns = listOf(t) + nd.txns).adjust(accountId, -b.amount)
+        if (fromJar) {
+            val t = Txn(epochDay = today(), amount = b.amount, type = TxnType.OUT, category = b.category, note = b.name)
+            nd = nd.copy(txns = listOf(t) + nd.txns).toJar(-b.amount)
         }
         nd
     }
@@ -188,41 +171,21 @@ object Repo {
         d.copy(goals = if (d.goals.any { it.id == g.id }) d.goals.map { if (it.id == g.id) g else it } else d.goals + g)
     }
     fun deleteGoal(id: String) = update { d -> d.copy(goals = d.goals.filter { it.id != id }) }
-    /** Positive = save, negative = withdraw. Money moves out of / back into the chosen account. */
-    fun contribute(goalId: String, amount: Double, accountId: String?) = update { d ->
-        if (d.goals.none { it.id == goalId }) return@update d
+    /** Positive = save, negative = withdraw. With [fromJar] the money moves out of / back into the main jar. */
+    fun contribute(goalId: String, amount: Double, fromJar: Boolean) = update { d ->
+        val g = d.goals.find { it.id == goalId } ?: return@update d
+        val real = if (amount < 0) -min(-amount, g.saved) else amount
         val nd = d.copy(goals = d.goals.map {
-            if (it.id == goalId) it.copy(saved = maxOf(0.0, it.saved + amount), history = it.history + Deposit(today(), amount)) else it
+            if (it.id == goalId) it.copy(saved = it.saved + real, history = it.history + Deposit(today(), real)) else it
         })
-        nd.adjust(accountId, -amount)
+        if (fromJar) nd.toJar(-real) else nd
     }
 
-    fun upsertOrder(o: Order) = update { d ->
-        d.copy(orders = if (d.orders.any { it.id == o.id }) d.orders.map { if (it.id == o.id) o else it } else d.orders + o)
+    fun setCoinSlot(index: Int, slot: CoinSlot) = settings { s ->
+        val list = s.coinSlots.toMutableList().apply { while (size < 3) add(CoinSlot()) }
+        list[index] = slot
+        s.copy(coinSlots = list)
     }
-    fun deleteOrder(id: String) = update { d -> d.copy(orders = d.orders.filter { it.id != id }) }
-    fun receiveOrder(id: String, accountId: String?) = update { d ->
-        val o = d.orders.find { it.id == id } ?: return@update d
-        var nd = d.copy(orders = d.orders.map { if (it.id == id) it.copy(status = OrderStatus.DELIVERED) else it })
-        if (o.pay == OrderPay.COD && accountId != null) {
-            val t = Txn(epochDay = today(), amount = o.amount, type = TxnType.OUT, category = "Shopping",
-                accountId = accountId, note = o.item)
-            nd = nd.copy(txns = listOf(t) + nd.txns).adjust(accountId, -o.amount)
-        }
-        nd
-    }
-
-    fun addCapture(c: Capture) = update { d ->
-        // de-duplicate identical notifications and keep at most 30 days / 200 items
-        if (d.inbox.any { it.text == c.text && it.source == c.source }) return@update d
-        val cutoff = System.currentTimeMillis() - 30L * 86_400_000
-        d.copy(
-            inbox = (listOf(c) + d.inbox).filter { it.postedAt > cutoff }.take(200),
-            lastCapture = d.lastCapture + (c.source to c.postedAt),
-        )
-    }
-    fun dismissCapture(id: String) = update { d -> d.copy(inbox = d.inbox.filter { it.id != id }) }
-    fun clearInbox() = update { d -> d.copy(inbox = emptyList()) }
 
     fun settings(block: (Settings) -> Settings) = update { d -> d.copy(settings = block(d.settings)) }
 

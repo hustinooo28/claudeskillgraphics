@@ -120,7 +120,7 @@ fun Bill.next(): Bill = when (repeat) {
 
 // ---------- upcoming ----------
 
-enum class DueKind { BILL, DEBT, ORDER }
+enum class DueKind { BILL, DEBT }
 
 data class DueItem(
     val kind: DueKind,
@@ -129,7 +129,7 @@ data class DueItem(
     val subtitle: String,
     val amount: Double,
     val epochDay: Long,
-    val source: String?,
+    val label: String = "",
     val installmentIndex: Int = -1,
 )
 
@@ -137,38 +137,33 @@ fun AppData.upcoming(withinDays: Int = 30, includeOverdue: Boolean = true): List
     val t = today(); val end = t + withinDays
     val list = ArrayList<DueItem>()
     for (b in bills) if (!b.done && b.dueEpochDay <= end && (includeOverdue || b.dueEpochDay >= t))
-        list += DueItem(DueKind.BILL, b.id, b.name, b.repeat.label + " bill", b.amount, b.dueEpochDay, b.source)
+        list += DueItem(DueKind.BILL, b.id, b.name, b.repeat.label + " bill", b.amount, b.dueEpochDay, b.label)
     for (d in debts) {
         val sched = d.schedule()
         for (i in sched) if (!i.paid && i.dueEpochDay <= end && (includeOverdue || i.dueEpochDay >= t))
             list += DueItem(
                 DueKind.DEBT, d.id, d.name,
-                "Installment ${i.index + 1} of ${sched.size}", i.amount, i.dueEpochDay, d.source, i.index,
+                "Installment ${i.index + 1} of ${sched.size}", i.amount, i.dueEpochDay, d.label, i.index,
             )
     }
-    for (o in orders) if (o.status != OrderStatus.DELIVERED && o.pay == OrderPay.COD)
-        list += DueItem(DueKind.ORDER, o.id, o.item, "Cash on delivery", o.amount, o.etaEpochDay ?: t, o.source)
     return list.sortedBy { it.epochDay }
 }
 
-fun AppData.cashOnHand(): Double = accounts.filter { it.kind != AccountKind.CREDIT }.sumOf { it.balance }
+/** The money in the jar: what you actually have. */
+fun AppData.cashOnHand(): Double = jar.balance
 fun AppData.totalDebt(): Double = debts.sumOf { it.remaining() }
+
+/** Categories that move money rather than spend it. */
+val notSpending = setOf("Savings", "Loan payment")
 
 fun AppData.spentThisMonth(category: String? = null): Double {
     val s = monthStart(); val e = monthEnd()
-    return txns.filter { it.type == TxnType.OUT && it.epochDay in s..e && (category == null || it.category == category) }
+    return txns.filter { it.type == TxnType.OUT && it.epochDay in s..e && (category == null || it.category == category) && (category != null || it.category !in notSpending) }
         .sumOf { it.amount }
 }
 fun AppData.earnedThisMonth(): Double {
     val s = monthStart(); val e = monthEnd()
     return txns.filter { it.type == TxnType.IN && it.epochDay in s..e }.sumOf { it.amount }
-}
-
-/** Money free to spend until month end after setting aside dues, COD orders and goal targets. */
-fun AppData.safeToSpend(): Double {
-    val dueThisMonth = upcoming(withinDays = (monthEnd() - today()).toInt()).sumOf { it.amount }
-    val goalsThisMonth = goals.sumOf { it.monthlyNeeded() }
-    return cashOnHand() - dueThisMonth - goalsThisMonth
 }
 
 // ---------- goals ----------
@@ -251,76 +246,6 @@ val goalTemplates = listOf(
 // ---------- payoff planner ----------
 
 enum class Strategy(val label: String, val blurb: String) {
-    AVALANCHE("Avalanche", "Extra money goes to the most expensive debt first. Saves the most interest."),
-    SNOWBALL("Snowball", "Extra money goes to the smallest balance first. Quick wins keep you motivated."),
-}
-
-data class PlanDebt(val id: String, val name: String, val payoffMonth: Int, val interest: Double)
-data class PlanMonth(val month: Int, val payments: Map<String, Double>, val totalLeft: Double)
-
-data class PayoffPlan(
-    val strategy: Strategy,
-    val monthly: Double,
-    val minimumNeeded: Double,
-    val months: Int,
-    val totalInterest: Double,
-    val order: List<PlanDebt>,
-    val timeline: List<PlanMonth>,
-    val feasible: Boolean,
-)
-
-/**
- * Simulates paying all open debts with a fixed monthly amount. Every debt gets its regular
- * installment; whatever is left over goes to the strategy's target debt (and rolls over
- * when a debt is cleared).
- */
-fun planPayoff(debts: List<Debt>, monthly: Double, strategy: Strategy): PayoffPlan {
-    data class S(val d: Debt, var bal: Double, val min: Double, val r: Double, var interest: Double = 0.0, var done: Int = -1)
-
-    val open = debts.filter { !it.isCleared() }.map { d ->
-        val sched = d.schedule().filter { !it.paid }
-        val bal = when (d.rateType) {
-            RateType.ANNUAL_AMORTIZED -> sched.sumOf { it.principalPart }
-            else -> sched.sumOf { it.amount } // add-on interest is already baked into the amount owed
-        }
-        val r = if (d.rateType == RateType.ANNUAL_AMORTIZED) d.ratePct / 100 / 12 else 0.0
-        S(d, bal, sched.firstOrNull()?.amount ?: bal, r)
-    }
-    val minimumNeeded = open.sumOf { it.min }
-    val feasible = monthly + 0.005 >= minimumNeeded
-    val timeline = ArrayList<PlanMonth>()
-    var month = 0
-    while (open.any { it.bal > 0.005 } && month < 600) {
-        month++
-        open.forEach { s -> if (s.bal > 0) { val i = s.bal * s.r; s.interest += i; s.bal += i } }
-        var budget = max(monthly, 0.0)
-        val pay = LinkedHashMap<String, Double>()
-        for (s in open) if (s.bal > 0.005) {
-            val p = min(min(s.min, s.bal), budget)
-            s.bal -= p; budget -= p; pay[s.d.id] = (pay[s.d.id] ?: 0.0) + p
-        }
-        val targets = open.filter { it.bal > 0.005 }.let { l ->
-            when (strategy) {
-                Strategy.AVALANCHE -> l.sortedWith(compareByDescending<S> { it.d.effectiveMonthlyRatePct() }.thenBy { it.bal })
-                Strategy.SNOWBALL -> l.sortedBy { it.bal }
-            }
-        }
-        for (s in targets) {
-            if (budget <= 0.005) break
-            val p = min(budget, s.bal); s.bal -= p; budget -= p; pay[s.d.id] = (pay[s.d.id] ?: 0.0) + p
-        }
-        open.forEach { if (it.bal <= 0.005 && it.done < 0) it.done = month }
-        timeline += PlanMonth(month, pay, open.sumOf { max(0.0, it.bal) })
-        if (pay.values.sum() <= 0.005) break
-    }
-    val addOnInterest = open.sumOf { s ->
-        s.d.schedule().filter { !it.paid }.sumOf { it.interestPart }.takeIf { s.d.rateType != RateType.ANNUAL_AMORTIZED } ?: 0.0
-    }
-    return PayoffPlan(
-        strategy, monthly, minimumNeeded, month,
-        open.sumOf { it.interest } + addOnInterest,
-        open.sortedBy { if (it.done < 0) Int.MAX_VALUE else it.done }
-            .map { PlanDebt(it.d.id, it.d.name, it.done, it.interest) },
-        timeline, feasible && open.all { it.done > 0 },
-    )
+    AVALANCHE("Highest interest first", "Extra money pays ahead on the most expensive loan. Can save the most, if your lender lowers interest for early payment."),
+    SNOWBALL("Smallest first", "Extra money clears the smallest loan first. Fewer loans to juggle, sooner."),
 }

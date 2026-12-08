@@ -3,6 +3,21 @@
 Bitz is a read-only budget manager for users in the Philippines. It tracks wallets, spending, budgets,
 loans / pay-later plans, savings goals and online orders. It never sends money, places orders or posts.
 
+> **Update for v1.1.0.** Bitz is now fully manual. Share → Bitz, the message Inbox and parser, the
+> query for wallet and shop apps, and the app lock were all removed. Bitz reads no outside account,
+> message or notification: every amount is typed in by the user. The sections below that describe
+> share-in, captures, the Inbox (A2–A6, D1, D4, C2) and the app lock (L1–L5b) are kept as history and
+> as the analysis behind that decision. What still applies: Keystore encryption at rest, no cloud
+> backup, no third-party SDKs, the update check as the only network call, and "Erase all data".
+> New in v1.1.0:
+> - **Photo coins:** up to three pictures, chosen through the system photo picker (no storage
+>   permission). They're decoded small, centre-cropped and re-encoded as WebP in app-private storage,
+>   so EXIF data such as location isn't kept. Erase deletes them.
+> - **Bitzy and the payment plan** run on the device. No data goes to any AI service. A future cloud
+>   mode must follow T3 below: opt-in, the user's own key, and totals only.
+> - **Home-screen widgets** show the jar balance. With the app lock gone they no longer hide amounts,
+>   so users on shared phones shouldn't add the widget. 🔎 Consider a "hide amounts on widgets" switch.
+
 > **Not legal advice.** This is an engineering and compliance-readiness design. Anything marked
 > **⚖ Lawyer** needs confirmation from a Philippine data-privacy / fintech lawyer, and anything marked
 > **🔎 Verify** is a fact I could not confirm with certainty and you should check at the source.

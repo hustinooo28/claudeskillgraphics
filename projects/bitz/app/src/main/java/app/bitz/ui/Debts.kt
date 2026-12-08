@@ -15,8 +15,6 @@ import androidx.compose.ui.unit.dp
 import app.bitz.LocalUi
 import app.bitz.Route
 import app.bitz.data.*
-import app.bitz.link.Sources
-import kotlin.math.ceil
 
 @Composable
 fun DebtsScreen(data: AppData) {
@@ -24,10 +22,10 @@ fun DebtsScreen(data: AppData) {
     val cur = data.settings.currency
     val open = data.debts.filter { !it.isCleared() }
     val cleared = data.debts.filter { it.isCleared() }
-    val thisMonth = data.upcoming((monthEnd() - today()).toInt()).filter { it.kind != DueKind.ORDER }.sumOf { it.amount }
+    val thisMonth = data.upcoming((monthEnd() - today()).toInt()).sumOf { it.amount }
     Page {
         item {
-            ScreenTitle("Pay plans", actions = {
+            ScreenTitle("Loans & bills", actions = {
                 RoundIcon(Icons.Outlined.Add, "Add a loan, pay-later or bill") { ui.sheet(Sheet.EditDebt()) }
             })
         }
@@ -40,13 +38,14 @@ fun DebtsScreen(data: AppData) {
                     color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f))
                 if (open.isNotEmpty()) {
                     Spacer(Modifier.height(20.dp))
-                    HeroPill("Payoff plan", Icons.Outlined.Insights, solid = true) { ui.go(Route.Planner) }
+                    HeroPill("Payment plan", Icons.Outlined.Insights, solid = true) { ui.go(Route.Planner) }
                 }
             }
         }
+        if (open.isNotEmpty()) item { PayPlanCard(data, Modifier.padding(top = 12.dp)) }
         item { SectionHeader("Loans & pay later") }
         if (open.isEmpty()) item {
-            EmptyNote("No active pay plans", "Add a GLoan, SPayLater bill, salary loan, or money you owe a friend. Bitz builds the payment schedule for you.")
+            EmptyNote("No active pay plans", "Add a loan, pay-later, salary loan or money you owe a friend. Bitz builds the schedule and tells you how much to set aside each week.")
         }
         items(open, key = { it.id }) { d -> DebtCard(d, cur) { ui.go(Route.DebtDetail(d.id)) } }
 
@@ -59,7 +58,7 @@ fun DebtsScreen(data: AppData) {
             ListCard {
                 bills.forEachIndexed { i, b ->
                     if (i > 0) Hairline(56.dp)
-                    DueRow(DueItem(DueKind.BILL, b.id, b.name, b.repeat.label, b.amount, b.dueEpochDay, b.source), cur) {
+                    DueRow(DueItem(DueKind.BILL, b.id, b.name, b.repeat.label, b.amount, b.dueEpochDay, b.label), cur) {
                         ui.sheet(Sheet.EditBill(b))
                     }
                 }
@@ -78,11 +77,14 @@ private fun DebtCard(d: Debt, cur: String, onClick: () -> Unit) {
     val next = d.nextDue()
     BCard(Modifier.padding(bottom = 12.dp), onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SourceBadge(d.source, fallback = d.name)
+            Monogram(d.name)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(d.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                Text("${d.paid.size} of ${d.schedule().size} paid", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${d.paid.size} of ${d.schedule().size} paid", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                    if (d.label.isNotBlank()) { Spacer(Modifier.width(6.dp)); LabelChip(d.label) }
+                }
             }
             Spacer(Modifier.width(12.dp))
             Column(horizontalAlignment = Alignment.End) {
@@ -106,7 +108,7 @@ fun DebtDetailScreen(data: AppData, id: String) {
     val sched = d.schedule()
     Page {
         item {
-            ScreenTitle(d.name, "${d.kind.label} · ${Sources.name(d.source)}", onBack = ui.back, actions = {
+            ScreenTitle(d.name, listOf(d.kind.label, d.label).filter { it.isNotBlank() }.joinToString(" · "), onBack = ui.back, actions = {
                 RoundIcon(Icons.Outlined.Edit, "Edit", ink = false) { ui.sheet(Sheet.EditDebt(d)) }
             })
         }
@@ -134,7 +136,7 @@ fun DebtDetailScreen(data: AppData, id: String) {
                         Modifier.fillMaxWidth().clickable {
                             if (inst.paid) Repo.unpayInstallment(d.id, inst.index)
                             else ui.sheet(Sheet.Pay(DueItem(DueKind.DEBT, d.id, d.name, "Installment ${i + 1} of ${sched.size}",
-                                inst.amount, inst.dueEpochDay, d.source, inst.index)))
+                                inst.amount, inst.dueEpochDay, d.label, inst.index)))
                         }.padding(horizontal = 8.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -159,103 +161,27 @@ fun DebtDetailScreen(data: AppData, id: String) {
     }
 }
 
+/** The loan payment plan at a glance (or an invitation to make one). */
 @Composable
-fun PlannerScreen(data: AppData) {
+fun PayPlanCard(data: AppData, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
     val cur = data.settings.currency
-    val open = data.debts.filter { !it.isCleared() }
-    val minNeeded = remember(open) { planPayoff(open, 0.0, Strategy.AVALANCHE).minimumNeeded }
-    var monthly by remember { mutableStateOf((ceil(minNeeded / 100) * 100).plain()) }
-    var strategy by remember { mutableStateOf(Strategy.AVALANCHE) }
-    val m = monthly.toAmount()
-    val plan = remember(open, m, strategy) { planPayoff(open, m, strategy) }
-    val other = remember(open, m, strategy) {
-        planPayoff(open, m, if (strategy == Strategy.AVALANCHE) Strategy.SNOWBALL else Strategy.AVALANCHE)
-    }
-    val names = open.associate { it.id to it.name }
-
-    Page {
-        item { ScreenTitle("Payoff plan", onBack = ui.back) }
-        if (open.isEmpty()) { item { EmptyNote("No debts to plan", "Add a loan or pay-later first.") }; return@Page }
-        item {
-            Field(monthly, { monthly = it }, "Monthly amount for debts", number = true, prefix = cur,
-                supporting = "Minimum to stay current: ${money(minNeeded, cur)}")
-            FieldLabel("Quick picks")
-            val base = ceil(minNeeded / 100) * 100
-            ChoiceRow(listOf(base, base + 1000, base + 2500, base + 5000), m, { money(it, cur, false) }) { monthly = it.plain() }
-            FieldLabel("Strategy")
-            Segmented(Strategy.values().toList(), strategy, { it.label }) { strategy = it }
-            Text(strategy.blurb, style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp))
-        }
-        item {
-            Spacer(Modifier.height(16.dp))
-            if (m + 0.005 < minNeeded) {
-                BCard(color = extra.tint) {
-                    Text("That's below your minimum payments", style = MaterialTheme.typography.titleMedium, color = extra.negative)
-                    Text("You need at least ${money(minNeeded, cur)} a month to avoid late fees. Consider asking a lender to restructure, or pause a savings goal for now.",
-                        style = MaterialTheme.typography.bodyMedium, color = extra.muted, modifier = Modifier.padding(top = 4.dp))
-                }
-            } else {
-                val freeDate = addMonths(today(), plan.months)
-                HeroCard {
-                    Eyebrow("Debt-free by")
-                    Text(freeDate.monthLabel(), style = MaterialTheme.typography.displaySmall)
-                    Text("${plan.months} month${if (plan.months != 1) "s" else ""} · about ${money(plan.totalInterest, cur, false)} in interest & fees",
-                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
-                    val diff = other.totalInterest - plan.totalInterest
-                    val mdiff = other.months - plan.months
-                    if (diff > 1 || mdiff != 0) Text(
-                        "vs ${other.strategy.label}: " + listOfNotNull(
-                            if (diff > 1) "saves ${money(diff, cur, false)}" else if (diff < -1) "costs ${money(-diff, cur, false)} more" else null,
-                            if (mdiff > 0) "$mdiff mo sooner" else if (mdiff < 0) "${-mdiff} mo later" else null,
-                        ).joinToString(", "),
-                        style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
+    val sim = remember(data) { data.activePaySim() }
+    BCard(modifier, color = extra.tint, onClick = { ui.go(Route.Planner) }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BitzyAvatar(30.dp); Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                if (sim == null) {
+                    Text("Make a payment plan", style = MaterialTheme.typography.titleSmall)
+                    Text("Pick a weekly budget or a finish date. Bitzy fits it to your income so you're never short.",
+                        style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                } else {
+                    Text("${money(sim.weekly, cur, false)} a week", style = MaterialTheme.typography.titleSmall)
+                    Text(sim.doneDay?.let { "All loans done by ${it.pretty()}" } ?: "Not enough to finish. Tap to adjust.",
+                        style = MaterialTheme.typography.bodySmall, color = if (sim.lateCount > 0 || sim.doneDay == null) extra.negative else extra.muted)
                 }
             }
-        }
-        if (m + 0.005 >= minNeeded) {
-            item { SectionHeader("Payoff order") }
-            item {
-                ListCard {
-                    plan.order.forEachIndexed { i, p ->
-                        if (i > 0) Hairline(56.dp)
-                        Row(Modifier.padding(vertical = 10.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(28.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
-                                Text("${i + 1}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Text(p.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                            Text(if (p.payoffMonth > 0) "cleared ${addMonths(today(), p.payoffMonth).monthLabel()}" else "—",
-                                style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                        }
-                    }
-                }
-            }
-            item { SectionHeader("Month by month") }
-            items(plan.timeline.take(12), key = { it.month }) { pm ->
-                BCard(Modifier.padding(bottom = 8.dp), padding = 14.dp) {
-                    Row {
-                        Text(addMonths(today(), pm.month).monthLabel(), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                        Text("${money(pm.totalLeft, cur, false)} left", style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                    }
-                    pm.payments.filter { it.value > 0.5 }.forEach { (id, amt) ->
-                        Row(Modifier.padding(top = 4.dp)) {
-                            Text(names[id] ?: "", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                            Text(money(amt, cur), style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-            }
-            if (plan.timeline.size > 12) item {
-                Text("…and ${plan.timeline.size - 12} more months.", style = MaterialTheme.typography.bodySmall, color = extra.muted)
-            }
-            item {
-                Spacer(Modifier.height(12.dp))
-                Text("Note: some pay-later and add-on loans charge the full interest even if you pay early. Ask your lender about pre-termination before paying ahead.",
-                    style = MaterialTheme.typography.bodySmall, color = extra.muted)
-            }
+            Icon(Icons.Outlined.ChevronRight, null, tint = extra.muted)
         }
     }
 }

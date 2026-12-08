@@ -15,6 +15,7 @@ import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +29,8 @@ fun GoalsScreen(data: AppData) {
     val ui = LocalUi.current
     val cur = data.settings.currency
     val streak = data.savingStreakWeeks()
+    val faces = rememberCoinFaces(data.settings)
+    val weekly = remember(data) { data.weeklyPlan().lines.filter { it.kind == PlanLine.Kind.GOAL }.associate { it.refId to it.weekly } }
     Page {
         item {
             ScreenTitle("Goals", actions = {
@@ -53,7 +56,7 @@ fun GoalsScreen(data: AppData) {
             items(goalTemplates) { t -> TemplateRow(t, cur) { ui.sheet(Sheet.EditGoal(template = t)) } }
         } else {
             item { SectionHeader("Your goals", "New") { ui.sheet(Sheet.EditGoal()) } }
-            items(data.goals, key = { it.id }) { g -> GoalCard(g, cur, Modifier.rise(2)) }
+            items(data.goals, key = { it.id }) { g -> GoalCard(g, cur, weekly[g.id], faces, Modifier.rise(2)) }
             item {
                 SectionHeader("Try a challenge")
                 ListCard {
@@ -95,44 +98,59 @@ private fun TemplateRow(t: GoalTemplate, cur: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun GoalCard(g: Goal, cur: String, modifier: Modifier) {
+private fun GoalCard(g: Goal, cur: String, weekly: Double?, faces: List<app.bitz.jar.CoinFace>, modifier: Modifier) {
     val ui = LocalUi.current
     val pace = g.pace()
-    BCard(modifier.padding(bottom = 12.dp), onClick = { ui.sheet(Sheet.EditGoal(g)) }, padding = 20.dp) {
+    BCard(modifier.padding(bottom = 12.dp), onClick = { ui.sheet(Sheet.EditGoal(g)) }, padding = 18.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(g.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            val (label, color) = when (pace.pace) {
-                Pace.DONE -> "Reached" to MaterialTheme.colorScheme.primary
-                Pace.AHEAD -> "Ahead" to MaterialTheme.colorScheme.primary
-                Pace.ON_TRACK -> "On track" to extra.muted
-                Pace.BEHIND -> "Behind" to extra.negative
-                Pace.NO_DEADLINE -> "" to extra.muted
+            // Every goal is its own little jar.
+            CoinJar(
+                "goal-${g.id}", fill = if (g.target > 0) (g.saved / g.target).toFloat() else 0f, lid = g.lid, faces = faces,
+                modifier = Modifier.width(92.dp).height(118.dp), coinsAcross = 4.5f,
+                description = "${g.name} jar, ${(g.progress() * 100).toInt()} percent full",
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(g.name, style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (g.label.isNotBlank()) { Spacer(Modifier.width(6.dp)); LabelChip(g.label) }
+                }
+                val (label, color) = when (pace.pace) {
+                    Pace.DONE -> "Reached" to MaterialTheme.colorScheme.primary
+                    Pace.AHEAD -> "Ahead" to MaterialTheme.colorScheme.primary
+                    Pace.ON_TRACK -> "On track" to extra.muted
+                    Pace.BEHIND -> "Behind" to extra.negative
+                    Pace.NO_DEADLINE -> "" to extra.muted
+                }
+                if (label.isNotEmpty()) Text(label, style = MaterialTheme.typography.labelMedium, color = color, modifier = Modifier.padding(top = 2.dp))
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
+                    MoneyText(g.saved, cur, MaterialTheme.typography.headlineSmall, decimals = false)
+                    Text("  of ${money(g.target, cur, false)}", style = MaterialTheme.typography.bodySmall, color = extra.muted,
+                        modifier = Modifier.padding(bottom = 3.dp))
+                }
+                Spacer(Modifier.height(8.dp))
+                Bar(g.progress(), height = 6.dp)
+                Text(
+                    when {
+                        pace.pace == Pace.DONE -> "Goal reached"
+                        weekly != null && weekly > 0 -> "Save ${money(weekly, cur, false)} a week" +
+                            (g.deadlineEpochDay?.let { " · by ${it.pretty()}" } ?: "")
+                        pace.pace == Pace.NO_DEADLINE -> "${money(g.target - g.saved, cur, false)} to go"
+                        else -> "${money(g.monthlyNeeded(), cur, false)}/month · by ${g.deadlineEpochDay!!.pretty()}"
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp),
+                )
             }
-            if (label.isNotEmpty()) Text(label, style = MaterialTheme.typography.labelMedium, color = color)
         }
-        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.Bottom) {
-            MoneyText(g.saved, cur, MaterialTheme.typography.headlineMedium, decimals = false)
-            Text("  of ${money(g.target, cur, false)}", style = MaterialTheme.typography.bodyMedium, color = extra.muted,
-                modifier = Modifier.padding(bottom = 3.dp))
-        }
-        Spacer(Modifier.height(12.dp))
-        Bar(g.progress(), height = 6.dp)
-        Text(
-            when (pace.pace) {
-                Pace.DONE -> "Goal reached"
-                Pace.NO_DEADLINE -> "${money(g.target - g.saved, cur, false)} to go"
-                else -> "${money(g.monthlyNeeded(), cur, false)}/month · by ${g.deadlineEpochDay!!.pretty()}"
-            },
-            style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 8.dp),
-        )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            PrimaryButton("Add money", Modifier.weight(1f)) { ui.sheet(Sheet.Contribute(g.id)) }
+            PrimaryButton("Add to jar", Modifier.weight(1f)) { ui.sheet(Sheet.Contribute(g.id)) }
             Spacer(Modifier.width(10.dp))
             Box(
                 Modifier.size(50.dp).pressable(scaleTo = 0.88f) { ui.sheet(Sheet.Contribute(g.id, withdraw = true)) }.clip(CircleShape).background(extra.panel),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Filled.Remove, "Withdraw", modifier = Modifier.size(20.dp)) }
+            ) { Icon(Icons.Filled.Remove, "Take out of this goal", modifier = Modifier.size(20.dp)) }
         }
     }
 }

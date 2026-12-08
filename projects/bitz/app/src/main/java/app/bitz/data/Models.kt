@@ -5,22 +5,77 @@ import java.util.UUID
 
 fun newId(): String = UUID.randomUUID().toString().take(12)
 
+// ---------- profile & income ----------
+
+/** Who the user is. Sets the default savings share and how much of income is assumed to go to needs. */
 @Serializable
-enum class AccountKind(val label: String) {
-    CASH("Cash"), EWALLET("E-wallet"), BANK("Bank"), SAVINGS("Savings"), CREDIT("Credit line"), OTHER("Other")
+enum class ProfileKind(val label: String, val blurb: String, val savePct: Double, val needsPct: Double, val incomeLabel: String) {
+    STUDENT("Student", "Allowance, stipend or a part-time job", 0.15, 0.60, "Allowance"),
+    EMPLOYEE("Employee", "A regular salary", 0.20, 0.50, "Salary"),
+    FREELANCER("Freelancer", "Projects and gigs, income that varies", 0.25, 0.50, "Projects"),
+    BUSINESS("Business owner", "Sales from your own business", 0.20, 0.50, "Sales"),
+    OTHER("Something else", "Pension, remittance, support from family", 0.20, 0.50, "Income"),
 }
 
 @Serializable
-data class Account(
+enum class Freq(val label: String, val perWeek: Double) {
+    DAILY("Every day", 7.0),
+    SCHOOL_DAYS("School / work days", 5.0),
+    WEEKLY("Weekly", 1.0),
+    BIWEEKLY("Every 2 weeks", 0.5),
+    SEMI_MONTHLY("15th & 30th", 24.0 / 52.0),
+    MONTHLY("Monthly", 12.0 / 52.0),
+    VARIES("It varies (monthly avg)", 12.0 / 52.0),
+}
+
+@Serializable
+data class Income(
     val id: String = newId(),
-    val name: String,
-    val kind: AccountKind = AccountKind.EWALLET,
-    /** Linked source key, e.g. "gcash", "gotyme", "shopee", "tiktok" (see link/Sources.kt). */
-    val source: String? = null,
-    val balance: Double = 0.0,
-    /** Only for CREDIT: total limit (e.g. SPayLater limit). */
-    val creditLimit: Double = 0.0,
+    val label: String,
+    val amount: Double,
+    val freq: Freq = Freq.MONTHLY,
 )
+
+@Serializable
+data class Profile(
+    val kind: ProfileKind = ProfileKind.OTHER,
+    val name: String = "",
+    val incomes: List<Income> = emptyList(),
+)
+
+fun Profile.weeklyIncome(): Double = incomes.sumOf { it.amount * it.freq.perWeek }
+
+// ---------- the jar ----------
+
+@Serializable
+enum class LidStyle(val label: String) { ORANGE("Orange"), WOOD("Wood"), METAL("Metal") }
+
+/** The money you actually have. [full] is the amount at which the jar shows as full. */
+@Serializable
+data class Jar(
+    val name: String = "My jar",
+    val balance: Double = 0.0,
+    val full: Double = 10_000.0,
+    val lid: LidStyle = LidStyle.ORANGE,
+)
+
+/** A custom coin face: a compressed photo in the app's private storage. */
+@Serializable
+data class CoinSlot(val file: String? = null, val on: Boolean = true)
+
+object Labels {
+    val presets = listOf("Needs", "School", "Family", "Emergency", "Gadget", "Travel", "Business", "Treat")
+}
+
+// ---------- legacy (read only, for upgrading 1.0.x data) ----------
+
+@Serializable
+enum class AccountKind { CASH, EWALLET, BANK, SAVINGS, CREDIT, OTHER }
+
+@Serializable
+data class Account(val id: String = newId(), val name: String = "", val kind: AccountKind = AccountKind.CASH, val balance: Double = 0.0)
+
+// ---------- money records ----------
 
 @Serializable
 enum class TxnType { IN, OUT }
@@ -60,7 +115,7 @@ data class Debt(
     val id: String = newId(),
     val name: String,
     val kind: DebtKind = DebtKind.LOAN,
-    val source: String? = null,
+    val label: String = "",
     val principal: Double,
     val rateType: RateType = RateType.NONE,
     /** Percent. Monthly for FLAT_MONTHLY, yearly for ANNUAL_AMORTIZED. */
@@ -85,7 +140,7 @@ data class Bill(
     val dueEpochDay: Long,
     val repeat: Repeat = Repeat.MONTHLY,
     val category: String = "Bills",
-    val source: String? = null,
+    val label: String = "",
     val done: Boolean = false,
 )
 
@@ -99,45 +154,11 @@ data class Goal(
     val target: Double,
     val saved: Double = 0.0,
     val deadlineEpochDay: Long? = null,
+    val label: String = "",
+    val lid: LidStyle = LidStyle.WOOD,
     val createdEpochDay: Long = java.time.LocalDate.now().toEpochDay(),
     /** Every add (+) or withdrawal (−), for streaks and milestones. */
     val history: List<Deposit> = emptyList(),
-)
-
-@Serializable
-enum class OrderPay(val label: String) {
-    COD("Cash on delivery"), PAYLATER("Pay later"), PAID("Already paid")
-}
-
-@Serializable
-enum class OrderStatus(val label: String) { TO_SHIP("To ship"), SHIPPED("On the way"), DELIVERED("Received") }
-
-@Serializable
-data class Order(
-    val id: String = newId(),
-    val item: String,
-    val source: String? = null,
-    val amount: Double,
-    val pay: OrderPay = OrderPay.COD,
-    val status: OrderStatus = OrderStatus.TO_SHIP,
-    val etaEpochDay: Long? = null,
-)
-
-@Serializable
-enum class CaptureKind(val label: String) {
-    INCOME("Money in"), EXPENSE("Money out"), DUE("Payment due"), ORDER("Order update"), OTHER("Other")
-}
-
-/** A money-related notification captured on-device, waiting for the user to confirm. */
-@Serializable
-data class Capture(
-    val id: String = newId(),
-    val source: String,
-    val text: String,
-    val postedAt: Long,
-    val amount: Double? = null,
-    val kind: CaptureKind = CaptureKind.OTHER,
-    val dueEpochDay: Long? = null,
 )
 
 @Serializable
@@ -145,39 +166,50 @@ data class Settings(
     val currency: String = "₱",
     val remindersOn: Boolean = true,
     val remindDaysBefore: Int = 3,
-    /** Sources the user has explicitly consented to capture from (opt-in, per source). */
-    val captureSources: List<String> = emptyList(),
-    /** When consent was given per source (epoch millis) — kept as a consent record. */
-    val consents: Map<String, Long> = emptyMap(),
     val theme: Int = 0, // 0 system, 1 light, 2 dark
     val onboarded: Boolean = false,
     val sounds: Boolean = true,
     val haptics: Boolean = true,
-    /** Require fingerprint / face / screen lock to open Bitz. */
-    val appLock: Boolean = false,
-    /** Re-lock after the app has been in the background this long. */
-    val lockAfterSec: Int = 60,
     /** FLAG_SECURE: blocks screenshots and screen recording. */
     val blockScreenshots: Boolean = false,
     /** Check GitHub Releases for a newer Bitz (sends nothing about the user). */
     val autoUpdate: Boolean = true,
+    /** The built-in 3D coin is in the mix. */
+    val defaultCoin: Boolean = true,
+    /** Up to three photo coins. */
+    val coinSlots: List<CoinSlot> = List(3) { CoinSlot() },
+    /** Coins clink and tap as they hit the glass. */
+    val jarFeedback: Boolean = true,
+    /** Days you checked in with "nothing spent today" (last 120 kept). */
+    val checkIns: List<Long> = emptyList(),
+    /** Longest day streak ever: unlocks stay unlocked even if a streak breaks. */
+    val bestStreak: Int = 0,
+    /** Coin designs earned with streaks (see [Streaks.rewards]). */
+    val unlocked: List<String> = emptyList(),
+    /** Earned designs that are in the jar. */
+    val designsOn: List<String> = emptyList(),
+    /** Just unlocked, waiting to be celebrated. */
+    val freshUnlocks: List<String> = emptyList(),
 )
 
 @Serializable
 data class AppData(
-    val accounts: List<Account> = emptyList(),
+    /** 1 = 1.0.x (wallets), 2 = jar. Missing in old files, so the default is 1. */
+    val schema: Int = 1,
+    val profile: Profile? = null,
+    val jar: Jar = Jar(),
     val txns: List<Txn> = emptyList(),
     val budgets: List<Budget> = emptyList(),
     val debts: List<Debt> = emptyList(),
     val bills: List<Bill> = emptyList(),
     val goals: List<Goal> = emptyList(),
-    val orders: List<Order> = emptyList(),
-    val inbox: List<Capture> = emptyList(),
+    /** Your loan payment plan (weekly amount + strategy), if you made one. */
+    val payPlan: PayPlan? = null,
     val settings: Settings = Settings(),
-    /** Last time something was captured per source (epoch millis). */
-    val lastCapture: Map<String, Long> = emptyMap(),
-    /** Local-only security log: unlocks, links, unlinks, exports, imports, erase. */
+    /** Local-only security log: unlocks, exports, imports, erase. */
     val audit: List<Audit> = emptyList(),
+    /** Only read when upgrading from 1.0.x (wallet balances become the jar). */
+    val accounts: List<Account> = emptyList(),
 )
 
 @Serializable
@@ -188,5 +220,5 @@ object Categories {
         "Food", "Groceries", "Transport", "Bills", "Load & data", "Rent", "Shopping",
         "Health", "Fun", "Family", "Education", "Loan payment", "Savings", "Others",
     )
-    val income = listOf("Salary", "Freelance", "Business", "Allowance", "Gift", "Refund", "Others")
+    val income = listOf("Allowance", "Salary", "Projects", "Sales", "Gift", "Refund", "Others")
 }

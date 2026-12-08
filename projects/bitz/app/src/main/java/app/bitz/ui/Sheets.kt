@@ -15,31 +15,18 @@ import androidx.compose.ui.draw.clip
 import kotlinx.coroutines.launch
 import app.bitz.LocalUi
 import app.bitz.data.*
-import app.bitz.link.Sources
 
 sealed interface Sheet {
-    data class AddTxn(
-        val type: TxnType = TxnType.OUT, val amount: Double = 0.0, val note: String = "",
-        val source: String? = null, val captureId: String? = null, val edit: Txn? = null,
-    ) : Sheet
-    data class EditAccount(val account: Account? = null, val source: String? = null) : Sheet
-    data class EditDebt(
-        val debt: Debt? = null, val name: String = "", val amount: Double = 0.0, val due: Long? = null,
-        val source: String? = null, val kind: DebtKind = DebtKind.LOAN, val captureId: String? = null,
-    ) : Sheet
-    data class EditBill(
-        val bill: Bill? = null, val name: String = "", val amount: Double = 0.0, val due: Long? = null,
-        val source: String? = null, val captureId: String? = null,
-    ) : Sheet
+    data class AddTxn(val type: TxnType = TxnType.OUT, val amount: Double = 0.0, val note: String = "", val edit: Txn? = null) : Sheet
+    data class EditDebt(val debt: Debt? = null, val name: String = "", val amount: Double = 0.0, val due: Long? = null,
+                        val kind: DebtKind = DebtKind.LOAN) : Sheet
+    data class EditBill(val bill: Bill? = null) : Sheet
     data class EditGoal(val goal: Goal? = null, val template: GoalTemplate? = null) : Sheet
     data class Contribute(val goalId: String, val withdraw: Boolean = false) : Sheet
-    data class EditOrder(
-        val order: Order? = null, val item: String = "", val amount: Double = 0.0, val eta: Long? = null,
-        val source: String? = null, val captureId: String? = null,
-    ) : Sheet
     data class EditBudget(val budget: Budget? = null) : Sheet
     data class Pay(val item: DueItem) : Sheet
-    data object Transfer : Sheet
+    data object EditProfile : Sheet
+    data object EditJar : Sheet
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -61,16 +48,15 @@ fun SheetHost(sheet: Sheet, data: AppData, dismiss: () -> Unit) {
                 .padding(horizontal = 20.dp).padding(bottom = 28.dp).imePadding(),
         ) {
             when (sheet) {
-                is Sheet.AddTxn -> TxnForm(sheet, data, dismiss)
-                is Sheet.EditAccount -> AccountForm(sheet, data, dismiss)
-                is Sheet.EditDebt -> DebtForm(sheet, data, dismiss)
-                is Sheet.EditBill -> BillForm(sheet, data, dismiss)
-                is Sheet.EditGoal -> GoalForm(sheet, dismiss)
-                is Sheet.Contribute -> ContributeForm(sheet, data, dismiss)
-                is Sheet.EditOrder -> OrderForm(sheet, dismiss)
-                is Sheet.EditBudget -> BudgetForm(sheet, data, dismiss)
-                is Sheet.Pay -> PayForm(sheet, data, dismiss)
-                Sheet.Transfer -> TransferForm(data, dismiss)
+                is Sheet.AddTxn -> TxnForm(sheet, data)
+                is Sheet.EditDebt -> DebtForm(sheet, data)
+                is Sheet.EditBill -> BillForm(sheet, data)
+                is Sheet.EditGoal -> GoalForm(sheet, data)
+                is Sheet.Contribute -> ContributeForm(sheet, data)
+                is Sheet.EditBudget -> BudgetForm(sheet, data)
+                is Sheet.Pay -> PayForm(sheet, data)
+                Sheet.EditProfile -> ProfileForm(data)
+                Sheet.EditJar -> JarForm(data)
             }
         }
       }
@@ -78,7 +64,7 @@ fun SheetHost(sheet: Sheet, data: AppData, dismiss: () -> Unit) {
 }
 
 @Composable
-private fun FormTitle(title: String, sub: String? = null) {
+fun FormTitle(title: String, sub: String? = null) {
     Text(title, style = MaterialTheme.typography.headlineMedium)
     if (sub != null) Text(sub, style = MaterialTheme.typography.bodyMedium, color = extra.muted, modifier = Modifier.padding(top = 4.dp))
     Spacer(Modifier.height(8.dp))
@@ -87,7 +73,7 @@ private fun FormTitle(title: String, sub: String? = null) {
 val LocalClose = staticCompositionLocalOf<() -> Unit> { {} }
 
 @Composable
-private fun FormActions(save: String, enabled: Boolean, sound: Feel.Kind = Feel.Kind.SELECT, onSave: () -> Unit, onDelete: (() -> Unit)? = null) {
+fun FormActions(save: String, enabled: Boolean, sound: Feel.Kind = Feel.Kind.SELECT, onSave: () -> Unit, onDelete: (() -> Unit)? = null) {
     val close = LocalClose.current
     val feel = rememberFeel()
     Spacer(Modifier.height(22.dp))
@@ -104,87 +90,64 @@ private fun FormActions(save: String, enabled: Boolean, sound: Feel.Kind = Feel.
     }
 }
 
-private fun AppData.accountFor(source: String?): String? =
-    accounts.firstOrNull { it.source == source && source != null && it.kind != AccountKind.CREDIT }?.id
+/** "Take it from my jar" switch with the jar's balance, and a warning when there isn't enough. */
+@Composable
+fun JarSwitch(data: AppData, amount: Double, on: Boolean, title: String, onChange: (Boolean) -> Unit) {
+    val cur = data.settings.currency
+    Spacer(Modifier.height(12.dp))
+    BCard(padding = 14.dp) {
+        ToggleRow(title, "${data.jar.name} has ${money(data.jar.balance, cur)}", on, onChange = onChange)
+        if (on && amount > data.jar.balance + 0.005) Text("That's more than what's in your jar.", style = MaterialTheme.typography.bodySmall,
+            color = extra.negative, modifier = Modifier.padding(bottom = 6.dp))
+    }
+}
 
 @Composable
-private fun TxnForm(s: Sheet.AddTxn, data: AppData, dismiss: () -> Unit) {
-    val ui = LocalUi.current
+private fun TxnForm(s: Sheet.AddTxn, data: AppData) {
     val e = s.edit
     var type by remember { mutableStateOf(e?.type ?: s.type) }
     var amount by remember { mutableStateOf((e?.amount ?: s.amount).plain()) }
-    var cats = if (type == TxnType.OUT) Categories.expense else Categories.income
-    var category by remember { mutableStateOf(e?.category ?: if (s.type == TxnType.OUT) "Food" else "Salary") }
+    val incomeLabels = data.profile?.incomes?.map { it.label }.orEmpty()
+    val cats = if (type == TxnType.OUT) Categories.expense else (incomeLabels + Categories.income).distinct()
+    var category by remember { mutableStateOf(e?.category ?: if (s.type == TxnType.OUT) "Food" else cats.first()) }
     if (category !in cats) category = cats.first()
-    var account by remember { mutableStateOf(e?.accountId ?: data.accountFor(s.source) ?: data.accounts.firstOrNull { it.kind != AccountKind.CREDIT }?.id) }
     var note by remember { mutableStateOf(e?.note ?: s.note) }
     var day by remember { mutableStateOf(e?.epochDay ?: today()) }
+    val cur = data.settings.currency
+    val amt = amount.toAmount()
+    // Taking out more than the jar holds isn't possible (editing an entry gives its own amount back first).
+    val available = data.jar.balance + (e?.let { if (it.type == TxnType.OUT) it.amount else -it.amount } ?: 0.0)
+    val tooMuch = type == TxnType.OUT && amt > available + 0.005
 
-    FormTitle(if (e != null) "Edit entry" else if (type == TxnType.OUT) "Money out" else "Money in")
-    Segmented(listOf(TxnType.OUT, TxnType.IN), type, { if (it == TxnType.OUT) "Expense" else "Income" }) { type = it }
+    FormTitle(if (e != null) "Edit entry" else if (type == TxnType.OUT) "Take out" else "Add funds",
+        if (type == TxnType.OUT) "Coins leave your jar." else "Coins drop into your jar.")
+    Segmented(listOf(TxnType.IN, TxnType.OUT), type, { if (it == TxnType.OUT) "Take out" else "Add funds" }) { type = it }
     Spacer(Modifier.height(12.dp))
-    Field(amount, { amount = it }, "Amount", number = true, prefix = data.settings.currency)
-    FieldLabel("Category")
+    Field(amount, { amount = it }, "Amount", number = true, prefix = cur,
+        supporting = if (tooMuch) "Your jar only has ${money(available, cur)}" else "In your jar: ${money(data.jar.balance, cur)}")
+    FieldLabel(if (type == TxnType.OUT) "What for" else "From")
     ChoiceRow(cats, category, { it }) { category = it }
-    AccountChooser(data.accounts.filter { it.kind != AccountKind.CREDIT }, account, { account = it },
-        if (type == TxnType.OUT) "Paid from" else "Received in")
     Spacer(Modifier.height(12.dp))
     Field(note, { note = it }, "Note (optional)")
     DateField("Date", day, { day = it ?: today() })
     FormActions(
-        "Save", amount.toAmount() > 0, sound = if (type == TxnType.IN) Feel.Kind.INCOME else Feel.Kind.SELECT,
+        if (type == TxnType.IN) "Add to jar" else "Take out", amt > 0 && !tooMuch,
+        sound = if (type == TxnType.IN) Feel.Kind.INCOME else Feel.Kind.COIN,
         onSave = {
             if (e != null) Repo.deleteTxn(e.id)
-            Repo.addTxn(Txn(id = e?.id ?: newId(), epochDay = day, amount = amount.toAmount(), type = type,
-                category = category, accountId = account, note = note.trim()))
-            s.captureId?.let { Repo.dismissCapture(it) }
-            
+            Repo.addTxn(Txn(id = e?.id ?: newId(), epochDay = day, amount = amt, type = type, category = category, note = note.trim()))
         },
         onDelete = e?.let { { Repo.deleteTxn(it.id) } },
     )
 }
 
 @Composable
-private fun AccountForm(s: Sheet.EditAccount, data: AppData, dismiss: () -> Unit) {
-    val a = s.account
-    var name by remember { mutableStateOf(a?.name ?: Sources.byKey(s.source)?.name ?: "") }
-    var kind by remember { mutableStateOf(a?.kind ?: if (s.source != null) AccountKind.EWALLET else AccountKind.CASH) }
-    var source by remember { mutableStateOf(a?.source ?: s.source) }
-    var balance by remember { mutableStateOf(a?.balance?.plain() ?: "") }
-    var limit by remember { mutableStateOf(a?.creditLimit?.plain() ?: "") }
-
-    FormTitle(if (a == null) "Add account" else "Edit account", "Balances are entered by you — update them anytime.")
-    Field(name, { name = it }, "Name", supporting = "e.g. GCash, GoTyme savings, SPayLater, Wallet cash")
-    FieldLabel("Type")
-    ChoiceRow(AccountKind.values().toList(), kind, { it.label }) { kind = it }
-    FieldLabel("Linked app")
-    ChoiceRow(listOf<String?>(null) + Sources.all.map { it.key }, source, { Sources.byKey(it)?.name ?: "None" }) { source = it }
-    Spacer(Modifier.height(12.dp))
-    if (kind == AccountKind.CREDIT) {
-        Field(limit, { limit = it }, "Credit limit", number = true, prefix = data.settings.currency)
-        Spacer(Modifier.height(8.dp))
-        Field(balance, { balance = it }, "Available credit", number = true, prefix = data.settings.currency,
-            supporting = "Track what you owe on it under Pay plans")
-    } else {
-        Field(balance, { balance = it }, "Current balance", number = true, prefix = data.settings.currency)
-    }
-    FormActions(
-        "Save", name.isNotBlank(),
-        onSave = {
-            Repo.upsertAccount(Account(id = a?.id ?: newId(), name = name.trim(), kind = kind, source = source,
-                balance = balance.toAmount(), creditLimit = limit.toAmount()))
-        },
-        onDelete = a?.let { { Repo.deleteAccount(it.id) } },
-    )
-}
-
-@Composable
-private fun DebtForm(s: Sheet.EditDebt, data: AppData, dismiss: () -> Unit) {
+private fun DebtForm(s: Sheet.EditDebt, data: AppData) {
     val ui = LocalUi.current
     val d = s.debt
     var name by remember { mutableStateOf(d?.name ?: s.name) }
     var kind by remember { mutableStateOf(d?.kind ?: s.kind) }
-    var source by remember { mutableStateOf(d?.source ?: s.source) }
+    var label by remember { mutableStateOf(d?.label ?: "") }
     var principal by remember { mutableStateOf((d?.principal ?: s.amount).plain()) }
     var rateType by remember { mutableStateOf(d?.rateType ?: if (s.kind == DebtKind.BNPL) RateType.FLAT_MONTHLY else RateType.NONE) }
     var rate by remember { mutableStateOf(d?.ratePct?.plain() ?: "") }
@@ -194,11 +157,10 @@ private fun DebtForm(s: Sheet.EditDebt, data: AppData, dismiss: () -> Unit) {
     val cur = data.settings.currency
 
     FormTitle(if (d == null) "New pay plan" else "Edit pay plan", "A loan, pay-later purchase, or money you owe.")
-    Field(name, { name = it }, "What is it?", supporting = "e.g. SPayLater – Dec bill, GLoan, iPhone installment")
+    Field(name, { name = it }, "What is it?", supporting = "e.g. Phone installment, tuition loan, money owed to Tita")
     FieldLabel("Type")
     ChoiceRow(DebtKind.values().toList(), kind, { it.label }) { kind = it }
-    FieldLabel("From")
-    ChoiceRow(listOf<String?>(null) + Sources.all.map { it.key }, source, { Sources.byKey(it)?.name ?: "Other" }) { source = it }
+    LabelPicker(label) { label = it }
     Spacer(Modifier.height(12.dp))
     Field(principal, { principal = it }, "Amount borrowed / total to pay", number = true, prefix = cur)
     FieldLabel("Interest")
@@ -234,9 +196,8 @@ private fun DebtForm(s: Sheet.EditDebt, data: AppData, dismiss: () -> Unit) {
     FormActions(
         "Save plan", name.isNotBlank() && principal.toAmount() > 0,
         onSave = {
-            Repo.upsertDebt(preview.copy(id = d?.id ?: newId(), name = name.trim(), kind = kind, source = source,
+            Repo.upsertDebt(preview.copy(id = d?.id ?: newId(), name = name.trim(), kind = kind, label = label.trim(),
                 paid = d?.paid?.filter { it < preview.termMonths } ?: emptyList(), note = d?.note ?: ""))
-            s.captureId?.let { Repo.dismissCapture(it) }
             ui.toast("Pay plan saved")
         },
         onDelete = d?.let { { Repo.deleteDebt(it.id); ui.back() } },
@@ -244,16 +205,16 @@ private fun DebtForm(s: Sheet.EditDebt, data: AppData, dismiss: () -> Unit) {
 }
 
 @Composable
-private fun BillForm(s: Sheet.EditBill, data: AppData, dismiss: () -> Unit) {
+private fun BillForm(s: Sheet.EditBill, data: AppData) {
     val b = s.bill
-    var name by remember { mutableStateOf(b?.name ?: s.name) }
-    var amount by remember { mutableStateOf((b?.amount ?: s.amount).plain()) }
-    var due by remember { mutableStateOf(b?.dueEpochDay ?: s.due ?: today()) }
+    var name by remember { mutableStateOf(b?.name ?: "") }
+    var amount by remember { mutableStateOf(b?.amount?.plain() ?: "") }
+    var due by remember { mutableStateOf(b?.dueEpochDay ?: today()) }
     var repeat by remember { mutableStateOf(b?.repeat ?: Repeat.MONTHLY) }
     var category by remember { mutableStateOf(b?.category ?: "Bills") }
-    var source by remember { mutableStateOf(b?.source ?: s.source) }
+    var label by remember { mutableStateOf(b?.label ?: "") }
 
-    FormTitle(if (b == null) "New bill" else "Edit bill", "Rent, electricity, internet, subscriptions…")
+    FormTitle(if (b == null) "New bill" else "Edit bill", "Rent, load, internet, tuition, subscriptions…")
     Field(name, { name = it }, "Bill name")
     Spacer(Modifier.height(8.dp))
     Field(amount, { amount = it }, "Amount", number = true, prefix = data.settings.currency)
@@ -262,27 +223,27 @@ private fun BillForm(s: Sheet.EditBill, data: AppData, dismiss: () -> Unit) {
     ChoiceRow(Repeat.values().toList(), repeat, { it.label }) { repeat = it }
     FieldLabel("Category")
     ChoiceRow(Categories.expense, category, { it }) { category = it }
-    FieldLabel("Paid through")
-    ChoiceRow(listOf<String?>(null) + Sources.all.map { it.key }, source, { Sources.byKey(it)?.name ?: "Any" }) { source = it }
+    LabelPicker(label) { label = it }
     FormActions(
         "Save bill", name.isNotBlank() && amount.toAmount() > 0,
         onSave = {
             Repo.upsertBill(Bill(id = b?.id ?: newId(), name = name.trim(), amount = amount.toAmount(), dueEpochDay = due,
-                repeat = repeat, category = category, source = source))
-            s.captureId?.let { Repo.dismissCapture(it) }
+                repeat = repeat, category = category, label = label.trim()))
         },
         onDelete = b?.let { { Repo.deleteBill(it.id) } },
     )
 }
 
 @Composable
-private fun GoalForm(s: Sheet.EditGoal, dismiss: () -> Unit) {
+private fun GoalForm(s: Sheet.EditGoal, data: AppData) {
     val g = s.goal
     val tpl = s.template
     var name by remember { mutableStateOf(g?.name ?: tpl?.name ?: "") }
     var target by remember { mutableStateOf(g?.target?.plain() ?: tpl?.target?.plain() ?: "") }
     var saved by remember { mutableStateOf(g?.saved?.plain() ?: "") }
     var deadline by remember { mutableStateOf(g?.deadlineEpochDay ?: tpl?.months?.let { addMonths(today(), it) }) }
+    var label by remember { mutableStateOf(g?.label ?: "") }
+    var lid by remember { mutableStateOf(g?.lid ?: LidStyle.WOOD) }
     FormTitle(if (g == null) "New savings goal" else "Edit goal", tpl?.blurb ?: "Emergency fund, new phone, travel, tuition…")
     if (g == null && tpl == null) {
         FieldLabel("Start from a challenge")
@@ -297,13 +258,16 @@ private fun GoalForm(s: Sheet.EditGoal, dismiss: () -> Unit) {
     Spacer(Modifier.height(10.dp))
     Field(saved, { saved = it }, "Already saved", number = true, prefix = "₱")
     DateField("Target date (optional)", deadline, { deadline = it }, allowClear = true)
+    LabelPicker(label) { label = it }
+    FieldLabel("Jar lid")
+    ChoiceRow(LidStyle.values().toList(), lid, { it.label }) { lid = it }
     val preview = Goal(name = name, target = target.toAmount(), saved = saved.toAmount(), deadlineEpochDay = deadline)
     if (preview.target > 0 && deadline != null && preview.saved < preview.target) {
         Spacer(Modifier.height(14.dp))
         BCard(color = extra.tint) {
             Eyebrow("Your plan")
-            Text("${money(preview.monthlyNeeded(), "₱", false)} a month", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 4.dp))
-            Text("≈ ${money(preview.monthlyNeeded() / 4.33, "₱", false)} a week, or ${money(preview.monthlyNeeded() / 30.4, "₱", false)} a day",
+            Text("${money(preview.monthlyNeeded() / 4.33, "₱", false)} a week", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 4.dp))
+            Text("≈ ${money(preview.monthlyNeeded(), "₱", false)} a month, or ${money(preview.monthlyNeeded() / 30.4, "₱", false)} a day",
                 style = MaterialTheme.typography.bodySmall, color = extra.muted)
         }
     }
@@ -313,21 +277,22 @@ private fun GoalForm(s: Sheet.EditGoal, dismiss: () -> Unit) {
             val start = saved.toAmount()
             Repo.upsertGoal(
                 (g ?: Goal(name = "", target = 0.0)).copy(
-                    name = name.trim(), target = target.toAmount(), saved = start, deadlineEpochDay = deadline,
+                    name = name.trim(), target = target.toAmount(), saved = start, deadlineEpochDay = deadline, label = label.trim(), lid = lid,
                     history = g?.history ?: if (start > 0) listOf(Deposit(today(), start)) else emptyList(),
                 )
             )
         },
-        onDelete = g?.let { { Repo.deleteGoal(it.id) } },
+        onDelete = g?.let { { Repo.deleteGoal(it.id); JarSims.forget("goal-${it.id}") } },
     )
 }
 
 @Composable
-private fun ContributeForm(s: Sheet.Contribute, data: AppData, dismiss: () -> Unit) {
+private fun ContributeForm(s: Sheet.Contribute, data: AppData) {
     val ui = LocalUi.current
     val g = data.goals.find { it.id == s.goalId } ?: return
-    var amount by remember { mutableStateOf(if (s.withdraw) "" else g.monthlyNeeded().takeIf { it > 0 }?.let { "%.0f".format(it) } ?: "") }
-    var account by remember { mutableStateOf<String?>(null) }
+    val weekly = remember { data.weeklyPlan().lines.find { it.refId == g.id }?.weekly ?: 0.0 }
+    var amount by remember { mutableStateOf(if (s.withdraw) "" else weekly.takeIf { it > 0 }?.let { "%.0f".format(kotlin.math.ceil(it)) } ?: "") }
+    var fromJar by remember { mutableStateOf(true) }
     FormTitle(if (s.withdraw) "Take out from ${g.name}" else "Add to ${g.name}",
         "${money(g.saved, data.settings.currency)} of ${money(g.target, data.settings.currency)} saved")
     Field(amount, { amount = it }, "Amount", number = true, prefix = data.settings.currency)
@@ -335,50 +300,19 @@ private fun ContributeForm(s: Sheet.Contribute, data: AppData, dismiss: () -> Un
         FieldLabel("Quick amounts")
         ChoiceRow(listOf(50.0, 100.0, 500.0, 1000.0, 2000.0), amount.toAmount(), { money(it, "₱", false) }) { amount = it.plain() }
     }
-    AccountChooser(data.accounts.filter { it.kind != AccountKind.CREDIT }, account, { account = it },
-        if (s.withdraw) "Put back into" else "Move from")
+    JarSwitch(data, if (s.withdraw) 0.0 else amount.toAmount(), fromJar, if (s.withdraw) "Put it back in ${data.jar.name}" else "Take it from ${data.jar.name}") { fromJar = it }
+    val short = fromJar && !s.withdraw && amount.toAmount() > data.jar.balance + 0.005
     val milestone = if (s.withdraw) null else g.milestoneMessage(g.saved, g.saved + amount.toAmount())
     val sound = when { s.withdraw -> Feel.Kind.SELECT; milestone != null -> Feel.Kind.SUCCESS; else -> Feel.Kind.SAVE }
-    FormActions(if (s.withdraw) "Withdraw" else "Save it", amount.toAmount() > 0, sound = sound, onSave = {
+    FormActions(if (s.withdraw) "Withdraw" else "Save it", amount.toAmount() > 0 && !short, sound = sound, onSave = {
         val delta = if (s.withdraw) -amount.toAmount() else amount.toAmount()
-        Repo.contribute(g.id, delta, account)
+        Repo.contribute(g.id, delta, fromJar)
         if (!s.withdraw) ui.toast(g.milestoneMessage(g.saved, g.saved + delta) ?: "Saved ${money(delta, "₱", false)}. ${dailyMotivation()}")
     })
 }
 
 @Composable
-private fun OrderForm(s: Sheet.EditOrder, dismiss: () -> Unit) {
-    val o = s.order
-    var item by remember { mutableStateOf(o?.item ?: s.item) }
-    var amount by remember { mutableStateOf((o?.amount ?: s.amount).plain()) }
-    var pay by remember { mutableStateOf(o?.pay ?: OrderPay.COD) }
-    var status by remember { mutableStateOf(o?.status ?: OrderStatus.TO_SHIP) }
-    var eta by remember { mutableStateOf(o?.etaEpochDay ?: s.eta) }
-    var source by remember { mutableStateOf<String?>(o?.source ?: s.source ?: "shopee") }
-    FormTitle(if (o == null) "Track an order" else "Edit order", "So cash-on-delivery never catches you short.")
-    Field(item, { item = it }, "Item")
-    FieldLabel("Store")
-    ChoiceRow(listOf("shopee", "tiktok", "lazada", null), source, { Sources.byKey(it)?.name ?: "Other" }) { source = it }
-    Spacer(Modifier.height(12.dp))
-    Field(amount, { amount = it }, "Amount", number = true, prefix = "₱")
-    FieldLabel("Payment")
-    ChoiceRow(OrderPay.values().toList(), pay, { it.label }) { pay = it }
-    FieldLabel("Status")
-    ChoiceRow(OrderStatus.values().toList(), status, { it.label }) { status = it }
-    DateField("Expected delivery", eta, { eta = it }, allowClear = true)
-    FormActions(
-        "Save order", item.isNotBlank(),
-        onSave = {
-            Repo.upsertOrder(Order(id = o?.id ?: newId(), item = item.trim(), source = source, amount = amount.toAmount(),
-                pay = pay, status = status, etaEpochDay = eta))
-            s.captureId?.let { Repo.dismissCapture(it) }
-        },
-        onDelete = o?.let { { Repo.deleteOrder(it.id) } },
-    )
-}
-
-@Composable
-private fun BudgetForm(s: Sheet.EditBudget, data: AppData, dismiss: () -> Unit) {
+private fun BudgetForm(s: Sheet.EditBudget, data: AppData) {
     val b = s.budget
     var category by remember { mutableStateOf(b?.category ?: Categories.expense.first { c -> data.budgets.none { it.category == c } }) }
     var limit by remember { mutableStateOf(b?.monthlyLimit?.plain() ?: "") }
@@ -396,38 +330,121 @@ private fun BudgetForm(s: Sheet.EditBudget, data: AppData, dismiss: () -> Unit) 
 }
 
 @Composable
-private fun PayForm(s: Sheet.Pay, data: AppData, dismiss: () -> Unit) {
+private fun PayForm(s: Sheet.Pay, data: AppData) {
     val ui = LocalUi.current
     val it = s.item
-    var account by remember { mutableStateOf(data.accountFor(it.source) ?: data.accounts.firstOrNull { a -> a.kind != AccountKind.CREDIT }?.id) }
     val cur = data.settings.currency
-    FormTitle(
-        when (it.kind) { DueKind.ORDER -> "Order received?"; else -> "Mark as paid" },
-        "${it.title} · ${money(it.amount, cur)} · due ${it.epochDay.relative()}",
-    )
-    AccountChooser(data.accounts.filter { a -> a.kind != AccountKind.CREDIT }, account, { account = it },
-        "Paid from (deducts the balance)")
-    FormActions(if (it.kind == DueKind.ORDER) "Received & paid" else "Pay ${money(it.amount, cur)}", true, sound = Feel.Kind.COIN, onSave = {
+    var fromJar by remember { mutableStateOf(data.jar.balance + 0.005 >= it.amount) }
+    FormTitle("Mark as paid", "${it.title} · ${money(it.amount, cur)} · due ${it.epochDay.relative()}")
+    JarSwitch(data, it.amount, fromJar, "Pay from ${data.jar.name}") { fromJar = it }
+    if (!fromJar) Text("Paid with money that isn't in your jar (e.g. someone paid for you). Your jar won't change.",
+        style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 8.dp))
+    val short = fromJar && it.amount > data.jar.balance + 0.005
+    FormActions("Pay ${money(it.amount, cur)}", !short, sound = Feel.Kind.COIN, onSave = {
         when (it.kind) {
-            DueKind.BILL -> Repo.payBill(it.refId, account)
-            DueKind.DEBT -> Repo.payInstallment(it.refId, it.installmentIndex, account)
-            DueKind.ORDER -> Repo.receiveOrder(it.refId, account)
+            DueKind.BILL -> Repo.payBill(it.refId, fromJar)
+            DueKind.DEBT -> Repo.payInstallment(it.refId, it.installmentIndex, fromJar)
         }
-        ui.toast("Nice — one less thing to pay")
+        ui.toast("Nice, one less thing to pay")
     })
 }
 
 @Composable
-private fun TransferForm(data: AppData, dismiss: () -> Unit) {
-    val list = data.accounts.filter { it.kind != AccountKind.CREDIT }
-    var from by remember { mutableStateOf(list.getOrNull(0)?.id) }
-    var to by remember { mutableStateOf(list.getOrNull(1)?.id) }
-    var amount by remember { mutableStateOf("") }
-    FormTitle("Move money", "e.g. GoTyme → GCash, or cash-in to your wallet.")
-    Field(amount, { amount = it }, "Amount", number = true, prefix = data.settings.currency)
-    AccountChooser(list, from, { from = it }, "From", allowNone = false)
-    AccountChooser(list, to, { to = it }, "To", allowNone = false)
-    FormActions("Move", amount.toAmount() > 0 && from != null && to != null && from != to, onSave = {
-        Repo.transfer(from!!, to!!, amount.toAmount())
+private fun ProfileForm(data: AppData) {
+    val p = data.profile ?: Profile()
+    var kind by remember { mutableStateOf(p.kind) }
+    var name by remember { mutableStateOf(p.name) }
+    val incomes = remember { mutableStateListOf<Income>().apply { addAll(p.incomes) } }
+    FormTitle("You", "Bitz uses this to suggest what to save and pay each week.")
+    ProfileEditor(kind, { kind = it }, name, { name = it }, incomes, data.settings.currency)
+    FormActions("Save", true, onSave = {
+        Repo.setProfile(Profile(kind, name.trim(), incomes.filter { it.amount > 0 && it.label.isNotBlank() }))
+    })
+}
+
+/** Shared by onboarding and Settings: who you are + where your money comes from. */
+@Composable
+fun ProfileEditor(
+    kind: ProfileKind, onKind: (ProfileKind) -> Unit,
+    name: String, onName: (String) -> Unit,
+    incomes: MutableList<Income>, cur: String,
+    showName: Boolean = true,
+) {
+    if (showName) { Field(name, onName, "What should Bitz call you? (optional)"); Spacer(Modifier.height(4.dp)) }
+    FieldLabel("You are a…")
+    ProfileKind.values().forEach { k ->
+        val on = k == kind
+        BCard(Modifier.padding(bottom = 8.dp), padding = 14.dp, color = if (on) extra.tint else MaterialTheme.colorScheme.surface, onClick = {
+            onKind(k)
+            if (incomes.isEmpty()) incomes += Income(label = k.incomeLabel, amount = 0.0, freq = defaultFreq(k))
+        }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(k.label, style = MaterialTheme.typography.titleSmall, color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                    Text(k.blurb, style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                }
+                RadioButton(on, { onKind(k) }, colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary))
+            }
+        }
+    }
+    IncomeEditor(incomes, cur, kind)
+}
+
+fun defaultFreq(k: ProfileKind) = when (k) {
+    ProfileKind.STUDENT -> Freq.WEEKLY
+    ProfileKind.EMPLOYEE -> Freq.SEMI_MONTHLY
+    ProfileKind.FREELANCER -> Freq.VARIES
+    ProfileKind.BUSINESS -> Freq.WEEKLY
+    ProfileKind.OTHER -> Freq.MONTHLY
+}
+
+@Composable
+fun IncomeEditor(incomes: MutableList<Income>, cur: String, kind: ProfileKind) {
+    FieldLabel("Your money comes from")
+    incomes.forEachIndexed { i, inc ->
+        BCard(Modifier.padding(bottom = 8.dp), padding = 14.dp) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Field(inc.label, { v -> incomes[i] = inc.copy(label = v.take(24)) }, "Source", modifier = Modifier.weight(1f))
+                Field(inc.amount.plain(), { v -> incomes[i] = inc.copy(amount = v.toAmount()) }, "Amount", number = true, prefix = cur, modifier = Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(6.dp))
+            ChoiceRow(Freq.values().toList(), inc.freq, { it.label }) { f -> incomes[i] = inc.copy(freq = f) }
+            if (incomes.size > 1) Text("Remove", style = MaterialTheme.typography.labelMedium, color = extra.muted,
+                modifier = Modifier.padding(top = 6.dp).pressable { incomes.removeAt(i) }.padding(4.dp))
+        }
+    }
+    GhostButton("Add another source", Modifier.fillMaxWidth()) {
+        incomes += Income(label = if (incomes.isEmpty()) kind.incomeLabel else "", amount = 0.0, freq = Freq.MONTHLY)
+    }
+    val weekly = incomes.sumOf { it.amount * it.freq.perWeek }
+    if (weekly > 0) Text("About ${money(weekly, cur, false)} a week · ${money(weekly * 52 / 12, cur, false)} a month",
+        style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 8.dp))
+}
+
+@Composable
+private fun JarForm(data: AppData) {
+    val j = data.jar
+    val cur = data.settings.currency
+    var name by remember { mutableStateOf(j.name) }
+    var full by remember { mutableStateOf(j.full.plain()) }
+    var lid by remember { mutableStateOf(j.lid) }
+    FormTitle("Your jar", "Set how much makes it full. Coins scale to match.")
+    Field(name, { name = it.take(24) }, "Name")
+    Spacer(Modifier.height(10.dp))
+    Field(full, { full = it }, "Full at", number = true, prefix = cur, supporting = "Now: ${money(j.balance, cur)}")
+    FieldLabel("Quick picks")
+    val weekly = data.profile?.weeklyIncome() ?: 0.0
+    val picks = (listOfNotNull((weekly * 52 / 12).takeIf { it > 0 }?.let { kotlin.math.ceil(it / 500) * 500 }) +
+        listOf(5000.0, 10000.0, 20000.0, 50000.0)).distinct()
+    ChoiceRow(picks, full.toAmount(), { money(it, cur, false) }) { full = it.plain() }
+    FieldLabel("Lid")
+    ChoiceRow(LidStyle.values().toList(), lid, { it.label }) { lid = it }
+    Spacer(Modifier.height(12.dp))
+    val fill = if (full.toAmount() > 0) (j.balance / full.toAmount()).toFloat() else 0f
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        CoinJar("jar-preview", fill, lid, rememberCoinFaces(data.settings), Modifier.size(150.dp, 190.dp), coinsAcross = 6f)
+    }
+    FormActions("Save", name.isNotBlank() && full.toAmount() > 0, onSave = {
+        Repo.setJar(j.copy(name = name.trim(), full = full.toAmount(), lid = lid))
     })
 }

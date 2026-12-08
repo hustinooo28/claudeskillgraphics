@@ -9,17 +9,6 @@
     <!-- WorkManager adds this for foreground work. Bitz never runs foreground work, so drop it. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
 
-    <!-- Least privilege: Bitz can only see these specific apps (for "Open app" and wallet icons),
-         not every app on the phone. Add GoTyme's package here once confirmed from its Play Store URL. -->
-    <queries>
-        <package android:name="com.globe.gcash.android" />
-        <package android:name="com.paymaya" />
-        <package android:name="com.shopee.ph" />
-        <package android:name="com.lazada.android" />
-        <package android:name="com.zhiliaoapp.musically" />
-        <package android:name="com.ss.android.ugc.trill" />
-    </queries>
-
     <application
         android:name=".BitzApp"
         android:allowBackup="false"
@@ -37,16 +26,11 @@
             android:exported="true"
             android:theme="@style/Theme.Bitz.Starting"
             android:launchMode="singleTop"
+            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <!-- "Share to Bitz": text of a GCash / Shopee / TikTok / bank message. -->
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
 

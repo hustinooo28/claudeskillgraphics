@@ -1,0 +1,217 @@
+package app.bitz.ui
+
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import app.bitz.LocalUi
+import app.bitz.R
+import app.bitz.Route
+import app.bitz.data.*
+
+@Composable
+fun SettingsScreen(data: AppData) {
+    val ui = LocalUi.current
+    val ctx = LocalContext.current
+    val feel = rememberFeel()
+    val s = data.settings
+    val cur = s.currency
+    var exportWarn by remember { mutableStateOf(false) }
+    var showLog by remember { mutableStateOf(false) }
+    var showPrivacy by remember { mutableStateOf(false) }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) runCatching {
+            ctx.contentResolver.openOutputStream(uri)?.use { it.write(Repo.exportJson().toByteArray()) }
+            Repo.log("Exported backup"); feel.success(); ui.toast("Backup saved")
+        }.onFailure { feel.error(); ui.toast("Couldn't save backup") }
+    }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val text = runCatching { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } }.getOrNull()
+            if (text != null && Repo.importJson(text)) { JarSims.clear(); feel.success(); Toast.makeText(ctx, "Backup restored", Toast.LENGTH_SHORT).show() }
+            else { feel.error(); ui.toast("That file isn't a Bitz backup") }
+        }
+    }
+    if (exportWarn) AlertDialog(
+        onDismissRequest = { exportWarn = false }, shape = RoundedCornerShape(28.dp),
+        title = { Text("Export an unencrypted copy?") },
+        text = { Text("The backup file is readable by anyone who gets it. Save it somewhere private (not a shared folder or chat), and delete old copies.") },
+        confirmButton = { TextButton(onClick = { exportWarn = false; exporter.launch("bitz-backup-${today().date()}.json") }) { Text("Export") } },
+        dismissButton = { TextButton(onClick = { exportWarn = false }) { Text("Cancel") } },
+    )
+    if (showLog) AlertDialog(
+        onDismissRequest = { showLog = false }, shape = RoundedCornerShape(28.dp),
+        title = { Text("Activity log") },
+        text = {
+            Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                if (data.audit.isEmpty()) Text("Nothing yet.", color = extra.muted)
+                data.audit.forEach { a ->
+                    Text(a.event, style = MaterialTheme.typography.titleSmall)
+                    Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(a.at)), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { showLog = false }) { Text("Close") } },
+    )
+    if (showPrivacy) PrivacySummary { showPrivacy = false }
+
+    Page {
+        item { ScreenTitle("Settings", onBack = ui.back) }
+        item {
+            SectionHeader("You")
+            ListCard {
+                val p = data.profile
+                ListRow(
+                    p?.name?.ifBlank { null } ?: p?.kind?.label ?: "Set up your profile",
+                    p?.let { "${it.kind.label} · about ${money(it.weeklyIncome(), cur, false)} a week" } ?: "So Bitz can plan your week",
+                    leading = { IconBadge(Icons.Outlined.Person) },
+                ) { ui.sheet(Sheet.EditProfile) }
+                Hairline(56.dp)
+                ListRow(data.jar.name, "Full at ${money(data.jar.full, cur, false)} · ${data.jar.lid.label} lid",
+                    leading = { IconBadge(Icons.Outlined.Savings) }) { ui.sheet(Sheet.EditJar) }
+                Hairline(56.dp)
+                val photos = s.coinSlots.count { it.file != null }
+                ListRow("Coins", if (photos == 0) "Gold coins · add up to 3 photo coins" else "$photos photo coin${if (photos > 1) "s" else ""}",
+                    leading = { IconBadge(Icons.Outlined.MonetizationOn) }) { ui.go(Route.Coins) }
+            }
+        }
+        item {
+            SectionHeader("Look & feel")
+            Segmented(listOf(0, 1, 2), s.theme, { listOf("System", "Light", "Dark")[it] }) { v -> Repo.settings { it.copy(theme = v) } }
+            FieldLabel("Currency symbol")
+            ChoiceRow(listOf("₱", "PHP ", "$", "€", "¥"), s.currency, { it.trim() }) { v -> Repo.settings { it.copy(currency = v) } }
+            Spacer(Modifier.height(16.dp))
+            BCard {
+                ToggleRow("Sound effects", "Soft taps, pops and a coin clink when money moves.", s.sounds) { v -> Repo.settings { it.copy(sounds = v) } }
+                Hairline()
+                ToggleRow("Haptics", "Gentle vibration on taps and toggles.", s.haptics) { v -> Repo.settings { it.copy(haptics = v) } }
+                Hairline()
+                ToggleRow("Jar clinks", "Coins tap and clink as they hit the glass.", s.jarFeedback) { v -> Repo.settings { it.copy(jarFeedback = v) } }
+            }
+        }
+        item {
+            SectionHeader("Reminders")
+            BCard {
+                ToggleRow("Payment reminders", "A heads-up before loans and bills are due.", s.remindersOn) { v -> Repo.settings { it.copy(remindersOn = v) } }
+                if (s.remindersOn) {
+                    FieldLabel("Remind me before it's due")
+                    ChoiceRow(listOf(1, 2, 3, 5, 7), s.remindDaysBefore, { if (it == 7) "1 week" else "$it day${if (it > 1) "s" else ""}" }) { v ->
+                        Repo.settings { it.copy(remindDaysBefore = v) }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+        }
+        item {
+            SectionHeader("Privacy")
+            BCard {
+                ToggleRow("Block screenshots", "Stops screenshots and screen recording of Bitz.", s.blockScreenshots) { v ->
+                    Repo.settings { it.copy(blockScreenshots = v) }
+                }
+                Hairline()
+                ListRow("Activity log", "${data.audit.size} events · exports, restores, erase", leading = { IconBadge(Icons.Outlined.History) }) { showLog = true }
+                Hairline()
+                ListRow("How Bitz handles your data", "English & Filipino", leading = { IconBadge(Icons.Outlined.Policy) }) { showPrivacy = true }
+            }
+            Text("No account and no sign-in. Your data is encrypted on this phone and never sent anywhere. Bitz only goes online to check GitHub for updates.",
+                style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 8.dp))
+        }
+        item {
+            SectionHeader("Backup")
+            Text("Phone backups are off for Bitz because your data is encrypted with a key that never leaves this phone. Export a copy before changing phones.",
+                style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                InkButton("Export", Modifier.weight(1f)) { exportWarn = true }
+                GhostButton("Restore", Modifier.weight(1f)) { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }
+            }
+        }
+        item {
+            SectionHeader("Updates")
+            UpdateSettings(s.autoUpdate) { v -> Repo.settings { it.copy(autoUpdate = v) } }
+        }
+        item {
+            SectionHeader("About")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.bitz_coin), null, Modifier.size(48.dp))
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("Bitz ${remember { app.bitz.update.Updater.currentVersion(ctx) }}", style = MaterialTheme.typography.titleMedium)
+                    Text("Fill your jar, bit by bit.", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            var confirm by remember { mutableStateOf(false) }
+            Text(
+                if (confirm) "Tap again to erase everything" else "Erase all data",
+                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.pressable(feedback = { if (confirm) it.error() else it.tap() }) {
+                    if (confirm) { Repo.eraseAll(); JarSims.clear() } else confirm = true
+                }.padding(8.dp),
+            )
+            Text("Deletes all data, photo coins and the encryption key from this phone. It can't be undone.", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+        }
+    }
+}
+
+@Composable
+fun ToggleRow(title: String, sub: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    val feel = rememberFeel()
+    Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = extra.muted)
+        }
+        Switch(checked, { feel.select(); onChange(it) }, enabled = enabled,
+            colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary, checkedThumbColor = Color.White))
+    }
+}
+
+@Composable
+fun PrivacySummary(onClose: () -> Unit) {
+    var fil by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onClose, shape = RoundedCornerShape(28.dp),
+        title = { Text(if (fil) "Paano ginagamit ng Bitz ang data mo" else "How Bitz handles your data") },
+        text = {
+            Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
+                Segmented(listOf(false, true), fil, { if (it) "Filipino" else "English" }) { fil = it }
+                Spacer(Modifier.height(12.dp))
+                val lines = if (!fil) listOf(
+                    "Everything stays on your phone. No account, no sign-in, no ads, no analytics.",
+                    "Bitz only goes online to check GitHub for app updates, and sends nothing about you.",
+                    "Your data is encrypted with a key kept in your phone's secure hardware.",
+                    "Bitzy, the assistant, runs on your phone. What you type to it never leaves the phone.",
+                    "You enter your money yourself. Bitz never asks for a GCash MPIN, OTP or any password, and never reads your messages.",
+                    "Photo coins are shrunk and kept in Bitz's private storage. They're not in exported backups.",
+                    "\"Erase all data\" deletes everything, including photo coins and the key.",
+                ) else listOf(
+                    "Nasa phone mo lang ang lahat. Walang account, walang sign-in, walang ads o analytics.",
+                    "Nag-o-online lang ang Bitz para tingnan sa GitHub kung may update, at walang ipinapadalang impormasyon tungkol sa iyo.",
+                    "Naka-encrypt ang data mo gamit ang key na nasa secure hardware ng phone mo.",
+                    "Tumatakbo sa phone mo si Bitzy, ang assistant. Hindi lumalabas ng phone ang tina-type mo sa kanya.",
+                    "Ikaw ang naglalagay ng pera mo. Hindi kailanman hihingin ng Bitz ang GCash MPIN, OTP o kahit anong password, at hindi nito binabasa ang mga mensahe mo.",
+                    "Pinaliliit ang photo coins at nasa private storage ng Bitz. Hindi kasama ang mga ito sa backup.",
+                    "Ang \"Erase all data\" ay binubura ang lahat, pati photo coins at ang key.",
+                )
+                lines.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp)) }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text(if (fil) "Sige" else "Got it") } },
+    )
+}

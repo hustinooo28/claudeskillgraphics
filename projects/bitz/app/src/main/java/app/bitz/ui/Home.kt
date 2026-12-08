@@ -25,7 +25,8 @@ import app.bitz.LocalUi
 import app.bitz.R
 import app.bitz.Route
 import app.bitz.data.*
-import app.bitz.link.Sources
+import kotlin.math.max
+import androidx.compose.foundation.layout.aspectRatio
 import java.time.LocalTime
 
 /** Standard scrolling page with Bitz margins (room at the bottom for the tab bar). */
@@ -43,74 +44,77 @@ fun HomeScreen(data: AppData) {
     val ui = LocalUi.current
     val cur = data.settings.currency
     val due = data.upcoming(withinDays = 14)
+    val plan = remember(data) { data.weeklyPlan() }
+    val feel = rememberFeel()
     var hidden by rememberSaveable { mutableStateOf(false) }
+    val jar = data.jar
+    val fill = if (jar.full > 0) (jar.balance / jar.full).toFloat() else 0f
     Page {
-        // Top bar: logo left, two quiet round buttons right.
         item {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Image(painterResource(R.drawable.bitz_coin), null, Modifier.size(40.dp))
                 Spacer(Modifier.weight(1f))
-                Box {
-                    RoundIcon(Icons.Outlined.NotificationsNone, "Inbox") { ui.go(Route.Inbox) }
-                    if (data.inbox.isNotEmpty()) Box(Modifier.align(Alignment.TopEnd).padding(2.dp).size(10.dp).clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary))
-                }
+                RoundIcon(Icons.Outlined.AutoAwesome, "Ask Bitzy") { ui.go(Route.Bitzy) }
                 Spacer(Modifier.width(8.dp))
                 RoundIcon(Icons.Outlined.Settings, "Settings") { ui.go(Route.Settings) }
             }
         }
-
         item { UpdateBanner() }
-
-        // One big greeting.
         item {
             val h = LocalTime.now().hour
+            val name = data.profile?.name?.takeIf { it.isNotBlank() }
             Text(
-                when { h < 12 -> "Good morning"; h < 18 -> "Good afternoon"; else -> "Good evening" },
-                style = MaterialTheme.typography.displayMedium, modifier = Modifier.padding(top = 22.dp, bottom = 20.dp).rise(0),
+                (when { h < 12 -> "Good morning"; h < 18 -> "Good afternoon"; else -> "Good evening" }) + (name?.let { ", $it" } ?: ""),
+                style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 18.dp).rise(0),
             )
+            StreakPill(data, Modifier.padding(top = 8.dp).rise(0))
         }
-
-        // The wallet: cards for where the money is, the pocket says how much is safe to spend.
+        // The jar: what you actually have.
         item {
-            val safe = data.safeToSpend()
-            val cards = data.accounts.filter { it.kind != AccountKind.CREDIT }.sortedByDescending { it.balance }.take(3)
-            WalletStack(
-                cards, cur, "Safe to spend", safe,
-                if (safe < 0) "Dues are higher than your cash" else "until ${monthEnd().pretty()}, after dues and goals",
-                hidden, onHide = { hidden = !hidden }, onEdit = { ui.sheet(Sheet.EditAccount(it)) },
-                modifier = Modifier.rise(1), onSeeAll = { ui.go(Route.Wallets) },
-            )
+            Column(Modifier.fillMaxWidth().padding(top = 14.dp).rise(1), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(jar.name, style = MaterialTheme.typography.titleSmall, color = extra.muted,
+                    modifier = Modifier.pressable(scaleTo = 0.95f) { ui.sheet(Sheet.EditJar) }.padding(4.dp))
+                Box(Modifier.pressable(scaleTo = 0.97f, feedback = { it.flip() }) { hidden = !hidden }) {
+                    if (hidden) Text("••••••", style = MaterialTheme.typography.displayLarge)
+                    else MoneyText(jar.balance, cur, MaterialTheme.typography.displayLarge, decimals = false)
+                }
+                Text(
+                    when {
+                        jar.balance <= 0 -> "Empty · tap Add funds to drop in your first coins"
+                        fill >= 1f -> "Full! ${money(jar.balance - jar.full, cur, false)} over"
+                        else -> "${(fill * 100).toInt()}% full · full at ${money(jar.full, cur, false)}"
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = extra.muted,
+                )
+                Spacer(Modifier.height(6.dp))
+                CoinJar(
+                    "main", fill, jar.lid, rememberCoinFaces(data.settings),
+                    Modifier.fillMaxWidth(0.84f).aspectRatio(0.8f),
+                    description = "${jar.name}: ${(fill * 100).toInt()}% full",
+                )
+                Text("Tilt your phone. Tap the jar to rattle it.", style = MaterialTheme.typography.bodySmall, color = extra.muted,
+                    modifier = Modifier.padding(top = 2.dp))
+            }
         }
-
         item {
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.rise(2)) {
-                SoftButton("Add expense", Icons.Outlined.Add, Modifier.weight(1f)) { ui.sheet(Sheet.AddTxn(TxnType.OUT)) }
-                SoftButton("Pay a due", Icons.Outlined.EventAvailable, Modifier.weight(1f)) { due.firstOrNull()?.let { ui.sheet(Sheet.Pay(it)) } ?: ui.go(Route.Debts) }
+                PrimaryButton("Add funds", Modifier.weight(1f)) { feel.tap(); ui.sheet(Sheet.AddTxn(TxnType.IN)) }
+                SoftButton("Take out", Icons.Outlined.Remove, Modifier.weight(1f)) { ui.sheet(Sheet.AddTxn(TxnType.OUT)) }
             }
         }
-
         item {
-            SectionHeader("Spend & save", "See more") { ui.go(Route.Activity) }
-            val budget = data.budgets.sumOf { it.monthlyLimit }
-            val spent = data.spentThisMonth()
-            val saved = data.goals.sumOf { it.saved }; val target = data.goals.sumOf { it.target }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.rise(3)) {
-                SpendSaveCard("Spent in ${java.time.LocalDate.now().month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)}",
-                    spent, if (budget > 0) "of ${money(budget, cur, false)} budget" else "this month", if (budget > 0) (spent / budget).toFloat() else 0f,
-                    cur, hidden, Modifier.weight(1f)) { ui.go(Route.Budgets) }
-                SpendSaveCard("Saved", saved, if (target > 0) "of ${money(target, cur, false)}" else "start a goal",
-                    if (target > 0) (saved / target).toFloat() else 0f, cur, hidden, Modifier.weight(1f)) { ui.go(Route.Goals) }
-            }
+            SectionHeader("This week", "Plan") { ui.go(Route.Plan) }
+            WeekCard(plan, cur, Modifier.rise(3)) { ui.go(Route.Plan) }
         }
+        item { BitzyNudge(data, Modifier.padding(top = 12.dp).rise(3)) }
 
         item { SectionHeader("Coming up", if (due.size > 3) "See all" else null) { ui.go(Route.Debts) } }
         if (due.isEmpty()) item {
-            EmptyNote("Nothing due in the next 2 weeks", "Add a loan, SPayLater or bill and Bitz will remind you before it's due.",
-                "Add a pay plan") { ui.sheet(Sheet.EditDebt()) }
+            EmptyNote("Nothing due in the next 2 weeks", "Add a loan or bill and Bitz will plan your weekly set-asides and remind you before it's due.",
+                "Add a loan") { ui.sheet(Sheet.EditDebt()) }
         } else item {
-            ListCard(modifier = Modifier.rise(3)) {
+            ListCard(modifier = Modifier.rise(4)) {
                 due.take(3).forEachIndexed { i, d ->
                     if (i > 0) Hairline(56.dp)
                     DueRow(d, cur) { ui.sheet(Sheet.Pay(d)) }
@@ -121,7 +125,7 @@ fun HomeScreen(data: AppData) {
         val recent = data.txns.sortedByDescending { it.epochDay }.take(3)
         item { SectionHeader("Recent", if (data.txns.isNotEmpty()) "See all" else null) { ui.go(Route.Activity) } }
         if (recent.isEmpty()) item {
-            Text("Nothing logged yet. Tap + to add your first expense.", style = MaterialTheme.typography.bodyMedium, color = extra.muted)
+            Text("Nothing logged yet. Add funds or take some out and it shows up here.", style = MaterialTheme.typography.bodyMedium, color = extra.muted)
         } else item {
             ListCard(modifier = Modifier.rise(4)) {
                 recent.forEachIndexed { i, t ->
@@ -135,6 +139,44 @@ fun HomeScreen(data: AppData) {
                 }
             }
         }
+    }
+}
+
+/** Save / pay / spend-per-day for this week, from the weekly plan. */
+@Composable
+fun WeekCard(plan: WeeklyPlan, cur: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    BCard(modifier, onClick = onClick, padding = 18.dp) {
+        if (plan.health == Health.NO_INCOME) {
+            Text("Tell Bitz what you earn", style = MaterialTheme.typography.titleSmall)
+            Text("Then it works out what to save and pay each week.", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            return@BCard
+        }
+        Row {
+            WeekStat("Save", plan.toSave, cur, Modifier.weight(1f))
+            WeekStat("Pay", plan.toPay, cur, Modifier.weight(1f))
+            WeekStat("Spend / day", plan.perDay, cur, Modifier.weight(1f), accent = true)
+        }
+        Spacer(Modifier.height(12.dp))
+        val inc = max(plan.income, 1.0)
+        Row(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(extra.panel)) {
+            val save = (plan.toSave / inc).toFloat().coerceIn(0f, 1f)
+            val pay = (plan.toPay / inc).toFloat().coerceIn(0f, 1f - save)
+            if (save > 0f) Box(Modifier.weight(save).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+            if (pay > 0f) Box(Modifier.weight(pay).fillMaxHeight().background(Palette.Red))
+            val rest = 1f - save - pay
+            if (rest > 0f) Spacer(Modifier.weight(rest))
+        }
+        Text("${plan.health.title} · of about ${money(plan.income, cur, false)} coming in",
+            style = MaterialTheme.typography.bodySmall, color = if (plan.health == Health.OVER) extra.negative else extra.muted,
+            modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+@Composable
+private fun WeekStat(label: String, value: Double, cur: String, modifier: Modifier, accent: Boolean = false) {
+    Column(modifier) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = extra.muted)
+        MoneyText(value, cur, MaterialTheme.typography.titleLarge, if (accent) MaterialTheme.colorScheme.primary else Color.Unspecified, decimals = false)
     }
 }
 
@@ -175,35 +217,16 @@ fun SoftButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVec
 }
 
 @Composable
-private fun SpendSaveCard(title: String, value: Double, sub: String, progress: Float, cur: String, hidden: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    BCard(modifier, onClick = onClick, radius = 24.dp, padding = 16.dp) {
-        Text(title, style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(18.dp))
-        if (hidden) Text("•••", style = MaterialTheme.typography.headlineSmall)
-        else MoneyText(value, cur, MaterialTheme.typography.headlineSmall, decimals = false)
-        Text(sub, style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1)
-        Spacer(Modifier.height(12.dp))
-        Bar(progress, height = 6.dp, color = if (progress > 1f) extra.negative else MaterialTheme.colorScheme.primary)
-    }
-}
-
-@Composable
-private fun Stat(label: String, value: Double, cur: String, hidden: Boolean, modifier: Modifier, accent: Boolean = false, onClick: () -> Unit) {
-    Column(modifier.pressable(scaleTo = 0.96f, onClick = onClick).padding(horizontal = 16.dp, vertical = 18.dp)) {
-        if (hidden) Text("•••", style = MaterialTheme.typography.titleLarge)
-        else MoneyText(value, cur, MaterialTheme.typography.titleLarge, if (accent) MaterialTheme.colorScheme.primary else Color.Unspecified, decimals = false)
-        Text(label, style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 2.dp))
-    }
-}
-
-@Composable
 fun DueRow(d: DueItem, cur: String, onPay: () -> Unit) {
     val late = d.epochDay < today()
     Row(Modifier.fillMaxWidth().pressable(scaleTo = 0.98f, onClick = onPay).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        SourceBadge(d.source, fallback = d.title)
+        Monogram(d.title)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(d.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(d.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (d.label.isNotBlank()) { Spacer(Modifier.width(6.dp)); LabelChip(d.label) }
+            }
             Text(d.subtitle, style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(12.dp))
