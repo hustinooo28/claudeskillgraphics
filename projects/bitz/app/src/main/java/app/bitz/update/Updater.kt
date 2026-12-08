@@ -24,10 +24,12 @@ import java.security.MessageDigest
 /**
  * Updates from GitHub Releases. This is the only code in Bitz that touches the network.
  *
- * It asks the GitHub API for this repo's releases tagged `bitz-v*`, and nothing about the user
- * is sent: no ids, no data, no analytics. It downloads `bitz.apk` and checks it before
- * Android's own installer takes over:
- * 1. its SHA-256 matches the published `bitz.apk.sha256`;
+ * It looks in two places on GitHub and takes the newest version it finds:
+ * - `projects/bitz/release/latest.json` in the repo (on `main` and on the development branch);
+ * - GitHub Releases tagged `bitz-v*`, published by the release workflow.
+ * Nothing about the user is sent: no ids, no data, no analytics. It downloads `bitz.apk` and
+ * checks it before Android's own installer takes over:
+ * 1. its SHA-256 matches the published checksum;
  * 2. it is the same app (`app.bitz`), signed with the same key as the installed copy.
  * Android refuses an update signed with a different key anyway; check 2 gives a clear message
  * before that happens.
@@ -37,8 +39,10 @@ object Updater {
     const val TAG_PREFIX = "bitz-v"
     const val RELEASES_PAGE = "https://github.com/$REPO/releases"
     private const val API = "https://api.github.com/repos/$REPO/releases?per_page=30"
+    private val MANIFESTS = listOf("main", "claude/inspiring-lovelace-ryimcq")
+        .map { "https://raw.githubusercontent.com/$REPO/$it/projects/bitz/release/latest.json" }
 
-    data class Release(val version: String, val notes: String, val apkUrl: String, val shaUrl: String?)
+    data class Release(val version: String, val notes: String, val apkUrl: String, val shaUrl: String?, val sha: String? = null)
 
     sealed interface State {
         data object Idle : State
@@ -75,7 +79,22 @@ object Updater {
     }
 
     private fun latest(): Release? {
-        val body = get(API).decodeToString()
+        val found = MANIFESTS.mapNotNull { url -> runCatching { fromManifest(get(url).decodeToString()) }.getOrNull() } +
+            runCatching { fromReleases(get(API).decodeToString()) }.getOrDefault(emptyList())
+        if (found.isEmpty()) error("No update sources reachable")
+        return found.maxWithOrNull { a, b -> compare(a.version, b.version) }
+    }
+
+    /** `{"version":"1.0.1","apk":"https://…/bitz.apk","sha256":"…","notes":"…"}` */
+    internal fun fromManifest(body: String): Release? {
+        val o = Json.parseToJsonElement(body).jsonObject
+        val apk = o["apk"]?.jsonPrimitive?.content ?: return null
+        if (!apk.startsWith("https://")) return null
+        return Release(o["version"]?.jsonPrimitive?.content ?: return null, o["notes"]?.jsonPrimitive?.content.orEmpty(), apk, null,
+            o["sha256"]?.jsonPrimitive?.content)
+    }
+
+    private fun fromReleases(body: String): List<Release> {
         return Json.parseToJsonElement(body).jsonArray.mapNotNull { el ->
             val o = el.jsonObject
             val tag = o["tag_name"]?.jsonPrimitive?.content ?: return@mapNotNull null
@@ -86,7 +105,7 @@ object Updater {
                 ?.get("browser_download_url")?.jsonPrimitive?.content
             val apk = url("bitz.apk") ?: return@mapNotNull null
             Release(tag.removePrefix(TAG_PREFIX), o["body"]?.jsonPrimitive?.content.orEmpty(), apk, url("bitz.apk.sha256"))
-        }.maxWithOrNull { a, b -> compare(a.version, b.version) }
+        }
     }
 
     suspend fun download(ctx: Context, r: Release) {
@@ -97,8 +116,8 @@ object Updater {
                 val file = File(dir, "bitz-${r.version}.apk")
                 stream(r.apkUrl) { total, read -> _state.value = State.Downloading(r, if (total > 0) read.toFloat() / total else 0f) }
                     .let { bytes -> file.writeBytes(bytes) }
-                r.shaUrl?.let { u ->
-                    val expected = get(u).decodeToString().trim().split(Regex("\\s+")).first().lowercase()
+                (r.sha ?: r.shaUrl?.let { u -> get(u).decodeToString() })?.let { text ->
+                    val expected = text.trim().split(Regex("\\s+")).first().lowercase()
                     val actual = MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
                     check(expected == actual) { "The download didn't match its checksum. Try again." }
                 }

@@ -24,7 +24,9 @@ Bitz is a private, on-device budget planner for Android. It tracks your wallets,
 
 ## Install
 
-**[Download Bitz (bitz.apk)](https://github.com/hustinooo28/claudeskillgraphics/releases/latest/download/bitz.apk)**. It runs on Android 8.0 or newer.
+**[Download Bitz (bitz.apk)](https://github.com/hustinooo28/claudeskillgraphics/raw/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk)**. It runs on Android 8.0 or newer.
+
+SHA-256: `51f8f97e33ba136d73eff96bddae53dc5a3b5cb04b9bcbe58c68b14624a2a4f1` · signing certificate SHA-256: `d3c1753ad9b4bb0e61b2c0bff7ed7bf64f1bfed4104cf003c2ca0ef730631d5e`
 
 1. Open the link on your phone and download `bitz.apk`.
 2. Open the file. If Android asks, allow your browser or Files app to "install unknown apps".
@@ -34,7 +36,7 @@ Bitz needs no other app, no account and no server. Everything runs on the phone.
 
 ## Updates
 
-Bitz updates itself from this repo's [GitHub Releases](https://github.com/hustinooo28/claudeskillgraphics/releases).
+Bitz updates itself from GitHub. It reads `release/latest.json` in this repo (on `main` and on the development branch) and any [GitHub Releases](https://github.com/hustinooo28/claudeskillgraphics/releases) tagged `bitz-v*`, then takes the newest version.
 
 1. About once a day, Bitz asks GitHub whether a newer `bitz-v*` release exists. It sends nothing about you, and you can switch this off in **Settings → Updates**.
 2. When there is one, a banner appears on Home. Tap it to download.
@@ -43,7 +45,9 @@ Bitz updates itself from this repo's [GitHub Releases](https://github.com/hustin
 
 Your data stays in place across updates.
 
-**Publishing an update:**
+**Publishing an update (no CI needed):** build a signed APK, replace `release/bitz.apk`, and bump `version` and `sha256` in `release/latest.json`.
+
+**Publishing an update with CI:**
 
 1. Bump `versionCode` and `versionName` in `app/build.gradle.kts` and commit.
 2. Push a tag such as `bitz-v1.0.1`.
