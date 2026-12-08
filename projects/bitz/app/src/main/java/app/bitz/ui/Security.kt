@@ -60,7 +60,7 @@ object AppLock {
 fun LockScreen() {
     val activity = LocalContext.current as FragmentActivity
     val feel = rememberFeel()
-    val unlock = { AppLock.prompt(activity) { feel.success(); AppLock.locked = false; Repo.log("Unlocked") } }
+    val unlock = { AppLock.prompt(activity) { feel.select(); AppLock.locked = false; Repo.log("Unlocked") } }
     LaunchedEffect(Unit) { unlock() }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {

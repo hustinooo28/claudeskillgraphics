@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.LocalFireDepartment
@@ -29,22 +30,22 @@ fun GoalsScreen(data: AppData) {
     val streak = data.savingStreakWeeks()
     Page {
         item {
-            ScreenTitle("Goals", "Save for what matters, bit by bit.", actions = {
+            ScreenTitle("Goals", actions = {
                 RoundIcon(Icons.Outlined.Add, "New goal") { ui.sheet(Sheet.EditGoal()) }
             })
         }
         item {
             val saved = data.goals.sumOf { it.saved }; val target = data.goals.sumOf { it.target }
             HeroCard(Modifier.rise(0)) {
-                Eyebrow("Saved across goals")
-                MoneyText(saved, cur, MaterialTheme.typography.displayMedium, Color.White, modifier = Modifier.padding(top = 6.dp))
-                if (target > 0) Text("of ${money(target, cur, false)}", style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.85f))
+                Text("Saved across goals", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
+                MoneyText(saved, cur, MaterialTheme.typography.displayLarge, Color.White, decimals = false, modifier = Modifier.padding(top = 4.dp))
+                if (target > 0) Text("of ${money(target, cur, false)}", style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.8f))
                 Spacer(Modifier.height(18.dp))
                 StreakRow(streak)
             }
-            Text("“${dailyMotivation()}”", style = MaterialTheme.typography.bodyMedium, color = extra.muted,
-                modifier = Modifier.padding(top = 14.dp, start = 4.dp).rise(1))
+            Text(dailyMotivation(), style = MaterialTheme.typography.bodyMedium, color = extra.muted,
+                modifier = Modifier.padding(top = 14.dp, start = 4.dp, end = 4.dp).rise(1))
         }
 
         if (data.goals.isEmpty()) {
@@ -66,20 +67,16 @@ fun GoalsScreen(data: AppData) {
     }
 }
 
-/** Flame + streak line, white on the orange hero. */
+/** Streak as a small white pill on the hero. */
 @Composable
 fun StreakRow(streak: Int) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.LocalFireDepartment, null, tint = Palette.Orange, modifier = Modifier.size(22.dp))
-        }
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text(if (streak > 0) "$streak-week saving streak" else "Start a saving streak",
-                style = MaterialTheme.typography.titleMedium, color = Color.White)
-            Text(if (streak > 0) "Save something this week to keep it going." else "Add to any goal this week.",
-                style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
-        }
+    Row(
+        Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.2f)).padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.LocalFireDepartment, null, tint = Color.White, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(if (streak > 0) "$streak-week streak" else "Start a streak this week", style = MaterialTheme.typography.labelLarge, color = Color.White)
     }
 }
 
@@ -103,36 +100,39 @@ private fun GoalCard(g: Goal, cur: String, modifier: Modifier) {
     val pace = g.pace()
     BCard(modifier.padding(bottom = 12.dp), onClick = { ui.sheet(Sheet.EditGoal(g)) }, padding = 20.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(g.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            when (pace.pace) {
-                Pace.DONE -> Pill("Reached")
-                Pace.AHEAD -> Pill("Ahead")
-                Pace.ON_TRACK -> Pill("On track")
-                Pace.BEHIND -> Pill("Behind", extra.negative)
-                Pace.NO_DEADLINE -> {}
+            Text(g.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            val (label, color) = when (pace.pace) {
+                Pace.DONE -> "Reached" to MaterialTheme.colorScheme.primary
+                Pace.AHEAD -> "Ahead" to MaterialTheme.colorScheme.primary
+                Pace.ON_TRACK -> "On track" to extra.muted
+                Pace.BEHIND -> "Behind" to extra.negative
+                Pace.NO_DEADLINE -> "" to extra.muted
             }
+            if (label.isNotEmpty()) Text(label, style = MaterialTheme.typography.labelMedium, color = color)
         }
-        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.Bottom) {
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.Bottom) {
             MoneyText(g.saved, cur, MaterialTheme.typography.headlineMedium, decimals = false)
             Text("  of ${money(g.target, cur, false)}", style = MaterialTheme.typography.bodyMedium, color = extra.muted,
                 modifier = Modifier.padding(bottom = 3.dp))
         }
         Spacer(Modifier.height(12.dp))
-        Bar(g.progress(), height = 10.dp)
-        Spacer(Modifier.height(12.dp))
-        MilestoneRow(g.milestonesReached())
-        Spacer(Modifier.height(14.dp))
-        val next = when (pace.pace) {
-            Pace.DONE -> "You did it. Withdraw when you're ready to use it."
-            Pace.BEHIND -> "Behind by ${money(pace.gap, cur, false)} — save ${money(g.monthlyNeeded(), cur, false)}/month to finish by ${g.deadlineEpochDay!!.pretty()}."
-            Pace.NO_DEADLINE -> "${money(g.target - g.saved, cur, false)} to go. Add a target date to get a monthly plan."
-            else -> "Save ${money(g.monthlyNeeded(), cur, false)}/month to finish by ${g.deadlineEpochDay!!.pretty()}."
-        }
-        Text(next, style = MaterialTheme.typography.bodySmall, color = extra.muted)
+        Bar(g.progress(), height = 6.dp)
+        Text(
+            when (pace.pace) {
+                Pace.DONE -> "Goal reached"
+                Pace.NO_DEADLINE -> "${money(g.target - g.saved, cur, false)} to go"
+                else -> "${money(g.monthlyNeeded(), cur, false)}/month · by ${g.deadlineEpochDay!!.pretty()}"
+            },
+            style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 8.dp),
+        )
         Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             PrimaryButton("Add money", Modifier.weight(1f)) { ui.sheet(Sheet.Contribute(g.id)) }
-            GhostButton("Withdraw", Modifier.weight(1f)) { ui.sheet(Sheet.Contribute(g.id, withdraw = true)) }
+            Spacer(Modifier.width(10.dp))
+            Box(
+                Modifier.size(50.dp).pressable(scaleTo = 0.88f) { ui.sheet(Sheet.Contribute(g.id, withdraw = true)) }.clip(CircleShape).background(extra.panel),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Filled.Remove, "Withdraw", modifier = Modifier.size(20.dp)) }
         }
     }
 }

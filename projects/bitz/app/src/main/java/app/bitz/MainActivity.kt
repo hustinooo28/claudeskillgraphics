@@ -242,7 +242,7 @@ fun AppShell(data: AppData, startWithMenu: Boolean = false) {
                 exit = slideOutVertically(Motion.soft()) { it } + fadeOut(),
             ) {
                 BottomBar(current, menuOpen, onTab = { ui.go(it) }, onFab = {
-                    if (menuOpen) feel.close() else feel.pop()
+                    if (menuOpen) feel.close() else feel.menu()
                     menuOpen = !menuOpen
                 }) { s -> menuOpen = false; sheet = s }
             }

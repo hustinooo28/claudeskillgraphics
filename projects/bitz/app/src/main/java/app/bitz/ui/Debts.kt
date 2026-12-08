@@ -26,25 +26,22 @@ fun DebtsScreen(data: AppData) {
     val cleared = data.debts.filter { it.isCleared() }
     val thisMonth = data.upcoming((monthEnd() - today()).toInt()).filter { it.kind != DueKind.ORDER }.sumOf { it.amount }
     Page {
-        item { ScreenTitle("Pay plans", "Loans, pay-later and bills — paid off bit by bit.") }
         item {
-            HeroCard {
-                Eyebrow("Total you owe")
-                Text(money(data.totalDebt(), cur), style = MaterialTheme.typography.displayMedium)
-                Text("${money(thisMonth, cur)} due before ${monthEnd().pretty()}", style = MaterialTheme.typography.bodySmall,
-                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f))
-                if (open.size >= 1) {
-                    Spacer(Modifier.height(18.dp))
-                    HeroButton("Make a payoff plan", Modifier.fillMaxWidth()) { ui.go(Route.Planner) }
-                }
-            }
+            ScreenTitle("Pay plans", actions = {
+                RoundIcon(Icons.Outlined.Add, "Add a loan, pay-later or bill") { ui.sheet(Sheet.EditDebt()) }
+            })
         }
         item {
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AddTile("Loan", Icons.Outlined.AccountBalance, Modifier.weight(1f)) { ui.sheet(Sheet.EditDebt(kind = DebtKind.LOAN)) }
-                AddTile("Pay later", Icons.Outlined.CreditCard, Modifier.weight(1f)) { ui.sheet(Sheet.EditDebt(kind = DebtKind.BNPL, source = "shopee", name = "SPayLater")) }
-                AddTile("Bill", Icons.Outlined.ReceiptLong, Modifier.weight(1f)) { ui.sheet(Sheet.EditBill()) }
+            HeroCard {
+                Text("Total you owe", style = MaterialTheme.typography.bodyMedium, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f))
+                MoneyText(data.totalDebt(), cur, MaterialTheme.typography.displayLarge, androidx.compose.ui.graphics.Color.White, decimals = false,
+                    modifier = Modifier.padding(top = 4.dp))
+                Text("${money(thisMonth, cur, false)} due before ${monthEnd().pretty()}", style = MaterialTheme.typography.bodySmall,
+                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f))
+                if (open.isNotEmpty()) {
+                    Spacer(Modifier.height(20.dp))
+                    HeroPill("Payoff plan", Icons.Outlined.Insights, solid = true) { ui.go(Route.Planner) }
+                }
             }
         }
         item { SectionHeader("Loans & pay later") }
@@ -53,7 +50,7 @@ fun DebtsScreen(data: AppData) {
         }
         items(open, key = { it.id }) { d -> DebtCard(d, cur) { ui.go(Route.DebtDetail(d.id)) } }
 
-        item { SectionHeader("Bills", "Add") { ui.sheet(Sheet.EditBill()) } }
+        item { SectionHeader("Bills", "Add bill") { ui.sheet(Sheet.EditBill()) } }
         val bills = data.bills.filter { !it.done }.sortedBy { it.dueEpochDay }
         if (bills.isEmpty()) item {
             Text("Rent, Meralco, internet, Netflix… add them once and Bitz rolls them over each month.",
@@ -62,13 +59,11 @@ fun DebtsScreen(data: AppData) {
             ListCard {
                 bills.forEachIndexed { i, b ->
                     if (i > 0) Hairline(56.dp)
-                    DueRow(DueItem(DueKind.BILL, b.id, b.name, b.repeat.label, b.amount, b.dueEpochDay, b.source), cur, "Edit ›") {
+                    DueRow(DueItem(DueKind.BILL, b.id, b.name, b.repeat.label, b.amount, b.dueEpochDay, b.source), cur) {
                         ui.sheet(Sheet.EditBill(b))
                     }
                 }
             }
-            Text("Pay bills from Coming up on Home when they're due.", style = MaterialTheme.typography.bodySmall,
-                color = extra.muted, modifier = Modifier.padding(top = 8.dp))
         }
         if (cleared.isNotEmpty()) {
             item { SectionHeader("Paid off 🎉") }
@@ -86,22 +81,20 @@ private fun DebtCard(d: Debt, cur: String, onClick: () -> Unit) {
             SourceBadge(d.source, fallback = d.name)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(d.name, style = MaterialTheme.typography.titleMedium)
-                Text("${d.kind.label} · ${Sources.name(d.source)}", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                Text(d.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text("${d.paid.size} of ${d.schedule().size} paid", style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
+            Spacer(Modifier.width(12.dp))
             Column(horizontalAlignment = Alignment.End) {
-                Text(money(d.remaining(), cur), style = MaterialTheme.typography.titleMedium)
-                Text("left", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                Text(money(d.remaining(), cur), style = MaterialTheme.typography.titleSmall)
+                if (next != null) Text(
+                    if (next.dueEpochDay < today()) "Late" else "Next " + next.dueEpochDay.relative(),
+                    style = MaterialTheme.typography.bodySmall, color = if (next.dueEpochDay < today()) extra.negative else extra.muted,
+                )
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Bar((paid / total).toFloat(), extra.positive)
-        Spacer(Modifier.height(8.dp))
-        Row {
-            Text("${d.paid.size} of ${d.schedule().size} paid", style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.weight(1f))
-            if (next != null) Text("Next ${money(next.amount, cur)} · ${next.dueEpochDay.relative()}", style = MaterialTheme.typography.bodySmall,
-                color = if (next.dueEpochDay < today()) extra.negative else MaterialTheme.colorScheme.onSurface)
-        }
+        Spacer(Modifier.height(14.dp))
+        Bar((paid / total).toFloat(), height = 6.dp)
     }
 }
 
@@ -182,7 +175,7 @@ fun PlannerScreen(data: AppData) {
     val names = open.associate { it.id to it.name }
 
     Page {
-        item { ScreenTitle("Payoff plan", "How much can you put toward debts each month?", onBack = ui.back) }
+        item { ScreenTitle("Payoff plan", onBack = ui.back) }
         if (open.isEmpty()) { item { EmptyNote("No debts to plan", "Add a loan or pay-later first.") }; return@Page }
         item {
             Field(monthly, { monthly = it }, "Monthly amount for debts", number = true, prefix = cur,

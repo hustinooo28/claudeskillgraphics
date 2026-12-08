@@ -87,11 +87,11 @@ private fun FormTitle(title: String, sub: String? = null) {
 val LocalClose = staticCompositionLocalOf<() -> Unit> { {} }
 
 @Composable
-private fun FormActions(save: String, enabled: Boolean, coin: Boolean = false, onSave: () -> Unit, onDelete: (() -> Unit)? = null) {
+private fun FormActions(save: String, enabled: Boolean, sound: Feel.Kind = Feel.Kind.SELECT, onSave: () -> Unit, onDelete: (() -> Unit)? = null) {
     val close = LocalClose.current
     val feel = rememberFeel()
     Spacer(Modifier.height(22.dp))
-    MorphButton(save, enabled = enabled, coin = coin, onDone = close, action = onSave)
+    MorphButton(save, enabled = enabled, sound = sound, onDone = close, action = onSave)
     if (onDelete != null) {
         var confirm by remember { mutableStateOf(false) }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Text(
@@ -132,7 +132,7 @@ private fun TxnForm(s: Sheet.AddTxn, data: AppData, dismiss: () -> Unit) {
     Field(note, { note = it }, "Note (optional)")
     DateField("Date", day, { day = it ?: today() })
     FormActions(
-        "Save", amount.toAmount() > 0,
+        "Save", amount.toAmount() > 0, sound = if (type == TxnType.IN) Feel.Kind.INCOME else Feel.Kind.SELECT,
         onSave = {
             if (e != null) Repo.deleteTxn(e.id)
             Repo.addTxn(Txn(id = e?.id ?: newId(), epochDay = day, amount = amount.toAmount(), type = type,
@@ -337,7 +337,9 @@ private fun ContributeForm(s: Sheet.Contribute, data: AppData, dismiss: () -> Un
     }
     AccountChooser(data.accounts.filter { it.kind != AccountKind.CREDIT }, account, { account = it },
         if (s.withdraw) "Put back into" else "Move from")
-    FormActions(if (s.withdraw) "Withdraw" else "Save it", amount.toAmount() > 0, coin = !s.withdraw, onSave = {
+    val milestone = if (s.withdraw) null else g.milestoneMessage(g.saved, g.saved + amount.toAmount())
+    val sound = when { s.withdraw -> Feel.Kind.SELECT; milestone != null -> Feel.Kind.SUCCESS; else -> Feel.Kind.SAVE }
+    FormActions(if (s.withdraw) "Withdraw" else "Save it", amount.toAmount() > 0, sound = sound, onSave = {
         val delta = if (s.withdraw) -amount.toAmount() else amount.toAmount()
         Repo.contribute(g.id, delta, account)
         if (!s.withdraw) ui.toast(g.milestoneMessage(g.saved, g.saved + delta) ?: "Saved ${money(delta, "₱", false)}. ${dailyMotivation()}")
@@ -405,7 +407,7 @@ private fun PayForm(s: Sheet.Pay, data: AppData, dismiss: () -> Unit) {
     )
     AccountChooser(data.accounts.filter { a -> a.kind != AccountKind.CREDIT }, account, { account = it },
         "Paid from (deducts the balance)")
-    FormActions(if (it.kind == DueKind.ORDER) "Received & paid" else "Pay ${money(it.amount, cur)}", true, coin = true, onSave = {
+    FormActions(if (it.kind == DueKind.ORDER) "Received & paid" else "Pay ${money(it.amount, cur)}", true, sound = Feel.Kind.COIN, onSave = {
         when (it.kind) {
             DueKind.BILL -> Repo.payBill(it.refId, account)
             DueKind.DEBT -> Repo.payInstallment(it.refId, it.installmentIndex, account)

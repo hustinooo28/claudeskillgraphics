@@ -28,13 +28,13 @@ Bitz is a private, offline budget planner for Android. It tracks your wallets, p
 2. Open it and allow "Install unknown apps" for your browser or file manager when Android asks.
 3. On first launch, pick the wallets you use and enter today's balances.
 
-SHA-256: `3f2857ffe4664d97193abf2edfeb5f613384b6ced924d7a2d343f07c54f309b1`
+SHA-256: `a474fc2112d84e38313651ed240d6b72f7b5d5341d6228fbe1d6c9905e9ce4d3`
 
 > **Before you reinstall or update:** this APK is signed with a development key. A future build signed with a different key can't install over it. Use **Settings → Export** first, then uninstall, install the new APK, and **Restore**. Cloud backup is off on purpose, so exporting is the only way to move your data.
 
 ## What it does
 
-- **Home:** a "safe to spend" figure (cash on hand minus dues and goal savings until month end), what's coming up, this month's spending and your goals.
+- **Home:** one "safe to spend" number (cash on hand minus dues and goal savings until month end), on hand / you owe / saved, the next three dues and your latest entries.
 - **Pay plans:**
   - Loans, pay-later (SPayLater, GGives, TikTok PayLater…) and bills.
   - Payment schedules for flat-monthly and amortized interest, plus fees, with the real yearly rate.
@@ -75,12 +75,14 @@ See [docs/PRIVACY_SECURITY.md](docs/PRIVACY_SECURITY.md) for the feature table w
 - **Type:** [Inter](https://rsms.me/inter/), the open-source counterpart to Apple's San Francisco.
   - Inter Display is used for large titles and amounts, with tabular figures so numbers don't jiggle while they count.
   - SF itself is licensed for Apple platforms only, so it can't ship in an Android app.
-- **Layout:** flat, with no 3D and no glass. The tab bar is a floating dark pill whose active tab expands to show its label. The **+** button morphs into the quick-add panel.
+- **Layout:** calm and flat, with no 3D and no glass.
+  - Each screen has one big title, one gradient hero with at most two pill actions, and short lists with neutral badges.
+  - The tab bar is a floating dark pill whose active tab expands to show its label. The **+** button beside it morphs into the quick-add panel.
 - **Motion:**
   - Spring physics throughout, with push/pop page transitions.
   - Button morphs (pill → check), a sliding segmented control and count-up amounts.
   - The app requests the display's highest refresh rate, so it runs at 120 Hz where supported.
-- **Feedback:** soft sound effects and haptics, each with its own switch in Settings.
+- **Feedback:** haptics, plus a coin sound for each money moment: paying a due, logging income, saving to a goal, reaching a milestone, hiding amounts. Taps stay very quiet. Sounds and haptics each have a switch in Settings. Sources are in [licenses/SOUNDS.md](licenses/SOUNDS.md).
 
 ## Build
 

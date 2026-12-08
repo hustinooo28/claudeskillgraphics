@@ -165,20 +165,16 @@ fun ScreenTitle(title: String, subtitle: String? = null, onBack: (() -> Unit)? =
 fun SectionHeader(title: String, action: String? = null, onAction: () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-        if (action != null) Row(
-            Modifier.pressable(onClick = onAction).clip(CircleShape).background(extra.panel)
-                .padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(action, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold))
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(16.dp))
-        }
+        if (action != null) Text(
+            action, style = MaterialTheme.typography.bodyMedium, color = extra.muted,
+            modifier = Modifier.pressable(onClick = onAction).padding(vertical = 4.dp, horizontal = 2.dp),
+        )
     }
 }
 
 @Composable
 fun Eyebrow(text: String, modifier: Modifier = Modifier, color: Color = if (LocalOnHero.current) Color.White.copy(alpha = 0.8f) else extra.muted) =
-    Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = color, modifier = modifier)
+    Text(text, style = MaterialTheme.typography.bodySmall, color = color, modifier = modifier)
 
 @Composable
 fun Bar(progress: Float, color: Color = MaterialTheme.colorScheme.primary, modifier: Modifier = Modifier, height: Dp = 8.dp,
@@ -193,20 +189,19 @@ fun Bar(progress: Float, color: Color = MaterialTheme.colorScheme.primary, modif
 /** Flat monogram tile for a linked source (no third-party logos). */
 @Composable
 fun SourceBadge(key: String?, size: Dp = 42.dp, fallback: String = "•") {
-    val c = if (Sources.byKey(key) != null) MaterialTheme.colorScheme.primary else extra.muted
     val label = Sources.byKey(key)?.name?.take(1) ?: fallback.take(1)
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(size * 0.34f)).background(c.copy(alpha = 0.16f)),
+        Modifier.size(size).clip(CircleShape).background(extra.panel),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label.uppercase(), color = c, fontFamily = Inter,
-            fontWeight = FontWeight.Bold, fontSize = (size.value * 0.4f).sp)
+        Text(label.uppercase(), color = MaterialTheme.colorScheme.onSurface, fontFamily = Inter,
+            fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.38f).sp)
     }
 }
 
 @Composable
-fun IconBadge(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.primary, size: Dp = 42.dp) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.34f)).background(tint.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+fun IconBadge(icon: ImageVector, tint: Color = MaterialTheme.colorScheme.onSurface, size: Dp = 42.dp) {
+    Box(Modifier.size(size).clip(CircleShape).background(extra.panel), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = tint, modifier = Modifier.size(size * 0.5f))
     }
 }
@@ -318,14 +313,14 @@ fun GhostButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit
 
 /**
  * The "save" button: a pill that morphs into a round check mark on success,
- * plays the success (or coin) sound, then calls [onDone].
+ * plays [sound], then calls [onDone].
  */
 @Composable
 fun MorphButton(
     text: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    coin: Boolean = false,
+    sound: Feel.Kind = Feel.Kind.SELECT,
     onDone: () -> Unit,
     action: () -> Unit,
 ) {
@@ -341,7 +336,7 @@ fun MorphButton(
         Box(
             Modifier.width(w).height(56.dp)
                 .pressable(enabled = enabled && !done, scaleTo = 0.95f, feedback = {}) {
-                    action(); done = true; if (coin) feel.coin() else feel.success()
+                    action(); done = true; feel.play(sound)
                 }
                 .clip(CircleShape).background(bg),
             contentAlignment = Alignment.Center,

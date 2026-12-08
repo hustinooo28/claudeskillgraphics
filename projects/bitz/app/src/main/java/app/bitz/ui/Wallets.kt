@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -65,18 +66,18 @@ fun WalletsScreen(data: AppData) {
     }
     Page {
         item {
-            ScreenTitle("Wallets", "Your money, and the apps it lives in.", actions = {
+            ScreenTitle("Wallets", actions = {
                 RoundIcon(Icons.Outlined.SwapHoriz, "Move money", ink = false) { ui.sheet(Sheet.Transfer) }
                 RoundIcon(Icons.Outlined.Add, "Add account", ink = false) { ui.sheet(Sheet.EditAccount()) }
             })
         }
         item {
             HeroCard {
-                Eyebrow("Total on hand")
-                Text(money(data.cashOnHand(), cur), style = MaterialTheme.typography.displayMedium)
+                Text("Total on hand", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
+                MoneyText(data.cashOnHand(), cur, MaterialTheme.typography.displayLarge, Color.White, decimals = false, modifier = Modifier.padding(top = 4.dp))
                 val credit = data.accounts.filter { it.kind == AccountKind.CREDIT }
-                if (credit.isNotEmpty()) Text("Plus ${money(credit.sumOf { it.balance }, cur, false)} available credit — not counted",
-                    style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f))
+                if (credit.isNotEmpty()) Text("${money(credit.sumOf { it.balance }, cur, false)} credit not counted",
+                    style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f))
             }
         }
         item { SectionHeader("Accounts", "Add") { ui.sheet(Sheet.EditAccount()) } }
@@ -94,32 +95,22 @@ fun WalletsScreen(data: AppData) {
                     ) { ui.sheet(Sheet.EditAccount(a)) }
                 }
             }
-            Text("Tip: tap an account to correct its balance after checking the app.", style = MaterialTheme.typography.bodySmall,
-                color = extra.muted, modifier = Modifier.padding(top = 8.dp))
         }
 
         item { SectionHeader("Linked apps") }
-        item {
-            BCard(color = if (allowed) MaterialTheme.colorScheme.surfaceContainer else extra.tint) {
+        if (!allowed) item {
+            BCard(onClick = { Sources.openCaptureSettings(ctx) }, color = extra.tint, modifier = Modifier.padding(bottom = 10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconBadge(if (allowed) Icons.Outlined.Link else Icons.Outlined.LinkOff, if (allowed) extra.positive else MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(if (allowed) "Auto-capture is on" else "Turn on auto-capture", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Bitz reads money notifications from apps you link — on this phone only — and suggests entries for you to confirm. " +
-                                "It never asks for your MPIN, OTP or password.",
-                            style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 2.dp),
-                        )
+                        Text("Allow notification access", style = MaterialTheme.typography.titleSmall)
+                        Text("Read on this phone only. Never your MPIN, OTP or password.", style = MaterialTheme.typography.bodySmall,
+                            color = extra.muted, modifier = Modifier.padding(top = 2.dp))
                     }
+                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.primary)
                 }
-                Spacer(Modifier.height(12.dp))
-                if (allowed) GhostButton("Manage access") { Sources.openCaptureSettings(ctx) }
-                else PrimaryButton("Allow notification access") { Sources.openCaptureSettings(ctx) }
             }
         }
         item {
-            Spacer(Modifier.height(10.dp))
             ListCard {
                 Sources.all.forEachIndexed { i, src ->
                     if (i > 0) Hairline(56.dp)
@@ -130,13 +121,9 @@ fun WalletsScreen(data: AppData) {
                         Column(Modifier.weight(1f)) {
                             Text(src.name, style = MaterialTheme.typography.titleSmall)
                             Text(
-                                if (on) "Linked ${data.settings.consents[src.key]?.let { ago(it) } ?: ""} · last update ${data.lastCapture[src.key]?.let { ago(it) } ?: "none yet"}"
-                                else src.what,
-                                style = MaterialTheme.typography.bodySmall, color = extra.muted,
+                                if (on) "Updated ${data.lastCapture[src.key]?.let { ago(it) } ?: "—"}" else "Not linked",
+                                style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1,
                             )
-                            if (src.packageHints.isNotEmpty()) Text("Open app", style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(top = 4.dp).pressable { Sources.open(ctx, src) })
                         }
                         Switch(
                             checked = on,
@@ -146,17 +133,13 @@ fun WalletsScreen(data: AppData) {
                     }
                 }
             }
-            Text("Each app is linked separately, only after you agree. Unlinking deletes everything captured from it.",
-                style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 8.dp))
         }
         item {
             SectionHeader("More")
             ListCard {
-                ListRow("Inbox", "${data.inbox.size} captured item(s) to review", leading = { IconBadge(Icons.Outlined.Inbox) }) { ui.go(Route.Inbox) }
-                Hairline()
-                ListRow("Orders", "${data.orders.count { it.status != OrderStatus.DELIVERED }} on the way", leading = { IconBadge(Icons.Outlined.LocalShipping) }) { ui.go(Route.Orders) }
-                Hairline()
-                ListRow("Settings & backup", "Reminders, theme, export", leading = { IconBadge(Icons.Outlined.Settings) }) { ui.go(Route.Settings) }
+                ListRow("Inbox", trailing = "${data.inbox.size}", leading = { IconBadge(Icons.Outlined.Inbox) }) { ui.go(Route.Inbox) }
+                Hairline(56.dp)
+                ListRow("Orders", trailing = "${data.orders.count { it.status != OrderStatus.DELIVERED }}", leading = { IconBadge(Icons.Outlined.LocalShipping) }) { ui.go(Route.Orders) }
             }
         }
     }
