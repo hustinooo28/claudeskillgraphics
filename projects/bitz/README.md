@@ -2,7 +2,7 @@
 
 **Fill your jar, bit by bit.**
 
-Bitz is a private, manual budget planner for Android. Your money lives in a glass jar: add funds and take some out by hand, and coins drop in or fly out. Bitz turns your goals, loans and bills into what to set aside each week, plans how to pay off loans without leaving you short, and rewards streaks with new coins. No account, no bank login, everything on the phone.
+Bitz is a private, manual budget planner for Android. Your money lives in a glass jar: add funds and take some out by hand, and coins drop in or fly out. Bitz turns your goals, loans and bills into what to set aside each week, plans how to pay off loans without leaving you short, and rewards streaks with new coins. No account, no bank login, everything on the phone. Bitzy, the built-in assistant, can optionally run an open AI model (Gemma 4 E2B) on the phone itself; your records never leave it.
 
 <p>
 <img src="screenshots/01-home.png" width="200">
@@ -24,9 +24,9 @@ Bitz is a private, manual budget planner for Android. Your money lives in a glas
 
 ## Install
 
-Version 1.12.0. **[Download Bitz (bitz.apk)](https://github.com/hustinooo28/claudeskillgraphics/raw/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk)**. It runs on Android 8.0 or newer.
+Version 1.13.0. **[Download Bitz (bitz.apk)](https://github.com/hustinooo28/claudeskillgraphics/raw/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk)**. It runs on Android 8.0 or newer.
 
-SHA-256: `423cd37e6afff90a2bce4b5c7f55fa461fe1a483770f3e7ceb52f816a84a5f78` · signing certificate SHA-256: `d3c1753ad9b4bb0e61b2c0bff7ed7bf64f1bfed4104cf003c2ca0ef730631d5e`
+SHA-256: `72b0f3c5334d68fd8900a63ea0b0ddde755a024a294f3bd5cd7317d10604d573` · signing certificate SHA-256: `d3c1753ad9b4bb0e61b2c0bff7ed7bf64f1bfed4104cf003c2ca0ef730631d5e`
 
 1. Open the link on your phone and download `bitz.apk`.
 2. Open the file. If Android asks, allow your browser or Files app to "install unknown apps".

@@ -79,7 +79,7 @@ object LocalAi {
 
     /** Why [m] can't run here, or null if it can. */
     fun unsupportedReason(ctx: Context, m: AiModels.Model): String? = when {
-        !abiSupported() -> "This phone runs 32-bit apps only, so it can't run Bitzy's AI. Bitzy still answers with its built-in engine."
+        !abiSupported() -> "Bitzy's AI needs a 64-bit phone, so it can't run on this one. Bitzy still answers with its built-in engine."
         ramGb(ctx) < m.minRamGb * 0.88 -> "${m.name} needs about ${m.minRamGb} GB of memory; this phone has ${"%.0f".format(ramGb(ctx))} GB."
         else -> null
     }

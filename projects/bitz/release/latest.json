@@ -1,6 +1,6 @@
 {
-  "version": "1.12.0",
+  "version": "1.13.0",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "423cd37e6afff90a2bce4b5c7f55fa461fe1a483770f3e7ceb52f816a84a5f78",
-  "notes": "Updates now install inside Bitz: tap Update, watch it download, and confirm on Android's screen. No browser. Bitz checks every update is really Bitz before installing. A new streak screen: one big flame that grows with your streak, your day count, and this week's days with kept days joined together. Tap a day in the calendar to see that week's whole basket and its receipt. In your repayment plan, tap Choose my amount to set what you can pay each week on the keypad, and see right away when you'd be loan-free."
+  "sha256": "72b0f3c5334d68fd8900a63ea0b0ddde755a024a294f3bd5cd7317d10604d573",
+  "notes": "New Analytics tab in place of Week: what you spent and on what, compared with last week. The tab bar shows icons, and the open tab shows its name. Home is cleaner: the Analytics card replaces \"Where your money goes\", and empty loan and savings cards are hidden. This week is now one simple sum, and your income line says how it's worked out (like ₱400 a day × 5 days). Setting up asks one question at a time: your name, how often you get money, how much. New: Bitzy's AI, optional and on your phone. Turn it on in Settings (a one-time 2.6 GB download, needs a 64-bit phone with 6 GB of memory). Your questions and records never leave the phone."
 }
