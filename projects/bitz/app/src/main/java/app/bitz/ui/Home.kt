@@ -364,58 +364,41 @@ private fun JarCard(data: AppData, hidden: Boolean, onHide: () -> Unit, modifier
     val shape = RoundedCornerShape(36.dp)
     val warm = WarmBrush
     val soft = Color.White.copy(alpha = 0.82f)
-    Column(modifier.fillMaxWidth().lift(shape, 18.dp, glow = MaterialTheme.colorScheme.primary).clip(shape).background(warm).padding(18.dp)) {
+    // Tap the card for what you can still spend and how it's worked out.
+    Column(
+        modifier.fillMaxWidth().lift(shape, 18.dp, glow = MaterialTheme.colorScheme.primary).clip(shape)
+            .pressable(scaleTo = 0.98f) { ui.sheet(Sheet.SafeToSpend) }.background(warm).padding(18.dp)
+            .semantics { contentDescription = "Money in your jar. Tap to see what you can still spend." },
+    ) {
         CompositionLocalProvider(LocalContentColor provides Color.White, LocalOnHero provides true) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // The jar's coin on a dark tile; tap to pick your coins.
-                Box(
-                    Modifier.size(78.dp).pressable(scaleTo = 0.92f) { ui.go(Route.Coins) }
-                        .lift(RoundedCornerShape(22.dp), 8.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF1C1C1E)),
-                    contentAlignment = Alignment.Center,
-                ) { Image(painterResource(R.drawable.bitz_coin), "Customize coins", Modifier.size(54.dp)) }
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Money in your jar", style = MaterialTheme.typography.labelLarge, color = soft, maxLines = 1)
-                    val big = if (jar.balance >= 1_000_000) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge
-                    Box(Modifier.pressable(scaleTo = 0.97f, feedback = { it.flip() }, onClick = onHide)) {
-                        if (hidden) Text("••••••", style = big, color = Color.White)
-                        else MoneyText(jar.balance, cur, big.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), Color.White, decimals = false)
+                Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Money in your jar", style = MaterialTheme.typography.titleSmall, color = soft, maxLines = 1)
+                        Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = soft)
+                    }
+                    val big = if (jar.balance >= 1_000_000) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall
+                    Box(Modifier.padding(vertical = 2.dp).pressable(scaleTo = 0.97f, feedback = { it.flip() }, onClick = onHide)) {
+                        if (hidden) Text("••••••", style = big, color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
+                        else MoneyText(jar.balance, cur, big.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), Color.White, decimals = false)
                     }
                     Row(Modifier.pressable(scaleTo = 0.97f) { ui.sheet(Sheet.EditJar) }, verticalAlignment = Alignment.CenterVertically) {
                         Text("${jar.name} · ${(fill * 100).toInt().coerceAtLeast(0)}% full", style = MaterialTheme.typography.bodyMedium, color = soft,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         Icon(Icons.Outlined.Edit, "Edit jar", Modifier.padding(start = 5.dp).size(14.dp), tint = soft)
                     }
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // What can still be spent, outlined. Tap for how it's worked out.
-                Column(
-                    Modifier.weight(1f).height(56.dp).clip(CircleShape).border(2.dp, Color.White.copy(alpha = 0.38f), CircleShape)
-                        .pressable(scaleTo = 0.96f) { ui.sheet(Sheet.SafeToSpend) }.padding(start = 20.dp, end = 14.dp),
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    when {
-                        jar.balance <= 0 && data.txns.isEmpty() -> Text("Empty. Add the money you have now", style = MaterialTheme.typography.labelLarge, maxLines = 2)
-                        s.short > 0 -> {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.WarningAmber, "Warning", Modifier.size(16.dp), tint = Color.White)
-                                Text(" ${money(s.short, cur, false)} short", style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                            }
-                            Text("for what's due by ${s.until.pretty()}", style = MaterialTheme.typography.labelSmall, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        else -> Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("You can still spend", style = MaterialTheme.typography.titleSmall, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (s.stale && data.txns.isNotEmpty()) Text("May be less: record today's spending", style = MaterialTheme.typography.labelSmall,
-                                    color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Text(money(s.safe, cur, false), style = MaterialTheme.typography.titleLarge, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
-                            Icon(Icons.Outlined.ChevronRight, null, Modifier.padding(start = 2.dp).size(20.dp), tint = soft)
-                        }
+                    // The one thing that can't wait for a tap: not enough for what's due.
+                    if (s.short > 0) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.WarningAmber, "Warning", Modifier.size(15.dp), tint = Color.White)
+                        Text(" ${money(s.short, cur, false)} short for what's due by ${s.until.pretty()}", style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
+                // The jar's coin, big and tilted; tap it to pick your coins.
+                Image(
+                    painterResource(R.drawable.bitz_coin), "Customize coins",
+                    Modifier.size(108.dp).graphicsLayer { rotationZ = -8f }.pressable(scaleTo = 0.9f) { ui.go(Route.Coins) },
+                )
             }
             Spacer(Modifier.height(10.dp))
             // − records an expense, + adds money: two halves of one control, each with room for its name.
