@@ -106,7 +106,7 @@ fun AppData.weeklyPlan(now: Long = today()): WeeklyPlan {
             val w = if (income > 0) min(each, g.target - g.saved) else min(ceil((g.target - g.saved) / 12.0 / 10.0) * 10.0, g.target - g.saved)
             val weeks = if (w > 0) ceil((g.target - g.saved) / w).toInt() else 0
             lines += PlanLine(PlanLine.Kind.GOAL, g.id, g.name, g.label.ifBlank { if (g.isSetAside) "Set aside" else "Savings" }, w,
-                if (w > 0) "No date · done in about $weeks week${if (weeks == 1) "" else "s"} at this pace" else "No date set")
+                if (w > 0) "No date · ~$weeks wk${if (weeks == 1) "" else "s"}" else "No date set")
         }
     } else if (open.isEmpty() && income > 0) {
         lines += PlanLine(PlanLine.Kind.SAVE, "", "Pay yourself first", "Savings", saveBudget,

@@ -40,7 +40,6 @@ fun DebtsScreen(data: AppData) {
                 if (sum.openLoans == 0) Text(if (thisMonth == 0.0) "No loans yet. Add one and Bitz plans the rest."
                     else "${money(thisMonth, cur, false)} in bills before ${monthEnd().pretty()}", style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 else {
-                    Text("Principal, interest and fees still on the lenders' schedules", style = MaterialTheme.typography.bodySmall, color = extra.muted)
                     Spacer(Modifier.height(12.dp))
                     Bar(sum.principalProgress, MaterialTheme.colorScheme.primary, height = 8.dp)
                     Text("${money(sum.principalRepaid, cur, false)} of ${money(sum.principal, cur, false)} principal repaid · ${(sum.principalProgress * 100).toInt()}%",
@@ -91,14 +90,12 @@ fun DebtsScreen(data: AppData) {
 
 /**
  * A loan at a glance, with two bars: how much of the next installment is already covered, and how
- * much of the principal is repaid. Bitz-tracked contributions and lender-confirmed payments are named apart.
+ * much of the principal is repaid.
  */
 @Composable
 private fun DebtCard(d: Debt, cur: String, onClick: () -> Unit) {
     val sched = d.schedule()
     val next = sched.firstOrNull { !it.paid }
-    val confirmed = sched.count { it.confirmed }
-    val tracked = sched.sumOf { it.credited.cents() }.pesos()
     val principalP = if (d.principal > 0) (d.principalRepaid() / d.principal).toFloat().coerceIn(0f, 1f) else 0f
     BCard(Modifier.padding(bottom = 12.dp), onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -135,11 +132,6 @@ private fun DebtCard(d: Debt, cur: String, onClick: () -> Unit) {
             Text("${money(d.principalRepaid(), cur, false)} of ${money(d.principal, cur, false)}", style = MaterialTheme.typography.labelMedium)
         }
         Bar(principalP, MaterialTheme.colorScheme.primary, Modifier.padding(top = 5.dp), height = 6.dp)
-        Text(
-            "Bitz-tracked contributions ${money(tracked, cur, false)} · Lender-confirmed payments $confirmed",
-            style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 8.dp),
-            maxLines = 2,
-        )
     }
 }
 
@@ -209,8 +201,8 @@ fun DebtDetailScreen(data: AppData, id: String) {
                             Text("${i + 1}. ${inst.dueEpochDay.pretty()}", style = MaterialTheme.typography.titleSmall)
                             Text(
                                 when {
-                                    inst.confirmed -> "Lender-confirmed payment"
-                                    inst.paid -> "Covered by Bitz-tracked contributions · tap when the lender confirms"
+                                    inst.confirmed -> "Confirmed by lender"
+                                    inst.paid -> "Covered by Bitz"
                                     inst.credited > 0 -> "${money(inst.credited, cur, false)} covered · ${money(inst.left, cur, false)} to go" +
                                         if (late) " · late" else " · ${inst.dueEpochDay.relative()}"
                                     late -> "Late · was due ${inst.dueEpochDay.pretty()}"
@@ -225,8 +217,7 @@ fun DebtDetailScreen(data: AppData, id: String) {
                     }
                 }
             }
-            Text("Tap an installment to pay it. Tap a covered one once the lender confirms it; tap a confirmed one to undo the confirmation. " +
-                "Payments themselves are reversed from Activity, never by a tap here.", style = MaterialTheme.typography.bodySmall,
+            Text("Tap to pay · tap a covered one when the lender confirms", style = MaterialTheme.typography.bodySmall,
                 color = extra.muted, modifier = Modifier.padding(top = 8.dp))
         }
     }
@@ -283,14 +274,12 @@ fun RepaymentBanner(data: AppData, modifier: Modifier = Modifier) {
                 Eyebrow("Your repayment plan")
                 Text(
                     "${money(plan.weekly, cur, false)} every ${weekdayName(plan.payDay)}" +
-                        (sim?.doneDay?.let { " · Debt-free by ${it.pretty()}" } ?: ""),
+                        (sim?.doneDay?.let { " · Debt-free ~${it.pretty()}" } ?: ""),
                     style = MaterialTheme.typography.titleSmall,
                 )
-                Text(
-                    if (sim?.doneDay == null) "This amount doesn't clear your loans. Tap to adjust the plan."
-                    else "Estimate from what you still owe today, if every weekly payment is made and nothing new is borrowed.",
-                    style = MaterialTheme.typography.bodySmall, color = if (sim?.doneDay == null) extra.negative else extra.muted,
-                )
+                // "~" marks the date as an estimate; only a plan that falls short needs words.
+                if (sim?.doneDay == null) Text("Doesn't clear your loans. Tap to adjust.",
+                    style = MaterialTheme.typography.bodySmall, color = extra.negative)
             }
             Icon(Icons.Outlined.ChevronRight, null, tint = extra.muted)
         }

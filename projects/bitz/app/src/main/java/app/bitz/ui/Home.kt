@@ -45,7 +45,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 @Composable
 fun Page(state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), content: LazyListScope.() -> Unit) {
     Box(Modifier.fillMaxSize()) {
-        TopGlow()
         LazyColumn(
             Modifier.fillMaxSize(), state = state,
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 140.dp),
@@ -55,12 +54,12 @@ fun Page(state: androidx.compose.foundation.lazy.LazyListState = androidx.compos
 }
 
 /**
- * A soft orange wash behind the top of every screen: two big curved shapes, blurred into a gradient
+ * A soft orange wash behind the top of every screen, status bar included (drawn once, under all screens): two big curved shapes, blurred into a gradient
  * that melts into the page. Drawn with radial gradients (a real blur needs Android 12), so it costs
  * nothing on older phones.
  */
 @Composable
-private fun TopGlow() {
+fun TopGlow() {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val a = if (dark) 0.35f else 1f
     androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(420.dp)) {
@@ -160,9 +159,6 @@ private fun JarHero(data: AppData, hidden: Boolean, onHide: () -> Unit, startPag
     }
 
     Column(modifier.fillMaxWidth()) {
-        StageTabs(pages, pager, dots = emptySet()) { i ->
-            scope.launch { pager.animateScrollToPage(i, animationSpec = Motion.soft()) }
-        }
         val density = androidx.compose.ui.platform.LocalDensity.current
         androidx.compose.foundation.pager.HorizontalPager(
             pager, Modifier.fillMaxWidth().padding(top = 6.dp).height(340.dp),
@@ -195,6 +191,8 @@ private fun JarHero(data: AppData, hidden: Boolean, onHide: () -> Unit, startPag
                 }
             }
         }
+        // Where you are on the stage: dots that stretch and shrink with the swipe. Tap one to go there.
+        PagerDots(pages, pager) { i -> scope.launch { pager.animateScrollToPage(i, animationSpec = Motion.soft()) } }
         CardStack(
             listOf("My jar", "Streak", "This week"), startCard, dots = if (streakNeedsYou) setOf(1) else emptySet(),
             modifier = Modifier.padding(top = 14.dp),
@@ -291,26 +289,20 @@ private fun CardStack(labels: List<String>, start: Int, dots: Set<Int>, modifier
     }
 }
 
-/** Labels over the stage. The orange pill slides with the swipe, so you always see where you are. */
+/** Morphing dots: the one you're on is a long orange pill; it flows into the next as you swipe. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun StageTabs(labels: List<String>, pager: androidx.compose.foundation.pager.PagerState, dots: Set<Int>, onPick: (Int) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 16.dp).height(38.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainer)) {
-        val w = maxWidth / labels.size
-        val pos = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, labels.size - 1f)
-        Box(Modifier.offset(x = w * pos).width(w).fillMaxHeight().padding(3.dp).clip(CircleShape).background(Palette.Gradient))
-        Row(Modifier.fillMaxSize()) {
-            labels.forEachIndexed { i, l ->
-                val near = 1f - kotlin.math.abs(pos - i).coerceIn(0f, 1f)
-                Row(Modifier.weight(1f).fillMaxHeight().clickableNoRipple { onPick(i) }
-                    .semantics { contentDescription = "$l${if (i in dots) ", needs you today" else ""}" },
-                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    Text(l, style = MaterialTheme.typography.labelLarge, maxLines = 1,
-                        color = androidx.compose.ui.graphics.lerp(extra.muted, Color.White, near))
-                    if (i in dots) Box(Modifier.padding(start = 5.dp).size(6.dp).clip(CircleShape)
-                        .background(androidx.compose.ui.graphics.lerp(Palette.Orange, Color.White, near)))
-                }
-            }
+private fun PagerDots(labels: List<String>, pager: androidx.compose.foundation.pager.PagerState, onPick: (Int) -> Unit) {
+    val pos = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, labels.size - 1f)
+    Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        labels.forEachIndexed { i, l ->
+            val near = 1f - kotlin.math.abs(pos - i).coerceIn(0f, 1f)
+            Box(
+                Modifier.clickableNoRipple { onPick(i) }.padding(horizontal = 3.dp, vertical = 8.dp)
+                    .semantics { contentDescription = l + if (near > 0.5f) ", showing" else "" }
+                    .height(7.dp).width(7.dp + 17.dp * near).clip(CircleShape)
+                    .background(androidx.compose.ui.graphics.lerp(extra.muted.copy(alpha = 0.35f), Palette.Orange, near)),
+            )
         }
     }
 }

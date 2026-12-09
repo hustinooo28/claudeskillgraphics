@@ -32,6 +32,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -69,10 +74,16 @@ private fun mono(size: Int, bold: Boolean = false) =
 
 /**
  * Receipt paper: torn zigzag edges top and bottom, faint creases from being crumpled in a pocket,
- * tilted a hair. [crumple] (0..1) balls it up: it squeezes, turns and its creases deepen.
+ * tilted a hair.
+ * [crumple] (0..1) balls it up: it squeezes, turns and its folds deepen. When [capture] is given, the
+ * receipt is also recorded there (unturned), so it can be shared as a picture.
  */
 @Composable
-fun Receipt(modifier: Modifier = Modifier, crumple: Float = 0f, seed: Int = 3, content: @Composable ColumnScope.() -> Unit) {
+fun Receipt(
+    modifier: Modifier = Modifier, crumple: Float = 0f, seed: Int = 3,
+    capture: androidx.compose.ui.graphics.layer.GraphicsLayer? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val creases = remember(seed) {
         val r = Random(seed)
         List(14) { FloatArray(4) { r.nextFloat() } }
@@ -87,6 +98,10 @@ fun Receipt(modifier: Modifier = Modifier, crumple: Float = 0f, seed: Int = 3, c
                 translationY = -size.height * 0.9f * c * c
                 alpha = 1f - (c - 0.7f).coerceAtLeast(0f) / 0.3f
             }
+            .then(if (capture != null) Modifier.drawWithContent {
+                capture.record { this@drawWithContent.drawContent() }
+                drawLayer(capture)
+            } else Modifier)
             .drawBehind {
                 val tooth = 9.dp.toPx(); val depth = 5.dp.toPx()
                 val w = size.width; val h = size.height
@@ -118,6 +133,36 @@ fun Receipt(modifier: Modifier = Modifier, crumple: Float = 0f, seed: Int = 3, c
     )
 }
 
+/** A round "Share" pill under a receipt: the receipt goes out as a picture through Android's share sheet. */
+@Composable
+fun ShareReceiptButton(layer: androidx.compose.ui.graphics.layer.GraphicsLayer, title: String, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val ui = LocalUi.current
+    val feel = rememberFeel()
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    Row(
+        modifier.clip(CircleShape).border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape)
+            .pressable(enabled = !busy, scaleTo = 0.94f) {
+                busy = true
+                scope.launch {
+                    val ok = runCatching {
+                        val img = layer.toImageBitmap().asAndroidBitmap()
+                        app.bitz.cart.ShareReceipt.share(ctx, img.copy(android.graphics.Bitmap.Config.ARGB_8888, false), title)
+                    }.getOrDefault(false)
+                    busy = false
+                    if (!ok) { feel.error(); ui.toast("Couldn't make the picture. Try again.") }
+                }
+            }
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.IosShare, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(8.dp))
+        Text("Share", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
 /** A dashed rule across the receipt. */
 @Composable
 fun ReceiptRule(modifier: Modifier = Modifier) = Canvas(modifier.fillMaxWidth().padding(vertical = 10.dp).height(1.dp)) {
@@ -129,16 +174,19 @@ fun ReceiptRule(modifier: Modifier = Modifier) = Canvas(modifier.fillMaxWidth().
 @Composable
 fun ReceiptLine(left: String, right: String, bold: Boolean = false, modifier: Modifier = Modifier, color: Color = PaperInk) {
     Row(modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.Bottom) {
-        // The dotted leader runs under the whole left side; the name sits on top of it on clean paper.
-        Box(Modifier.weight(1f).drawBehind {
-            drawLine(PaperMuted.copy(alpha = 0.5f), Offset(0f, size.height - 5.dp.toPx()), Offset(size.width, size.height - 5.dp.toPx()), 1.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.5f.dp.toPx(), 3.dp.toPx())))
-        }) {
-            Text(left.uppercase(), style = mono(13, bold).copy(color = color), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.background(Paper).padding(end = 6.dp))
+        // The name, then dots filling whatever is left, so every amount ends at the right edge.
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val cap = maxWidth * 0.8f
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                Text(left.uppercase(), style = mono(13, bold).copy(color = color), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = cap))
+                Canvas(Modifier.weight(1f).padding(horizontal = 6.dp).height(10.dp)) {
+                    drawLine(PaperMuted.copy(alpha = 0.5f), Offset(0f, size.height - 2f), Offset(size.width, size.height - 2f), 1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.5f.dp.toPx(), 3.dp.toPx())))
+                }
+            }
         }
-        Text(right, style = mono(13, bold).copy(color = color, textAlign = TextAlign.End), maxLines = 1,
-            modifier = Modifier.padding(start = 6.dp))
+        Text(right, style = mono(13, bold).copy(color = color, textAlign = TextAlign.End), maxLines = 1)
     }
 }
 
@@ -358,13 +406,15 @@ internal fun CartItemForm(s: Sheet.CartItem, data: AppData) {
     val txn = item.txnId?.let { id -> data.txns.find { it.id == id } }
     val refundable = txn != null && Repo.canDelete(txn) && txn.id !in data.reversedTxnIds()
     val archived = item.archived()
-    Receipt(seed = item.id.hashCode()) {
+    val shot = rememberGraphicsLayer()
+    Receipt(seed = item.id.hashCode(), capture = shot) {
         ReceiptHeader(item.name.uppercase(), java.time.LocalDate.ofEpochDay(item.epochDay).dayOfWeek.toString().take(3) + " · " + item.epochDay.pretty())
         ReceiptRule()
         ReceiptLine("Price", price?.let { pesos(it, cur) } ?: "—", bold = true)
         ReceiptLine("Paid from", if (txn != null) data.jar.name else "Not logged")
         if (archived) ReceiptLine("Cart", "Archived")
     }
+    Box(Modifier.fillMaxWidth().padding(top = 14.dp), contentAlignment = Alignment.Center) { ShareReceiptButton(shot, "Share") }
     Spacer(Modifier.height(18.dp))
     if (archived) {
         Text("This was in an earlier week's cart. It's kept for the calendar.", style = MaterialTheme.typography.bodyMedium, color = extra.muted,
@@ -403,7 +453,8 @@ internal fun DayForm(s: Sheet.Day, data: AppData) {
     val sum = remember(data, s.day) { data.daySummary(s.day, now) }
     val kept = remember(data) { Streaks.activeDays(data) }.contains(s.day)
     val date = java.time.LocalDate.ofEpochDay(s.day)
-    Receipt(seed = s.day.toInt()) {
+    val shot = rememberGraphicsLayer()
+    Receipt(seed = s.day.toInt(), capture = shot) {
         ReceiptHeader(
             date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()).uppercase() + " · " + s.day.pretty().uppercase(),
             "Week of ${sum.weekStart.pretty()} – ${(sum.weekStart + 6).pretty()}" + if (sum.archived) " · archived" else "",
@@ -436,6 +487,7 @@ internal fun DayForm(s: Sheet.Day, data: AppData) {
         ReceiptRule()
         Barcode("day${s.day}", Modifier.padding(top = 4.dp))
     }
+    Box(Modifier.fillMaxWidth().padding(top = 14.dp), contentAlignment = Alignment.Center) { ShareReceiptButton(shot, "Share my day") }
     Spacer(Modifier.height(18.dp))
     if (s.day == now) TodayStreakAction(data, feel, ui, close)
     if (sum.weekStart == weekStartOf(now)) {

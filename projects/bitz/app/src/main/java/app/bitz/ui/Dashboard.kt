@@ -55,7 +55,7 @@ fun DebtProgressCard(data: AppData, modifier: Modifier = Modifier) {
     var open by rememberSaveable { mutableStateOf(false) }
 
     BCard(modifier, onClick = { ui.go(Route.Debts) }) {
-        CardHeading("Your Debt Progress", "Every payment brings you closer to debt-free.")
+        CardHeading("Your Debt Progress")
         if (sum.openLoans == 0) {
             EmptyRow(
                 if (data.debts.isEmpty()) "No loans tracked. Add one and Bitz plans the payoff." else "Every loan is paid off. Debt-free!",
@@ -130,7 +130,7 @@ fun SavingsProgressCard(data: AppData, modifier: Modifier = Modifier) {
     val sum = remember(data) { data.goalSummary() }
 
     BCard(modifier, onClick = { ui.go(Route.Goals) }) {
-        CardHeading("Your Savings Goals", "Small contributions, meaningful progress.")
+        CardHeading("Your Savings Goals")
         if (sum.ordered.isEmpty()) {
             EmptyRow("No savings goals yet. Start one, even ₱20 a week adds up.", "New goal") { ui.sheet(Sheet.EditGoal()) }
             return@BCard
@@ -260,9 +260,8 @@ private fun LegendStat(label: String, value: Double, cur: String, c: Color, modi
 }
 
 @Composable
-private fun CardHeading(title: String, sub: String) {
+private fun CardHeading(title: String) {
     Text(title, style = MaterialTheme.typography.titleLarge)
-    Text(sub, style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 2.dp))
 }
 
 @Composable

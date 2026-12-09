@@ -333,9 +333,17 @@ fun EmptyNote(title: String, body: String, action: String? = null, onAction: () 
 
 // ---------- buttons ----------
 
+/**
+ * A button that can't be pressed yet. In light mode a pale tint of its colour; in dark mode a quiet
+ * grey, because a see-through orange on black turns a muddy brown.
+ */
+@Composable
+fun disabledFill(bg: Color): Color =
+    if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Palette.Coal2 else bg.copy(alpha = 0.35f)
+
 @Composable
 private fun PillButton(text: String, bg: Color, fg: Color, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
-    val c by animateColorAsState(if (enabled) bg else bg.copy(alpha = 0.35f), label = "btn")
+    val c by animateColorAsState(if (enabled) bg else disabledFill(bg), label = "btn")
     Box(
         modifier.heightIn(min = 54.dp).pressable(enabled = enabled, scaleTo = 0.94f, onClick = onClick)
             .lift(CircleShape, if (!enabled) 0.dp else if (bg == MaterialTheme.colorScheme.primary) 12.dp else 6.dp,
@@ -383,7 +391,7 @@ fun MorphButton(
         val full = maxWidth
         val w by animateDpAsState(if (done) 56.dp else full, Motion.bouncy(), label = "morphW")
         val bg by animateColorAsState(
-            if (enabled || done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+            if (enabled || done) MaterialTheme.colorScheme.primary else disabledFill(MaterialTheme.colorScheme.primary),
             tween(220), label = "morphC",
         )
         Box(
@@ -441,7 +449,7 @@ fun SubmitButton(
                         }
                     }
                     .lift(CircleShape, if (on) 12.dp else 0.dp, glow = Palette.Orange)
-                    .clip(CircleShape).then(if (on) Modifier.background(Palette.Gradient) else Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)))
+                    .clip(CircleShape).then(if (on) Modifier.background(Palette.Gradient) else Modifier.background(disabledFill(MaterialTheme.colorScheme.primary)))
                     .semantics { stateDescription = when (state) { 1 -> "Saving"; 2 -> "Saved"; else -> "" } },
                 contentAlignment = Alignment.Center,
             ) {

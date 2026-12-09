@@ -82,7 +82,9 @@ class ScreenshotTest {
         captureRoboImage("../screenshots/$name.png") {
             BitzTheme(if (dark) 2 else 1) {
                 androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
-                    CompositionLocalProvider(LocalUi provides ui) { content() }
+                    CompositionLocalProvider(LocalUi provides ui) {
+                        androidx.compose.foundation.layout.Box { TopGlow(); content() }
+                    }
                 }
             }
         }

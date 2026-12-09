@@ -93,36 +93,21 @@ fun CartStage(data: AppData, active: Boolean, modifier: Modifier = Modifier) {
 
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(if (items.isEmpty()) "This week's cart" else "${items.size} thing${if (items.size == 1) "" else "s"} this week",
-                    style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                Text("${ws.pretty()} – ${(ws + 6).pretty()} · empties Monday", style = MaterialTheme.typography.labelSmall, color = extra.muted, maxLines = 1)
-            }
+            Text(if (items.isEmpty()) "This week's cart" else "${items.size} thing${if (items.size == 1) "" else "s"} this week",
+                style = MaterialTheme.typography.titleMedium, maxLines = 1, modifier = Modifier.weight(1f))
             if (total > 0) Text(money(total.pesos(), cur, false), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
         }
         Box(Modifier.fillMaxWidth().height(262.dp).padding(top = 8.dp)) {
             CartBasket(data, items, active, Modifier.fillMaxSize()) { ui.sheet(Sheet.CartItem(it.id)) }
-            if (items.isEmpty()) Column(
-                Modifier.align(Alignment.Center).padding(horizontal = 56.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text("🛒", style = MaterialTheme.typography.displaySmall)
-                Text("Snap what you buy this week. It lands in here.", style = MaterialTheme.typography.bodyMedium,
-                    color = extra.muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
-            }
+
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             val last = remember(data.cart) { data.lastArchivedWeek() }
-            Text(
-                when {
-                    items.isNotEmpty() -> "Tap to toss · hold one to see it"
-                    last != null -> "Last week's cart →"
-                    else -> "Tap + to add a buy"
-                },
-                style = MaterialTheme.typography.labelMedium, color = if (items.isEmpty() && last != null) MaterialTheme.colorScheme.primary else extra.muted,
-                modifier = Modifier.weight(1f).padding(start = 4.dp)
-                    .then(if (items.isEmpty() && last != null) Modifier.pressable { ui.sheet(Sheet.Day(last + 6)) } else Modifier),
-            )
+            // Only one line of words, and only when there's somewhere to go: last week's cart.
+            Box(Modifier.weight(1f)) {
+                if (items.isEmpty() && last != null) Text("Last week's cart →", style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp).pressable { ui.sheet(Sheet.Day(last + 6)) })
+            }
             Box(
                 Modifier.requiredSize(46.dp).pressable(scaleTo = 0.9f) { ui.sheet(Sheet.AddToCart) }
                     .lift(CircleShape, 10.dp, glow = Palette.Orange).clip(CircleShape).background(Palette.Gradient)

@@ -259,7 +259,10 @@ fun AppShell(data: AppData, startWithMenu: Boolean = false) {
                     alpha = v.coerceIn(0f, 1f); scaleX = 0.94f + 0.06f * v; scaleY = 0.94f + 0.06f * v
                 },
             ) { n ->
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                  // The orange glow runs up under the status bar, so the top of the screen is one piece.
+                  TopGlow()
+                  Box(Modifier.fillMaxSize().statusBarsPadding()) {
                     when (val r = n.route) {
                         Route.Home -> HomeScreen(data)
                         Route.Plan -> PlanScreen(data)
@@ -274,6 +277,7 @@ fun AppShell(data: AppData, startWithMenu: Boolean = false) {
                         Route.Settings -> SettingsScreen(data)
                         is Route.DebtDetail -> DebtDetailScreen(data, r.id)
                     }
+                  }
                 }
             }
 
@@ -289,12 +293,12 @@ fun AppShell(data: AppData, startWithMenu: Boolean = false) {
                 enter = slideInVertically(Motion.soft()) { it } + fadeIn(),
                 exit = slideOutVertically(Motion.soft()) { it } + fadeOut(),
             ) {
-                // Tap: log a spend (Add funds lives on Home). Hold: everything else you can add.
+                // Tap: the quick-add menu. Hold: straight to logging a spend.
                 BottomBar(data, current, menuOpen, onTab = { ui.go(it) }, onFab = {
-                    if (menuOpen) { feel.close(); menuOpen = false } else sheet = Sheet.AddTxn(TxnType.OUT)
-                }, onFabHold = {
                     if (menuOpen) feel.close() else feel.menu()
                     menuOpen = !menuOpen
+                }, onFabHold = {
+                    menuOpen = false; sheet = Sheet.AddTxn(TxnType.OUT)
                 }, onRoute = { r -> menuOpen = false; ui.go(r) }) { s -> menuOpen = false; sheet = s }
             }
 
@@ -363,17 +367,15 @@ private fun BottomBar(data: AppData, current: Route, menuOpen: Boolean, onTab: (
                 Modifier.size(BAR_H).graphicsLayer { scaleX = fabScale; scaleY = fabScale }
                     .combinedClickable(
                         interactionSource = fabSrc, indication = null,
-                        onClickLabel = if (menuOpen) "Close" else "Log a spend", onLongClickLabel = "More to add",
+                        onClickLabel = if (menuOpen) "Close" else "Add", onLongClickLabel = "Log a spend",
                         onLongClick = onFabHold, onClick = onFab,
                     )
                     .clip(CircleShape).then(if (menuOpen) Modifier.background(closeBg) else Modifier.background(Palette.Gradient)),
                 contentAlignment = Alignment.Center,
             ) {
-                // A minus: this button takes money out (logs a spend). Opening the menu turns it into a close ×.
-                if (p.value > 0.5f) Icon(Icons.Outlined.Add, "Close", tint = Color.White,
-                    modifier = Modifier.size(28.dp).graphicsLayer { rotationZ = 45f + 90f * p.value })
-                else Icon(Icons.Outlined.Remove, if (menuOpen) "Close" else "Log a spend. Hold for more.", tint = Color.White,
-                    modifier = Modifier.size(28.dp).graphicsLayer { alpha = 1f - p.value * 2f })
+                // A plus: opens everything you can add. Open, it turns into a close ×.
+                Icon(Icons.Outlined.Add, if (menuOpen) "Close" else "Add. Hold to log a spend.", tint = Color.White,
+                    modifier = Modifier.size(28.dp).graphicsLayer { rotationZ = 45f * p.value })
             }
         }
     }

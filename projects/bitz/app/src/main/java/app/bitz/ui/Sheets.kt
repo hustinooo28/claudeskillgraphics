@@ -1,5 +1,8 @@
 package app.bitz.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -50,9 +53,12 @@ fun SheetHost(sheet: Sheet, data: AppData, dismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val feel = rememberFeel()
     val close: () -> Unit = { scope.launch { state.hide() }.invokeOnCompletion { dismiss() } }
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     ModalBottomSheet(
         onDismissRequest = { feel.close(); dismiss() }, sheetState = state,
-        containerColor = MaterialTheme.colorScheme.background,
+        // Dark mode: the sheet sits on a lifted surface over a deeper scrim, so it stands out like it does in light mode.
+        containerColor = if (dark) Palette.Coal else MaterialTheme.colorScheme.background,
+        scrimColor = Color.Black.copy(alpha = if (dark) 0.62f else 0.32f),
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
         dragHandle = { Box(Modifier.padding(top = 12.dp, bottom = 6.dp).size(width = 40.dp, height = 5.dp).clip(CircleShape).background(extra.hairline)) },
     ) {

@@ -103,8 +103,6 @@ fun PlanScreen(data: AppData) {
                         ListRow(inc.label, inc.freq.label, money(inc.amount, cur, false), "≈ ${money(inc.amount * inc.perWeek(), cur, false)}/week") { ui.sheet(Sheet.EditProfile) }
                     }
                 }
-                Text("${p.kind.label}: Bitz suggests saving ${(p.kind.savePct * 100).toInt()}% of what comes in.",
-                    style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 8.dp))
             }
         }
         plan.spending?.let { sp ->

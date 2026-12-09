@@ -78,7 +78,8 @@ fun InsightCard(i: Insight, modifier: Modifier = Modifier, onAct: (Do) -> Unit) 
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(i.title, style = MaterialTheme.typography.titleSmall)
-                Text(i.body, style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 2.dp))
+                Text(i.body, style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 2.dp),
+                    maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 if (i.cta != null && i.action != null) Text(i.cta, style = MaterialTheme.typography.labelLarge, color = Color.White,
                     modifier = Modifier.padding(top = 10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary)
                         .pressable(scaleTo = 0.94f) { onAct(i.action) }.padding(horizontal = 14.dp, vertical = 8.dp))
