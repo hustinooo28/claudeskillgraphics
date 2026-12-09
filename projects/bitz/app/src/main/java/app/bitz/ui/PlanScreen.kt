@@ -56,7 +56,7 @@ fun PlanScreen(data: AppData) {
                 Row(Modifier.pressable { ui.sheet(Sheet.SafeToSpend) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (sts.short > 0) Icon(Icons.Outlined.WarningAmber, "Warning", Modifier.size(14.dp), tint = extra.negative)
                     Text(
-                        "Safe to spend now: " + (if (sts.short > 0) "${money(sts.short, cur, false)} short" else "${money(sts.safe, cur, false)} (${money(sts.perDay, cur, false)}/day)") + " ›",
+                        "You can still spend: " + (if (sts.short > 0) "${money(sts.short, cur, false)} short" else "${money(sts.safe, cur, false)} (${money(sts.perDay, cur, false)}/day)") + " ›",
                         style = MaterialTheme.typography.bodySmall, color = if (sts.short > 0) extra.negative else extra.muted)
                 }
                 AllocationBar(plan, cur, Modifier.padding(top = 16.dp))

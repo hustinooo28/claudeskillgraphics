@@ -51,7 +51,7 @@ fun AnalysisScreen(data: AppData) {
         // Where the jar is heading.
         item {
             if (forecast == null) EmptyNote("Not enough entries yet", "Log what you spend for about a week and Bitzy can forecast where your jar is heading.",
-                "Take out") { ui.sheet(Sheet.AddTxn(TxnType.OUT)) }
+                "Add expense") { ui.sheet(Sheet.AddTxn(TxnType.OUT)) }
             else HeroCard {
                 val f = forecast
                 val until = f.untilWhat?.let { "by $it (${f.until.pretty()})" } ?: "by ${f.until.pretty()}"

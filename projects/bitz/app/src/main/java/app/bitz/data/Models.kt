@@ -243,6 +243,8 @@ data class Settings(
     val onboarded: Boolean = false,
     /** The short first-launch tour has been seen (or skipped). Settings can show it again. */
     val tutorialSeen: Boolean = false,
+    /** The one-time Home walkthrough (what the money card, + and tabs are) has been shown. */
+    val tipsSeen: Boolean = false,
     val sounds: Boolean = true,
     val haptics: Boolean = true,
     /** FLAG_SECURE: blocks screenshots and screen recording. */
@@ -277,6 +279,8 @@ data class Settings(
     val streakNudgeOn: Boolean = true,
     /** Morning nudge on the day your income usually arrives, with one tap to add it. */
     val paydayOn: Boolean = true,
+    /** Morning nudge on the day a goal's weekly amount is planned. */
+    val savingsNudgeOn: Boolean = true,
     /** Bought the optional "Support Bitz" (Play version). A thank-you only: nothing is locked without it. */
     val supporter: Boolean = false,
     /** Share of weekly income kept as a buffer when working out how much can go to loans (0.05 = 5 %). */

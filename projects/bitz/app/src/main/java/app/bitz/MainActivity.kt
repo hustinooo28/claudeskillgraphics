@@ -45,6 +45,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -76,7 +78,6 @@ object DeepLink { var pending by mutableStateOf<String?>(null) }
 object Launch { var ready by mutableStateOf(false) }
 
 class MainActivity : ComponentActivity() {
-    private val askNotif = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
@@ -92,7 +93,8 @@ class MainActivity : ComponentActivity() {
         DeepLink.pending = intent?.getStringExtra("bitz_open")
         // Never show balances in the recent-apps preview.
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
-        if (Build.VERSION.SDK_INT >= 33) askNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
+        // Notifications are asked for at the end of setup, after Bitz says what it would send (Welcome),
+        // and can be turned on later from Settings. Never a bare system prompt at launch.
         setContent {
             val data by Repo.data.collectAsStateWithLifecycle()
             val s = data.settings
@@ -151,8 +153,8 @@ sealed interface Route {
 private data class Tab(val route: Route, val label: String, val on: ImageVector, val off: ImageVector, val short: String = label)
 
 private val tabs = listOf(
-    Tab(Route.Home, "Jar", Icons.Outlined.Savings, Icons.Outlined.Savings),
-    Tab(Route.Plan, "This week", Icons.Outlined.CalendarMonth, Icons.Outlined.CalendarMonth, "Plan"),
+    Tab(Route.Home, "Home", Icons.Outlined.Savings, Icons.Outlined.Savings),
+    Tab(Route.Plan, "This week", Icons.Outlined.CalendarMonth, Icons.Outlined.CalendarMonth, "Week"),
     Tab(Route.Goals, "Goals", Icons.Outlined.Flag, Icons.Outlined.Flag),
     Tab(Route.Debts, "Loans & bills", Icons.Outlined.ReceiptLong, Icons.Outlined.ReceiptLong, "Loans"),
 )
@@ -307,6 +309,12 @@ fun AppShell(data: AppData, startWithMenu: Boolean = false) {
             }
         }
         sheet?.let { s -> SheetHost(s, data) { sheet = null } }
+        // First time on Home: a short walkthrough of the money card, Add, the tabs and Bitzy. Once.
+        if (Launch.ready && current == Route.Home && sheet == null && !menuOpen && !data.settings.tipsSeen) {
+            var settled by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) { delay(900); settled = true }
+            if (settled) CoachMarks(homeTips) { Repo.settings { it.copy(tipsSeen = true) } }
+        }
         // Cosmetic rewards stay out of the money screens: celebrated only on the Coins screen.
         if (Launch.ready && current == Route.Coins && data.settings.freshUnlocks.isNotEmpty()) UnlockCelebration(data)
     }
@@ -354,17 +362,17 @@ private fun BottomBar(data: AppData, current: Route, menuOpen: Boolean, onTab: (
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.weight(1f).height(BAR_H).clip(CircleShape).background(pill).border(1.dp, pillEdge, CircleShape).padding(6.dp),
+                Modifier.weight(1f).height(BAR_H).coachTarget("tabs").clip(CircleShape).background(pill).border(1.dp, pillEdge, CircleShape).padding(6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                tabs.forEach { t -> TabItem(t, current == t.route, dark) { onTab(t.route) } }
+                tabs.forEach { t -> TabItem(t, current == t.route, dark, Modifier.weight(1f)) { onTab(t.route) } }
             }
             Spacer(Modifier.width(10.dp))
             val fabSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             val fabDown by fabSrc.collectIsPressedAsState()
             val fabScale by androidx.compose.animation.core.animateFloatAsState(if (fabDown) 0.88f else 1f, Motion.bouncy(), label = "fab")
             Box(
-                Modifier.size(BAR_H).graphicsLayer { scaleX = fabScale; scaleY = fabScale }
+                Modifier.size(BAR_H).coachTarget("add").graphicsLayer { scaleX = fabScale; scaleY = fabScale }
                     .combinedClickable(
                         interactionSource = fabSrc, indication = null,
                         onClickLabel = if (menuOpen) "Close" else "Add", onLongClickLabel = "Log a spend",
@@ -373,33 +381,34 @@ private fun BottomBar(data: AppData, current: Route, menuOpen: Boolean, onTab: (
                     .clip(CircleShape).then(if (menuOpen) Modifier.background(closeBg) else Modifier.background(Palette.Gradient)),
                 contentAlignment = Alignment.Center,
             ) {
-                // A plus: opens everything you can add. Open, it turns into a close ×.
-                Icon(Icons.Outlined.Add, if (menuOpen) "Close" else "Add. Hold to log a spend.", tint = Color.White,
-                    modifier = Modifier.size(28.dp).graphicsLayer { rotationZ = 45f * p.value })
+                // A plus with its name under it: opens everything you can add. Open, it turns into a close ×.
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Outlined.Add, if (menuOpen) "Close" else "Add. Hold to record an expense.", tint = Color.White,
+                        modifier = Modifier.size(26.dp).graphicsLayer { rotationZ = 45f * p.value })
+                    Text(if (menuOpen) "Close" else "Add", style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1)
+                }
             }
         }
     }
 }
 
+/** A tab: its icon over its name, always both, so nothing has to be guessed. The open one gets a soft pill behind the icon. */
 @Composable
-private fun TabItem(t: Tab, selected: Boolean, dark: Boolean, onClick: () -> Unit) {
+private fun TabItem(t: Tab, selected: Boolean, dark: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val activeBg = if (dark) Color.White.copy(alpha = 0.16f) else extra.tint
     val activeFg = if (dark) Color.White else MaterialTheme.colorScheme.primary
+    val idle = if (dark) Color(0xFFA0A0A0) else Color(0xFF7A7A7A)
     val bg by animateColorAsState(if (selected) activeBg else Color.Transparent, tween(220), label = "tabBg")
-    val c by animateColorAsState(if (selected) activeFg else Color(0xFF8E8E8E), tween(220), label = "tabC")
-    Row(
-        Modifier.fillMaxHeight().pressable(scaleTo = 0.9f, feedback = { it.select() }, onClick = onClick)
-            .clip(CircleShape).background(bg).animateContentSize(Motion.soft()).padding(horizontal = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val c by animateColorAsState(if (selected) activeFg else idle, tween(220), label = "tabC")
+    Column(
+        modifier.fillMaxHeight().clip(RoundedCornerShape(24.dp)).pressable(scaleTo = 0.9f, feedback = { it.select() }, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = t.label + if (selected) ", open" else "" },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Icon(if (selected) t.on else t.off, t.label, tint = c, modifier = Modifier.size(22.dp))
-        AnimatedVisibility(
-            selected,
-            enter = fadeIn(tween(200, 60)) + expandHorizontally(Motion.soft()),
-            exit = fadeOut(tween(120)) + shrinkHorizontally(Motion.soft()),
-        ) {
-            Text(t.short, style = MaterialTheme.typography.labelLarge, color = c, maxLines = 1, modifier = Modifier.padding(start = 7.dp))
+        Box(Modifier.clip(CircleShape).background(bg).padding(horizontal = 14.dp, vertical = 3.dp)) {
+            Icon(if (selected) t.on else t.off, null, tint = c, modifier = Modifier.size(22.dp))
         }
+        Text(t.short, style = MaterialTheme.typography.labelSmall, color = c, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -411,15 +420,15 @@ private fun QuickAddGrid(data: AppData, modifier: Modifier, onRoute: (Route) -> 
         data.weeklyPlan().lines.firstOrNull { it.kind == app.bitz.data.PlanLine.Kind.GOAL }?.refId ?: data.goals.firstOrNull { it.saved < it.target }?.id
     }
     val items = listOf(
-        Q("Add funds", Icons.Outlined.SouthWest) { onPick(Sheet.AddTxn(TxnType.IN)) },
-        Q("Take out", Icons.Outlined.ArrowOutward) { onPick(Sheet.AddTxn(TxnType.OUT)) },
+        Q("Add expense", Icons.Outlined.ArrowOutward) { onPick(Sheet.AddTxn(TxnType.OUT)) },
+        Q("Add money", Icons.Outlined.SouthWest) { onPick(Sheet.AddTxn(TxnType.IN)) },
         Q("Save to goal", Icons.Outlined.Savings) { onPick(saveTo?.let { Sheet.Contribute(it) } ?: Sheet.EditGoal()) },
         Q("New goal", Icons.Outlined.Flag) { onPick(Sheet.EditGoal()) },
         Q("Add loan", Icons.Outlined.CreditCard) { onPick(Sheet.EditDebt()) },
         Q("Add bill", Icons.Outlined.ReceiptLong) { onPick(Sheet.EditBill()) },
     )
     Column(modifier.fillMaxSize().padding(18.dp)) {
-        Text("Quick add", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp, bottom = 14.dp))
+        Text("What do you want to add?", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp, bottom = 14.dp))
         items.chunked(3).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                 row.forEach { q -> ActionTile(q.label, q.icon, Modifier.weight(1f), onClick = q.go) }

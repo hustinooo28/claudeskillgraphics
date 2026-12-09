@@ -52,7 +52,7 @@ fun AppData.recap(now: Long = today()): Recap {
     val tomorrow = upcoming(1).filter { it.epochDay == now + 1 }
     val dueLine = if (tomorrow.isNotEmpty()) " Due tomorrow: ${tomorrow.joinToString { it.title }} (${money(tomorrow.sumOf { it.amount }, cur)})." else ""
     val safeLine = if (s.short > 0) "You're ${money(s.short, cur)} short for what's due ${s.untilText}."
-        else "Safe to spend: about ${money(s.perDay, cur)} a day ${s.untilText}."
+        else "You can spend about ${money(s.perDay, cur)} a day ${s.untilText}."
     return if (todays.isEmpty()) Recap("Anything to add from today?",
         "Nothing recorded today. If you spent something, it takes a few seconds. If not, nice. $safeLine$dueLine")
     else Recap("Today: ${money(todays.sumOf { it.amount }, cur)} in ${todays.size} entr${if (todays.size == 1) "y" else "ies"}",

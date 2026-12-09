@@ -87,7 +87,7 @@ fun ActivityScreen(data: AppData) {
             Spacer(Modifier.height(16.dp))
             if (q.isNotEmpty()) EmptyNote("Nothing matches \"$query\"", "Try a shorter word, a category like Food, or an amount like 150.")
             else EmptyNote("No entries this month", "Every time you add funds or take some out of your jar, it shows up here.",
-                "Add funds") { ui.sheet(Sheet.AddTxn(TxnType.IN)) }
+                "Add money") { ui.sheet(Sheet.AddTxn(TxnType.IN)) }
         }
         txns.groupBy { it.epochDay }.forEach { (day, list) ->
             item(key = "h$day") {

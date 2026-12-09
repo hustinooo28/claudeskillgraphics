@@ -191,8 +191,21 @@ fun ScreenTitle(title: String, subtitle: String? = null, onBack: (() -> Unit)? =
 @Composable
 fun TabActions() {
     val ui = app.bitz.LocalUi.current
-    RoundIcon(Icons.Outlined.AutoAwesome, "Ask Bitzy") { ui.go(app.bitz.Route.Bitzy) }
+    AskBitzyButton { ui.go(app.bitz.Route.Bitzy) }
     RoundIcon(Icons.Outlined.Settings, "Settings") { ui.go(app.bitz.Route.Settings) }
+}
+
+/** "Ask Bitzy": the assistant, named, so it isn't a mystery sparkle. */
+@Composable
+fun AskBitzyButton(onClick: () -> Unit) {
+    Row(
+        Modifier.height(44.dp).pressable(scaleTo = 0.92f, onClick = onClick).lift(CircleShape, 6.dp).clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainer).padding(start = 12.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        Text("Ask Bitzy", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 6.dp))
+    }
 }
 
 @Composable

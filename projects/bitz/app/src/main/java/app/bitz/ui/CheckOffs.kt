@@ -49,6 +49,7 @@ fun CheckOffCard(data: AppData, modifier: Modifier = Modifier, preview: Map<Stri
     // One request id per row: a double tap or retry can't record a payment twice.
     val requestIds = remember { mutableMapOf<String, String>() }
     var reverse by remember { mutableStateOf<String?>(null) }
+    var confirm by remember { mutableStateOf<String?>(null) }
     val order = remember { mutableStateListOf<String>() }
     val byKey = live.associateBy { it.key } + checked.mapValues { it.value.first }
     SideEffect { live.forEach { if (it.key !in order) order.add(it.key) } }
@@ -62,8 +63,8 @@ fun CheckOffCard(data: AppData, modifier: Modifier = Modifier, preview: Map<Stri
     Column(modifier.animateContentSize()) {
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
-                Text(if (left == 0) "All done for now" else "Did you do these?", style = MaterialTheme.typography.titleLarge)
-                Text("Tap ✓ and Bitz records it from your jar.", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                Text(if (left == 0) "All done for now" else "To do today", style = MaterialTheme.typography.titleLarge)
+                Text("Tap ✓ when you've paid or saved it.", style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
             val late = keys.count { k -> k !in checked && k !in preview && byKey.getValue(k).late }
             if (left > 0) Text(
@@ -84,22 +85,12 @@ fun CheckOffCard(data: AppData, modifier: Modifier = Modifier, preview: Map<Stri
                         if (done) { reverse = k; feel.select(); return@CheckRow }
                         if (data.jar.balance.cents() < c.amount.cents()) {
                             feel.error()
-                            errors[k] = "Your jar has ${money(data.jar.balance.coerceAtLeast(0.0), cur, false)}. Add funds first" +
+                            errors[k] = "Your jar has ${money(data.jar.balance.coerceAtLeast(0.0), cur, false)}. Add money first" +
                                 (if (c.kind == CheckOff.Kind.PLAN) "; your streak is paused, not broken, until you can pay." else ", or tap the name to pay less.")
                             return@CheckRow
                         }
-                        busy.add(k)
-                        scope.launch {
-                            val r = withContext(Dispatchers.IO) { Repo.checkOff(c, requestId = requestIds.getOrPut(k) { newId() }) }
-                            busy.remove(k)
-                            when (r) {
-                                is CheckResult.Done -> {
-                                    checked[k] = c to r.undo; requestIds.remove(k)
-                                    if (c.kind == CheckOff.Kind.GOAL) feel.coin() else feel.success()
-                                }
-                                is CheckResult.Failed -> { errors[k] = r.message; feel.error() }
-                            }
-                        }
+                        // Money moves only after the person has seen what it leaves in the jar.
+                        confirm = k; feel.select()
                     },
                     onOpen = { if (!done) open(ui, c) })
             }
@@ -110,6 +101,38 @@ fun CheckOffCard(data: AppData, modifier: Modifier = Modifier, preview: Map<Stri
                     modifier = Modifier.fillMaxWidth().pressable(scaleTo = 0.97f) { more = !more }.padding(vertical = 14.dp, horizontal = 56.dp))
             }
         }
+    }
+
+    // Before a check-off moves money: what it is, how much, and what stays in the jar.
+    confirm?.let { k ->
+        val c = byKey[k] ?: run { confirm = null; return }
+        val isPayment = c.kind != CheckOff.Kind.GOAL
+        val after = (data.jar.balance.cents() - c.amount.cents()).pesos()
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text(if (isPayment) "Pay ${money(c.amount, cur, false)} for ${c.name}?" else "Save ${money(c.amount, cur, false)} to ${c.name}?") },
+            text = {
+                Text("This takes ${money(c.amount, cur)} out of your jar and leaves ${money(after, cur)}." +
+                    if (isPayment) " Only tap this once you've actually paid." else "")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = null; busy.add(k)
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) { Repo.checkOff(c, requestId = requestIds.getOrPut(k) { newId() }) }
+                        busy.remove(k)
+                        when (r) {
+                            is CheckResult.Done -> {
+                                checked[k] = c to r.undo; requestIds.remove(k)
+                                if (c.kind == CheckOff.Kind.GOAL) feel.coin() else feel.success()
+                            }
+                            is CheckResult.Failed -> { errors[k] = r.message; feel.error() }
+                        }
+                    }
+                }) { Text(if (isPayment) "Yes, I paid" else "Save it") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Not now") } },
+        )
     }
 
     // Reversing is its own, confirmed operation: the original record stays, a reversal is added.
@@ -362,7 +385,7 @@ fun PutToWork(added: Double) {
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Stays in your jar", style = MaterialTheme.typography.titleSmall)
-                    Text(if (after.short > 0) "${money(after.short, cur, false)} short for what's due" else "Safe to spend ${money(after.safe, cur, false)}",
+                    Text(if (after.short > 0) "${money(after.short, cur, false)} short for what's due" else "Can still spend ${money(after.safe, cur, false)}",
                         style = MaterialTheme.typography.bodySmall, color = if (after.short > 0) extra.negative else extra.muted)
                 }
                 Text(money(stays, cur, false), style = MaterialTheme.typography.titleSmall)
@@ -436,7 +459,7 @@ fun PutToWork(added: Double) {
         else {
             Text("${money(data.jar.balance - total, cur, false)} stays in your jar", style = MaterialTheme.typography.titleSmall)
             Text(if (after.short > 0) "${money(after.short, cur, false)} short for what's still due ${after.untilText}"
-                else "Safe to spend ${money(after.safe, cur, false)} · about ${money(after.perDay, cur, false)} a day ${after.untilText}",
+                else "Can still spend ${money(after.safe, cur, false)} · about ${money(after.perDay, cur, false)} a day ${after.untilText}",
                 style = MaterialTheme.typography.bodySmall, color = if (after.short > 0) extra.negative else extra.muted, modifier = Modifier.padding(top = 2.dp))
         }
     }

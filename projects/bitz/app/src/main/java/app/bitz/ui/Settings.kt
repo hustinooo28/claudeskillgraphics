@@ -106,12 +106,16 @@ fun SettingsScreen(data: AppData) {
         }
         item {
             SectionHeader("Reminders")
+            NotificationsOffBanner()
             BCard {
                 ToggleRow("Money alerts", "Bitzy warns you before you overspend a budget or run short before payday.", s.alertsOn) { v -> Repo.settings { it.copy(alertsOn = v) } }
                 ToggleRow("Payment reminders", "A heads-up before loans and bills are due.", s.remindersOn) { v -> Repo.settings { it.copy(remindersOn = v) } }
-                ToggleRow("Evening recap", "Around 8 pm: what you recorded today and what's safe to spend. Off by default.", s.recapOn) { v -> Repo.settings { it.copy(recapOn = v) } }
-                ToggleRow("Streak nudge", "Around 7:30 pm on a streak day, only if \"Did you do these?\" isn't done yet.", s.streakNudgeOn) { v -> Repo.settings { it.copy(streakNudgeOn = v) } }
+                ToggleRow("Evening recap", "Around 8 pm: what you recorded today and what you can still spend. Off by default.", s.recapOn) { v -> Repo.settings { it.copy(recapOn = v) } }
+                ToggleRow("Streak nudge", "Around 7:30 pm on a streak day, only if \"To do today\" isn't done yet.", s.streakNudgeOn) { v -> Repo.settings { it.copy(streakNudgeOn = v) } }
+                ToggleRow("Savings nudge", "The morning a goal's weekly amount is due: how much, and what it leaves in your jar.", s.savingsNudgeOn) { v -> Repo.settings { it.copy(savingsNudgeOn = v) } }
                 ToggleRow("Payday nudge", "The morning your weekly or monthly income is due, one tap adds it to your jar.", s.paydayOn) { v -> Repo.settings { it.copy(paydayOn = v) } }
+                Text("Nothing is sent between 9 pm and 8 am, and each kind at most once a day.",
+                    style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(vertical = 8.dp))
                 if (s.remindersOn) {
                     FieldLabel("Remind me before it's due")
                     ChoiceRow(listOf(1, 2, 3, 5, 7), s.remindDaysBefore, { if (it == 7) "1 week" else "$it day${if (it > 1) "s" else ""}" }) { v ->
@@ -283,4 +287,34 @@ private tailrec fun android.content.Context.findActivity(): android.app.Activity
     is android.app.Activity -> this
     is android.content.ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+/**
+ * Shown when Android isn't letting Bitz notify (permission not given, or turned off for the app):
+ * the toggles below would do nothing, so say so and offer the one place to fix it.
+ */
+@Composable
+private fun NotificationsOffBanner() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var on by remember { mutableStateOf(true) }
+    fun check() { on = app.bitz.reminders.Reminders.allowed(ctx) && androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
+    // Checked again when coming back from the system settings.
+    DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) check() }
+        owner.lifecycle.addObserver(obs); check()
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    if (on) return
+    BCard(Modifier.padding(bottom = 12.dp), color = extra.warn.copy(alpha = 0.14f)) {
+        Text("Notifications are off", style = MaterialTheme.typography.titleSmall)
+        Text("Bitz can't remind you about payments until you turn them on for Bitz in your phone's settings.",
+            style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 2.dp))
+        Text("Turn on", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(top = 8.dp).pressable {
+                ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.padding(vertical = 6.dp))
+    }
 }

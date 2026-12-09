@@ -199,7 +199,7 @@ fun PayPlanScreen(data: AppData) {
             if (isSaved) {
                 BCard(color = MaterialTheme.colorScheme.surfaceContainer) {
                     Text("You're set", style = MaterialTheme.typography.titleSmall)
-                    Text("Pay ${money(w, cur, false)} every $day. On that day it's on your \"Did you do these?\" list: one tap takes it from your jar and credits your loans.",
+                    Text("Pay ${money(w, cur, false)} every $day. On that day it's on your \"To do today\" list: one tap takes it from your jar and credits your loans.",
                         style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 }
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {

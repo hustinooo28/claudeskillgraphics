@@ -33,10 +33,10 @@ private data class TourPage(@DrawableRes val image: Int, val title: String, val 
 
 private val pages = listOf(
     TourPage(R.drawable.tour_jar, "Your jar is your money",
-        "Add funds when money comes in, take out when you spend. Safe to spend shows what's really yours today.", Bitzy.Mood.HAPPY),
-    TourPage(R.drawable.tour_checkoffs, "Did you do these?",
+        "Add money when it comes in and record each expense. Bitz shows what you can still spend.", Bitzy.Mood.HAPPY),
+    TourPage(R.drawable.tour_checkoffs, "To do today",
         "Bitz lists what's due and what to save. Tick one and the money leaves your jar. Nothing to type.", Bitzy.Mood.IDLE),
-    TourPage(R.drawable.tour_safe, "Never guess what's safe",
+    TourPage(R.drawable.tour_safe, "See what you can still spend",
         "Bills, loans and essentials are kept aside first. Money you're still waiting for isn't counted.", Bitzy.Mood.THINKING),
     TourPage(R.drawable.tour_plan, "Loans that fit your income",
         "Earn daily? Your plan is per day. Paid on the 15th and 30th? Per payday. Use your jar now, or just your income.", Bitzy.Mood.HAPPY),

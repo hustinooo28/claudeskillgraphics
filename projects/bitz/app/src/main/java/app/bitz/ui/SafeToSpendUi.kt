@@ -27,7 +27,7 @@ fun SafeLine(data: AppData, modifier: Modifier = Modifier, start: Boolean = fals
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (s.short > 0) Text("${money(s.short, cur, false)} short for what's due", style = MaterialTheme.typography.titleSmall, color = extra.negative)
             else {
-                Text("Safe to spend ", style = MaterialTheme.typography.titleSmall, color = extra.muted)
+                Text("Can still spend ", style = MaterialTheme.typography.titleSmall, color = extra.muted)
                 Text(money(s.safe, cur, false), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             }
             Icon(Icons.Outlined.ChevronRight, "View breakdown", Modifier.size(18.dp), tint = extra.muted)
@@ -53,7 +53,7 @@ fun SafeToSpendSheet(data: AppData) {
     val s = remember(data) { data.safeToSpend() }
     val m = { v: Double -> money(v, cur, false) }
 
-    FormTitle("Safe to spend", s.untilText.replaceFirstChar { it.uppercase() })
+    FormTitle("Money you can still spend", s.untilText.replaceFirstChar { it.uppercase() })
     if (s.short > 0) {
         Text("${m(s.short)} short", style = MaterialTheme.typography.displaySmall, color = extra.negative)
         Text("Your jar doesn't cover what's due before your next income. Add money you have outside the jar, or pay the most urgent first.",
@@ -98,7 +98,7 @@ fun SafeToSpendSheet(data: AppData) {
             s.commitments.forEach { r -> Sub(r.name, m(r.amount)) }
         }
         Hairline()
-        Line(if (s.short > 0) "Short" else "Safe to spend", if (s.short > 0) "− " + m(s.short) else m(s.safe), bold = true,
+        Line(if (s.short > 0) "Short" else "You can still spend", if (s.short > 0) "− " + m(s.short) else m(s.safe), bold = true,
             color = if (s.short > 0) extra.negative else MaterialTheme.colorScheme.primary)
     }
 

@@ -62,7 +62,7 @@ fun AppData.insights(now: Long = today()): List<Insight> {
     if (sts.short > 0) {
         out += Insight("short", 90, Tone.URGENT, "You're ${m(sts.short)} short before ${sts.untilText.removePrefix("until ").removePrefix("about ")}",
             "${m(sts.reservedPayments)} is due" + (if (sts.reservedEssentials > 0) " and ${m(sts.reservedEssentials)} is set aside for essentials" else "") +
-                ", and your jar has ${m(jar.balance)}. Add money you have outside the jar, or pay the most urgent first.", "Add funds", Do.AddFunds)
+                ", and your jar has ${m(jar.balance)}. Add money you have outside the jar, or pay the most urgent first.", "Add money", Do.AddFunds)
     }
     // Records out of date: say so before anyone trusts the numbers.
     if (sts.gap != null && sts.gap >= 2 && txns.isNotEmpty()) {

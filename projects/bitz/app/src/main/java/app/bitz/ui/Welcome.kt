@@ -15,6 +15,10 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -31,14 +35,15 @@ import kotlin.math.ceil
 import kotlin.math.max
 
 /**
- * First run, three steps:
+ * First run, three steps (four on Android 13+):
  * 1. what Bitz is (with a live jar to play with),
  * 2. who you are and where your money comes from,
- * 3. how much you have now and how big your jar is.
+ * 3. how much you have now and how big your jar is,
+ * 4. what Bitz would remind you about, before Android asks for permission ("Not now" is fine).
  */
 @Composable
-fun Welcome() {
-    var step by rememberSaveable { mutableIntStateOf(0) }
+fun Welcome(startStep: Int = 0) {
+    var step by rememberSaveable { mutableIntStateOf(startStep) }
     var kind by remember { mutableStateOf(ProfileKind.STUDENT) }
     var name by remember { mutableStateOf("") }
     val incomes = remember { mutableStateListOf(Income(label = ProfileKind.STUDENT.incomeLabel, amount = 0.0, freq = defaultFreq(ProfileKind.STUDENT))) }
@@ -47,6 +52,9 @@ fun Welcome() {
     var lid by remember { mutableStateOf(LidStyle.ORANGE) }
     val feel = rememberFeel()
     val cur = "₱"
+    // Android 13+ asks before an app can notify; explain first, then ask. Older phones need no step.
+    val askNotifs = android.os.Build.VERSION.SDK_INT >= 33
+    val steps = if (askNotifs) 4 else 3
 
     BackHandler(enabled = step > 0) { feel.close(); step-- }
 
@@ -72,7 +80,7 @@ fun Welcome() {
                 }
                 Spacer(Modifier.weight(1f))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    repeat(3) { i ->
+                    repeat(steps) { i ->
                         val w by animateDpAsState(if (i == step) 22.dp else 8.dp, spring(dampingRatio = 0.7f, stiffness = 400f), label = "dot")
                         Box(Modifier.size(w, 8.dp).clip(CircleShape)
                             .background(if (i <= step) MaterialTheme.colorScheme.primary else extra.hairline))
@@ -104,6 +112,7 @@ fun Welcome() {
                                 if (incomes.size == 1 && incomes[0].amount == 0.0) incomes[0] = Income(label = k.incomeLabel, amount = 0.0, freq = defaultFreq(k))
                             }, name, { name = it.take(24) }, incomes, cur)
                         }
+                        3 -> RemindStep()
                         else -> {
                             Text("Your jar", style = MaterialTheme.typography.displaySmall)
                             Text("Put in what you actually have right now: cash, e-wallet, bank, all together. Then pick how much makes the jar full.",
@@ -130,13 +139,23 @@ fun Welcome() {
                 }
             }
             Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp)) {
+                val notifs = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+                ) { feel.success(); finish() }
                 when (step) {
                     0 -> PrimaryButton("Let's set it up", Modifier.fillMaxWidth()) { feel.select(); step = 1 }
                     1 -> PrimaryButton("Next", Modifier.fillMaxWidth()) { feel.select(); step = 2 }
-                    else -> PrimaryButton("Start filling", Modifier.fillMaxWidth()) { feel.success(); finish() }
+                    2 -> if (askNotifs) PrimaryButton("Next", Modifier.fillMaxWidth()) { feel.select(); step = 3 }
+                         else PrimaryButton("Start filling", Modifier.fillMaxWidth()) { feel.success(); finish() }
+                    else -> PrimaryButton("Allow notifications", Modifier.fillMaxWidth()) {
+                        feel.select(); notifs.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    }
                 }
-                Text(
-                    if (step == 1) "You can skip income and add it later in the Plan tab." else "Everything stays on your phone. No sign-up, no ads.",
+                if (step == 3) TextButton(onClick = { feel.select(); finish() }, modifier = Modifier.padding(top = 4.dp).align(Alignment.CenterHorizontally)) {
+                    Text("Not now")
+                }
+                else Text(
+                    if (step == 1) "You can skip income and add it later in the This week tab." else "Everything stays on your phone. No sign-up, no ads.",
                     style = MaterialTheme.typography.bodySmall, color = extra.muted,
                     modifier = Modifier.padding(top = 10.dp).align(Alignment.CenterHorizontally),
                 )
@@ -158,9 +177,21 @@ private fun ColumnScope.Intro() {
         CoinJar("welcome-demo", 0.45f, LidStyle.ORANGE, rememberCoinFaces(Repo.data.value.settings),
             Modifier.size(180.dp, 226.dp), coinsAcross = 6f, description = "A coin jar. Tilt your phone to move the coins.")
     }
-    Point(Icons.Outlined.Savings, "One jar for the money you have", "Add funds and take some out. Coins drop in and fly out as you do.")
+    Point(Icons.Outlined.Savings, "One jar for the money you have", "Add money when it comes in and record each expense. Coins drop in and fly out as you do.")
     Point(Icons.Outlined.CalendarMonth, "A plan for every week", "Bitz splits your goals, loans and bills into what to set aside each week.")
     Point(Icons.Outlined.Lock, "Private by design", "No account, no bank login. Bitzy, your assistant, works right on your phone.")
+}
+
+/** Before Android's permission prompt: what Bitz would send, so "Allow" is an informed choice. */
+@Composable
+private fun ColumnScope.RemindStep() {
+    Text("Let Bitz remind you", style = MaterialTheme.typography.displaySmall)
+    Text("A few useful nudges, never ads. Turn each one on or off in Settings.",
+        style = MaterialTheme.typography.bodyMedium, color = extra.muted, modifier = Modifier.padding(top = 6.dp, bottom = 18.dp))
+    Point(Icons.Outlined.Event, "Payments coming up", "A heads-up before a bill or installment is due, and if one is late.")
+    Point(Icons.Outlined.WarningAmber, "Budget alerts", "When you're close to your spending money for the week.")
+    Point(Icons.Outlined.Flag, "Savings and payday", "When it's time to save for a goal, or your pay comes in.")
+    Point(Icons.Outlined.NotificationsNone, "Quiet at night", "Nothing between 9 pm and 8 am, and at most one of each a day.")
 }
 
 @Composable

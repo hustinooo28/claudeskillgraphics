@@ -34,6 +34,8 @@ fun GetStarted(data: AppData, modifier: Modifier = Modifier) {
     val hasLoans = data.debts.isNotEmpty()
     val steps = buildList {
         add(GuideStep("Set up your jar", "Done when you started", true, { ui.sheet(Sheet.EditJar) }))
+        add(GuideStep("Record an expense", "Tap Expense on your jar after you buy something",
+            data.txns.any { it.type == TxnType.OUT }, { ui.sheet(Sheet.AddTxn(TxnType.OUT)) }))
         add(GuideStep("Add what you earn", "So Bitz knows what fits each week", !data.profile?.incomes.isNullOrEmpty(), { ui.sheet(Sheet.EditProfile) }))
         add(GuideStep("Set a savings goal", "Something to save toward", data.goals.isNotEmpty(), { ui.sheet(Sheet.EditGoal()) }))
         add(GuideStep("Add your loans", "Pay-later, loans, money you owe", hasLoans || s.noLoans, { ui.sheet(Sheet.EditDebt()) },

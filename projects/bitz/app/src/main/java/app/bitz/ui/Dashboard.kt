@@ -56,15 +56,17 @@ fun DebtProgressCard(data: AppData, modifier: Modifier = Modifier) {
 
     BCard(modifier, onClick = { ui.go(Route.Debts) }) {
         if (sum.openLoans == 0) {
-            CardHeading("Debts")
-            if (data.debts.isEmpty()) EmptyRow("No loans yet", "Add a loan") { ui.sheet(Sheet.EditDebt()) }
+            CardHeading("Debt left to pay")
+            if (data.debts.isEmpty()) EmptyRow("No loans recorded", "Add a loan") { ui.sheet(Sheet.EditDebt()) }
             else EmptyRow("All paid off 🎉", null) {}
             return@BCard
         }
-        HeadlineRow("Debts", sum.principalProgress)
-        BigFigure(sum.outstandingPrincipal, cur, "left", Modifier.padding(top = 8.dp))
-        Bar(sum.principalProgress, MaterialTheme.colorScheme.primary, Modifier.padding(top = 10.dp)
-            .semantics { contentDescription = "${pct(sum.principalProgress)} of principal repaid" }, height = 10.dp)
+        // Everything still owed (interest included, as the lender's schedule has it) and how much of it is
+        // paid: both from the payments you recorded, so a ticked box alone never moves this.
+        HeadlineRow("Debt left to pay", sum.progress, "paid")
+        BigFigure(sum.remaining, cur, "of ${money(sum.total, cur, false)}", Modifier.padding(top = 8.dp))
+        Bar(sum.progress, MaterialTheme.colorScheme.primary, Modifier.padding(top = 10.dp)
+            .semantics { contentDescription = "${pct(sum.progress)} paid, ${money(sum.remaining, cur, false)} left to pay" }, height = 10.dp)
         FlowRow(Modifier.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             sum.next?.let { n ->
@@ -107,7 +109,7 @@ fun SavingsProgressCard(data: AppData, modifier: Modifier = Modifier) {
             EmptyRow("No goals yet", "New goal") { ui.sheet(Sheet.EditGoal()) }
             return@BCard
         }
-        HeadlineRow("Savings", sum.progress)
+        HeadlineRow("Savings", sum.progress, "saved")
         BigFigure(sum.saved, cur, "of ${money(sum.target, cur, false)}", Modifier.padding(top = 8.dp))
         Bar(sum.progress, MaterialTheme.colorScheme.primary, Modifier.padding(top = 10.dp)
             .semantics { contentDescription = "${pct(sum.progress)} saved" }, height = 10.dp)
@@ -128,10 +130,11 @@ fun SavingsProgressCard(data: AppData, modifier: Modifier = Modifier) {
 
 /** Title on the left, the percentage big on the right. */
 @Composable
-private fun HeadlineRow(title: String, progress: Float) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun HeadlineRow(title: String, progress: Float, word: String) {
+    Row(verticalAlignment = Alignment.Bottom) {
         Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
         Text(pct(progress), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+        Text(" $word", style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(bottom = 3.dp))
     }
 }
 
@@ -210,14 +213,14 @@ fun AllocationCard(
 ) {
     BCard(modifier, onClick = onClick, brush = brush, radius = radius) {
         if (plan.health == Health.NO_INCOME) {
-            Text("This week's plan", style = MaterialTheme.typography.titleMedium)
-            Text("Add your allowance and Bitz splits it.",
+            Text("Where your money goes", style = MaterialTheme.typography.titleMedium)
+            Text("Add your allowance or pay and Bitz splits it for the week.",
                 style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 4.dp))
             return@BCard
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("This week's plan", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            Text("of ${money(plan.income, cur, false)}", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            Text("Where your money goes", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text("of ${money(plan.income, cur, false)} a week", style = MaterialTheme.typography.bodySmall, color = extra.muted)
         }
         AllocationBar(plan, cur, Modifier.padding(top = 12.dp))
         if (plan.health == Health.OVER || plan.health == Health.TIGHT) {
@@ -257,7 +260,7 @@ fun AllocationBar(plan: WeeklyPlan, cur: String, modifier: Modifier = Modifier) 
             }
         }
         Row(Modifier.padding(top = 10.dp).fillMaxWidth()) {
-            LegendStat("Living", living, cur, cLiving, Modifier.weight(1f))
+            LegendStat("Spending", living, cur, cLiving, Modifier.weight(1f))
             LegendStat("Loans & bills", loans, cur, cLoans, Modifier.weight(1f))
             LegendStat("Goals", goals, cur, cGoals, Modifier.weight(1f))
         }
@@ -302,5 +305,63 @@ fun DashedEmpty(text: String, action: String, modifier: Modifier = Modifier, onA
         Text(text, style = MaterialTheme.typography.bodyMedium, color = extra.muted, modifier = Modifier.padding(top = 8.dp))
         Text(action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(top = 8.dp).pressable(onClick = onAction).padding(vertical = 6.dp, horizontal = 10.dp))
+    }
+}
+
+/**
+ * This week at a glance: the spending money the weekly plan leaves, what's been spent of it, and the
+ * next payment (late ones first). Figures come from [homeOverview], the same functions behind the
+ * Plan and Loans tabs.
+ */
+@Composable
+fun WeekMoneyCard(data: AppData, modifier: Modifier = Modifier) {
+    val ui = LocalUi.current
+    val cur = data.settings.currency
+    val o = remember(data) { data.homeOverview() }
+    BCard(modifier, onClick = { ui.go(Route.Plan) }) {
+        val budget = o.weekBudget
+        val left = o.weekLeft
+        if (budget == null || left == null) {
+            CardHeading("Spending money this week")
+            EmptyRow("Add what you earn and Bitz works out a weekly budget.", "Add income") { ui.sheet(Sheet.EditProfile) }
+        } else {
+            val used = if (budget > 0) (o.weekSpent / budget).toFloat() else if (o.weekSpent > 0) 1f else 0f
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text("Spending money this week", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            }
+            if (left >= 0) BigFigure(left, cur, "left of ${money(budget, cur, false)}", Modifier.padding(top = 8.dp))
+            else Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Bottom) {
+                MoneyText(-left, cur, MaterialTheme.typography.headlineSmall, extra.negative, decimals = false)
+                Text(" over your ${money(budget, cur, false)}", style = MaterialTheme.typography.bodyMedium, color = extra.muted,
+                    modifier = Modifier.padding(bottom = 3.dp))
+            }
+            Bar(used, when { used >= 1f -> extra.negative; used >= 0.8f -> extra.warn; else -> MaterialTheme.colorScheme.primary },
+                Modifier.padding(top = 10.dp).semantics {
+                    contentDescription = "${money(o.weekSpent, cur, false)} spent of ${money(budget, cur, false)} this week"
+                }, height = 10.dp)
+        }
+        o.nextDue?.let { n ->
+            val late = n.epochDay < today()
+            Spacer(Modifier.height(14.dp)); Hairline()
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp).pressable(scaleTo = 0.98f) {
+                if (n.kind == DueKind.DEBT && n.refId != PLAN_ID) ui.go(Route.DebtDetail(n.refId)) else ui.go(Route.Debts)
+            }.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (late) Icons.Outlined.WarningAmber else Icons.Outlined.Event, null, Modifier.size(20.dp),
+                    tint = if (late) extra.negative else MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(if (late) "Late payment" else "Next payment", style = MaterialTheme.typography.bodySmall,
+                        color = if (late) extra.negative else extra.muted)
+                    Text(n.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(money(n.amount, cur, false), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        if (late) (if (o.lateCount > 1) "${o.lateCount} late" else "since ${n.epochDay.short()}")
+                        else n.epochDay.relative().replaceFirstChar { it.uppercase() },
+                        style = MaterialTheme.typography.bodySmall, color = if (late) extra.negative else extra.muted,
+                    )
+                }
+            }
+        }
     }
 }

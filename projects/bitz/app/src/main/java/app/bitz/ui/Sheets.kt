@@ -186,7 +186,7 @@ internal fun TxnForm(s: Sheet.AddTxn, data: AppData) {
 
     // One purpose: the amount. The switch on top, a big number in the middle, one row of picks, details folded away.
     if (e != null) FormTitle("Edit entry")
-    else Segmented(listOf(TxnType.IN, TxnType.OUT), type, { if (it == TxnType.OUT) "Take out" else "Add funds" }) { type = it }
+    else Segmented(listOf(TxnType.IN, TxnType.OUT), type, { if (it == TxnType.OUT) "Take out" else "Add money" }) { type = it }
     Spacer(Modifier.height(18.dp))
     val left = available + (if (type == TxnType.IN) amt else -amt)
     BigAmount(
@@ -252,7 +252,7 @@ internal fun TxnForm(s: Sheet.AddTxn, data: AppData) {
         }
     }
     FormActions(
-        if (type == TxnType.IN) "Add to jar" else "Take out", amt > 0 && !tooMuch,
+        if (type == TxnType.IN) "Add money" else "Save expense", amt > 0 && !tooMuch,
         sound = if (type == TxnType.IN) Feel.Kind.INCOME else Feel.Kind.COIN,
         run = { save() },
         onDelete = e?.let { { Repo.deleteTxn(it.id)?.let { err -> ui.toast(err) } } },
@@ -499,7 +499,7 @@ private fun LedgerEntry(t: Txn, data: AppData) {
                 if (i > 0) Hairline()
                 val d = data.debts.find { it.id == a.debtId }
                 ListRow(d?.name ?: "A loan you removed", "Installment ${a.index + 1}" +
-                    if (a.principalCents > 0) " · ${money(a.principalCents.pesos(), cur)} of it to principal" else " · interest and fees first",
+                    if (a.principalCents > 0) " · ${money(a.principalCents.pesos(), cur)} of it pays back the loan" else " · interest and fees first",
                     money(a.cents.pesos(), cur))
             }
         }

@@ -64,7 +64,7 @@ fun StreakCard(data: AppData, modifier: Modifier = Modifier) {
             modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.2f)).padding(horizontal = 12.dp, vertical = 7.dp))
         else if (Streaks.restDay(data)) Text("No allowance today: your streak rests", style = MaterialTheme.typography.labelLarge, color = Color.White)
         else if (Streaks.canCheckIn(data)) HeroPill("All done today? Keep it", solid = true) { if (Repo.checkIn()) { feel.coin(); ui.toast("All done. Streak kept!") } }
-        else HeroPill("Do today's \"Did you do these?\"", solid = true) { ui.go(Route.Home) }
+        else HeroPill("Finish \"To do today\"", solid = true) { ui.go(Route.Home) }
     }
 }
 

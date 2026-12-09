@@ -90,7 +90,7 @@ fun HomeScreen(data: AppData, stagePage: Int = 0, stackCard: Int = 0) {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Image(painterResource(R.drawable.bitz_coin), null, Modifier.size(40.dp))
                 Spacer(Modifier.weight(1f))
-                RoundIcon(Icons.Outlined.AutoAwesome, "Ask Bitzy") { ui.go(Route.Bitzy) }
+                Box(Modifier.coachTarget("bitzy")) { AskBitzyButton { ui.go(Route.Bitzy) } }
                 Spacer(Modifier.width(8.dp))
                 RoundIcon(Icons.Outlined.Settings, "Settings") { ui.go(Route.Settings) }
             }
@@ -104,13 +104,16 @@ fun HomeScreen(data: AppData, stagePage: Int = 0, stackCard: Int = 0) {
                 style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 18.dp).rise(0),
             )
         }
-        // Swipe the stage: the jar, then this week's cart. Under it a stack of cards: my jar, the streak, this week.
-        item { JarHero(data, hidden, { hidden = !hidden }, stagePage, stackCard, Modifier.padding(top = 16.dp).rise(1)) }
-        // Progress first: debts, then savings. Both are figures from the ledger, never estimates dressed as facts.
-        item { DebtProgressCard(data, Modifier.padding(top = 10.dp).rise(2)) }
-        item { SavingsProgressCard(data, Modifier.padding(top = 14.dp).rise(3)) }
+        // Money first, in plain words: what's in the jar and what can still be spent, then this week,
+        // what's owed and what's saved. Every figure comes from the records (see homeOverview).
+        item { GetStarted(data, Modifier.padding(top = 16.dp).rise(1)) }
+        item { JarCard(data, hidden, { hidden = !hidden }, Modifier.padding(top = 16.dp).rise(1).coachTarget("money")) }
+        item { WeekMoneyCard(data, Modifier.padding(top = 12.dp).rise(2)) }
+        item { DebtProgressCard(data, Modifier.padding(top = 12.dp).rise(2)) }
+        item { SavingsProgressCard(data, Modifier.padding(top = 12.dp).rise(3)) }
         item { CheckOffCard(data, Modifier.padding(top = 24.dp).rise(3)) }
-        item { GetStarted(data, Modifier.padding(top = 20.dp).rise(3)) }
+        // The jar and this week's cart, the streak and where the money goes: a swipe away.
+        item { JarHero(data, stagePage, stackCard, Modifier.padding(top = 20.dp).rise(3)) }
 
         val recent = data.txns.sortedWith(compareByDescending<Txn> { it.epochDay }.thenByDescending { it.minute ?: -1 }).take(3)
         item { SectionHeader("Recent", if (data.txns.isNotEmpty()) "See all" else null) { ui.go(Route.Activity) } }
@@ -141,7 +144,7 @@ fun HomeScreen(data: AppData, stagePage: Int = 0, stackCard: Int = 0) {
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun JarHero(data: AppData, hidden: Boolean, onHide: () -> Unit, startPage: Int, startCard: Int, modifier: Modifier = Modifier) {
+private fun JarHero(data: AppData, startPage: Int, startCard: Int, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
     val feel = rememberFeel()
     val jar = data.jar
@@ -195,12 +198,11 @@ private fun JarHero(data: AppData, hidden: Boolean, onHide: () -> Unit, startPag
         // Where you are on the stage: dots that stretch and shrink with the swipe. Tap one to go there.
         PagerDots(pages, pager) { i -> scope.launch { pager.animateScrollToPage(i, animationSpec = Motion.soft()) } }
         CardStack(
-            listOf("My jar", "Streak", "This week"), startCard, dots = if (streakNeedsYou) setOf(1) else emptySet(),
+            listOf("Streak", "Where it goes"), startCard, dots = if (streakNeedsYou) setOf(0) else emptySet(),
             modifier = Modifier.padding(top = 14.dp),
         ) { card ->
             when (card) {
-                0 -> JarCard(data, fill, hidden, onHide)
-                1 -> OnWarm { StreakCalendar(data, brush = WarmBrush, radius = 36.dp) }
+                0 -> OnWarm { StreakCalendar(data, brush = WarmBrush, radius = 36.dp) }
                 else -> OnWarm {
                     AllocationCard(remember(data) { data.weeklyPlan() }, data.settings.currency, brush = WarmBrush, radius = 36.dp) { ui.go(Route.Plan) }
                 }
@@ -341,20 +343,21 @@ private fun PagerDots(labels: List<String>, pager: androidx.compose.foundation.p
 }
 
 /**
- * The jar's card: a soft orange tile with the jar's coin, the balance, the jar's name and how full it
- * is; underneath, Safe to spend in an outlined pill and − / + to take money out or add funds.
+ * The money card at the top of Home: what's in the jar and what can still be spent, in plain words,
+ * with the two things people do most (record an expense, add money) right on it.
  */
 @Composable
-private fun JarCard(data: AppData, fill: Float, hidden: Boolean, onHide: () -> Unit) {
+private fun JarCard(data: AppData, hidden: Boolean, onHide: () -> Unit, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
     val feel = rememberFeel()
     val cur = data.settings.currency
     val jar = data.jar
+    val fill = if (jar.full > 0) (jar.balance / jar.full).toFloat() else 0f
     val s = remember(data) { data.safeToSpend() }
     val shape = RoundedCornerShape(36.dp)
     val warm = WarmBrush
     val soft = Color.White.copy(alpha = 0.82f)
-    Column(Modifier.fillMaxWidth().lift(shape, 18.dp, glow = MaterialTheme.colorScheme.primary).clip(shape).background(warm).padding(18.dp)) {
+    Column(modifier.fillMaxWidth().lift(shape, 18.dp, glow = MaterialTheme.colorScheme.primary).clip(shape).background(warm).padding(18.dp)) {
         CompositionLocalProvider(LocalContentColor provides Color.White, LocalOnHero provides true) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // The jar's coin on a dark tile; tap to pick your coins.
@@ -365,30 +368,29 @@ private fun JarCard(data: AppData, fill: Float, hidden: Boolean, onHide: () -> U
                 ) { Image(painterResource(R.drawable.bitz_coin), "Customize coins", Modifier.size(54.dp)) }
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
+                    Text("Money in your jar", style = MaterialTheme.typography.labelLarge, color = soft, maxLines = 1)
                     val big = if (jar.balance >= 1_000_000) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge
                     Box(Modifier.pressable(scaleTo = 0.97f, feedback = { it.flip() }, onClick = onHide)) {
                         if (hidden) Text("••••••", style = big, color = Color.White)
                         else MoneyText(jar.balance, cur, big.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), Color.White, decimals = false)
                     }
                     Row(Modifier.pressable(scaleTo = 0.97f) { ui.sheet(Sheet.EditJar) }, verticalAlignment = Alignment.CenterVertically) {
-                        Text(jar.name, style = MaterialTheme.typography.titleMedium, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false))
+                        Text("${jar.name} · ${(fill * 100).toInt().coerceAtLeast(0)}% full", style = MaterialTheme.typography.bodyMedium, color = soft,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         Icon(Icons.Outlined.Edit, "Edit jar", Modifier.padding(start = 5.dp).size(14.dp), tint = soft)
                     }
-                    Text("${(fill * 100).toInt().coerceAtLeast(0)}% of ${money(jar.full, cur, false)}", style = MaterialTheme.typography.titleMedium,
-                        color = soft, maxLines = 1, modifier = Modifier.pressable(scaleTo = 0.97f) { ui.sheet(Sheet.EditJar) })
                 }
             }
             Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // Safe to spend, outlined. Tap for the breakdown.
+                // What can still be spent, outlined. Tap for how it's worked out.
                 Column(
                     Modifier.weight(1f).height(58.dp).clip(CircleShape).border(2.dp, Color.White.copy(alpha = 0.38f), CircleShape)
                         .pressable(scaleTo = 0.96f) { ui.sheet(Sheet.SafeToSpend) }.padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.Center,
                 ) {
                     when {
-                        jar.balance <= 0 && data.txns.isEmpty() -> Text("Empty. Tap + to add coins", style = MaterialTheme.typography.labelLarge, maxLines = 2)
+                        jar.balance <= 0 && data.txns.isEmpty() -> Text("Empty. Add the money you have now", style = MaterialTheme.typography.labelLarge, maxLines = 2)
                         s.short > 0 -> {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Outlined.WarningAmber, "Warning", Modifier.size(16.dp), tint = Color.White)
@@ -397,7 +399,7 @@ private fun JarCard(data: AppData, fill: Float, hidden: Boolean, onHide: () -> U
                             Text("for what's due by ${s.until.pretty()}", style = MaterialTheme.typography.labelSmall, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         else -> {
-                            Text(if (s.stale && data.txns.isNotEmpty()) "Safe to spend · may be high" else "Safe to spend · ${money(s.perDay, cur, false)}/day",
+                            Text(if (s.stale && data.txns.isNotEmpty()) "Can still spend · may be less" else "Can still spend",
                                 style = MaterialTheme.typography.labelSmall, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(money(s.safe, cur, false), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -405,11 +407,11 @@ private fun JarCard(data: AppData, fill: Float, hidden: Boolean, onHide: () -> U
                 }
                 Spacer(Modifier.width(12.dp))
                 // − takes money out, + adds funds: two halves of one control.
-                JarStep(Icons.Outlined.Remove, "Take out", RoundedCornerShape(topStart = 29.dp, bottomStart = 29.dp, topEnd = 10.dp, bottomEnd = 10.dp)) {
+                JarStep(Icons.Outlined.Remove, "Expense", RoundedCornerShape(topStart = 29.dp, bottomStart = 29.dp, topEnd = 10.dp, bottomEnd = 10.dp)) {
                     ui.sheet(Sheet.AddTxn(TxnType.OUT))
                 }
                 Spacer(Modifier.width(4.dp))
-                JarStep(Icons.Outlined.Add, "Add funds", RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp, topEnd = 29.dp, bottomEnd = 29.dp)) {
+                JarStep(Icons.Outlined.Add, "Add money", RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp, topEnd = 29.dp, bottomEnd = 29.dp)) {
                     feel.tap(); ui.sheet(Sheet.AddTxn(TxnType.IN))
                 }
             }
@@ -419,11 +421,14 @@ private fun JarCard(data: AppData, fill: Float, hidden: Boolean, onHide: () -> U
 
 @Composable
 private fun JarStep(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, shape: androidx.compose.ui.graphics.Shape, onClick: () -> Unit) {
-    Box(
-        Modifier.size(width = 60.dp, height = 58.dp).pressable(scaleTo = 0.9f, onClick = onClick).clip(shape).background(Color.White.copy(alpha = 0.28f))
+    Column(
+        Modifier.size(width = 66.dp, height = 58.dp).pressable(scaleTo = 0.9f, onClick = onClick).clip(shape).background(Color.White.copy(alpha = 0.28f))
             .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, Modifier.size(26.dp), tint = Color.White) }
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, null, Modifier.size(20.dp), tint = Color.White)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1)
+    }
 }
 
 /** Save / pay / spend-per-day for this week, from the weekly plan. */

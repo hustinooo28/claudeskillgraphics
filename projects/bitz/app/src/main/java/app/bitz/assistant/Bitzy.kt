@@ -599,7 +599,7 @@ object Bitzy {
             val e = said.income.payEvery()
             if ((data.profile?.incomes?.size ?: 0) > 1)
                 return Reply("You have more than one income saved, so change this one in Settings → You.", Action.Open("profile", "Open your income"), topic = "CHANGE")
-            return Reply("Save your income as ${m(said.amount, data)} ${e.each}? Plans and Safe to spend will use it.",
+            return Reply("Save your income as ${m(said.amount, data)} ${e.each}? Plans and what you can spend will use it.",
                 Action.UseIncomeAndPlan(inc, null), topic = "CHANGE")
         }
         return null
@@ -909,7 +909,7 @@ object Bitzy {
         val s = data.safeToSpend(now)
         if (data.jar.balance <= 0 && data.txns.isEmpty()) return Reply(
             "Your jar is empty, so there's nothing to spend yet. Add the money you have and I'll work out a safe daily amount.",
-            Action.Open("addfunds", "Add funds"),
+            Action.Open("addfunds", "Add money"),
         )
         val stale = if (s.stale && data.txns.isNotEmpty()) " Your spending isn't updated for a few days, so the real number may be lower." else ""
         val reserved = if (s.reserved > 0) " after keeping ${m(s.reserved, data)} for what's due and your plans" else ""
@@ -918,7 +918,7 @@ object Bitzy {
                 s.short > 0 -> "Nothing extra today. Your jar is ${m(s.short, data)} short for what's due ${s.untilText}, so stick to needs and add funds when you can."
                 else -> "You can spend about ${m(s.perDay, data)} a day ${s.untilText}$reserved." +
                     (if (s.spentToday > 0) " You've spent ${m(s.spentToday, data)} today." else "") +
-                    " Safe to spend in total: ${m(s.safe, data)}." + stale
+                    " You can still spend ${m(s.safe, data)} in total." + stale
             },
             Action.Open("safe", "See how it's worked out"),
             chips = listOf("What's due this week?", "Tips to save more"),
@@ -1003,7 +1003,7 @@ object Bitzy {
         val spentLine = if (spent > 0) " You've spent ${m(spent, data)} so far this week." else ""
         return Reply(
             if (s.short > 0) "You're ${m(s.short, data)} short for what's due ${s.untilText}.$spentLine Needs only until money comes in keeps your payments safe."
-            else "Safe to spend: ${m(s.safe, data)} ${s.untilText}, about ${m(s.perDay, data)} a day.$spentLine" +
+            else "You can still spend ${m(s.safe, data)} ${s.untilText}, about ${m(s.perDay, data)} a day.$spentLine" +
                 (if (s.noIncome) " I don't know when money comes in next, so I've spread it over 7 days." else ""),
             Action.Open("safe", "See how it's worked out"),
             chips = listOf("Why am I running out of money?", "What's due this week?"))
@@ -1123,7 +1123,7 @@ object Bitzy {
         val lines = p.lines.take(5).joinToString("\n") { "• ${it.title}: ${m(it.weekly, data)}" }
         val sts = data.safeToSpend()
         val safe = if (sts.short > 0) "Right now your jar is ${m(sts.short, data)} short for what's due ${sts.untilText}."
-            else "Safe to spend now: ${m(sts.safe, data)}, about ${m(sts.perDay, data)} a day ${sts.untilText}."
+            else "You can still spend ${m(sts.safe, data)}, about ${m(sts.perDay, data)} a day ${sts.untilText}."
         return Reply("This week, set aside ${m(p.committed, data)} of about ${m(p.income, data)}:\n$lines\n${p.tip} $safe", Action.Open("plan", "Open plan"))
     }
 
@@ -1168,8 +1168,8 @@ object Bitzy {
             val st = data.budgetStatus(b, now)
             val held = s.essentials.firstOrNull { it.name == cat }?.amount
             return Reply("Your ${cat.lowercase()} budget is ${m(b.limit, data)} ${b.period.per}, and ${m(max(0.0, st.left), data)} of it is left." +
-                (if (held != null) " Bitz keeps ${m(held, data)} for it out of Safe to spend ${s.untilText}." else ""),
-                Action.Open("safe", "See Safe to spend"))
+                (if (held != null) " Bitz keeps ${m(held, data)} for it out of what you can spend ${s.untilText}." else ""),
+                Action.Open("safe", "What can I spend?"))
         }
         val usual = spentIn(data, now - 27, now, cat).sumOf { it.amount } / 4
         return Reply(
@@ -1188,7 +1188,7 @@ object Bitzy {
             "Right now it's ${m(s.perDay, data)} a day. If it's 3 days late: ${line(l3)}. A week late: ${line(l7)}. " +
                 "That counts payments due in the meantime and only the money already in your jar." +
                 (if (s.reservedCommitments > 0) " If it gets tight, pausing this week's savings frees ${m(s.reservedCommitments, data)}." else ""),
-            Action.Open("safe", "See Safe to spend"), chips = listOf("Can I skip saving this week?", "What's due this week?"))
+            Action.Open("safe", "What can I spend?"), chips = listOf("Can I skip saving this week?", "What's due this week?"))
     }
 
     /** "Can I send padala this month?" */
@@ -1201,14 +1201,14 @@ object Bitzy {
             return Reply(
                 if (missing <= 0.005) "Yes. Your ${aside.name} set-aside has ${m(aside.saved, data)}, so it's ready. Tap Use it in Goals when you send it. Your jar stays the same."
                 else "Your ${aside.name} set-aside has ${m(aside.saved, data)} of ${m(need, data)}" + (aside.deadlineEpochDay?.let { ", needed ${it.relative()}" } ?: "") + ". " +
-                    (if (s.safe >= missing) "The ${m(missing, data)} still missing fits in Safe to spend (${m(s.safe, data)})."
+                    (if (s.safe >= missing) "The ${m(missing, data)} still missing fits in what you can still spend (${m(s.safe, data)})."
                     else "The ${m(missing, data)} still missing is more than is safe to spend now (${m(max(0.0, s.safe), data)})."),
                 Action.Open("goals", "Open Goals"))
         }
         return Reply(
             when {
-                amount != null && s.safe >= amount -> "Yes. ${m(amount, data)} fits: Safe to spend is ${m(s.safe, data)} ${s.untilText}, after what's due. You'd have about ${m((s.safe - amount) / s.days, data)} a day left."
-                amount != null -> "Not without cutting into what's due. Safe to spend is ${m(max(0.0, s.safe), data)} ${s.untilText}."
+                amount != null && s.safe >= amount -> "Yes. ${m(amount, data)} fits: you can still spend ${m(s.safe, data)} ${s.untilText}, after what's due. You'd have about ${m((s.safe - amount) / s.days, data)} a day left."
+                amount != null -> "Not without cutting into what's due. you can still spend ${m(max(0.0, s.safe), data)} ${s.untilText}."
                 else -> "Up to ${m(max(0.0, s.safe), data)} won't touch what's due ${s.untilText}."
             } + " If you send padala regularly, a Padala set-aside keeps it ready.",
             Action.Open("setaside", "Set aside for padala"))
@@ -1233,7 +1233,7 @@ object Bitzy {
             "You can. Skipping frees ${m(free, data)}: it simply stays in your jar this week. " +
                 "${skippable.joinToString { it.first.name }} would finish about a week later. Nothing to undo, just don't tick them this week." +
                 (if (needed.isNotEmpty()) " ${needed.joinToString { it.first.name }} is needed before your next income, so keep that one." else ""),
-            Action.Open("safe", "See Safe to spend"))
+            Action.Open("safe", "What can I spend?"))
     }
 
     /** "Which expenses should I reduce?" Wants before needs, with the trend. */
@@ -1286,7 +1286,7 @@ object Bitzy {
         }
         val interest = if (p.interestSaved != null) " It has no interest, so it saves time, not money."
             else " Whether it also lowers the interest depends on ${d.name}'s own rules for paying early, so this is an estimate. Check with them first."
-        val fit = if (s.safe >= amount) " It fits: Safe to spend is ${m(s.safe, data)}." else " Careful: Safe to spend is ${m(max(0.0, s.safe), data)}, so it would cut into what's due."
+        val fit = if (s.safe >= amount) " It fits: you can still spend ${m(s.safe, data)}." else " Careful: you can still spend ${m(max(0.0, s.safe), data)}, so it would cut into what's due."
         return Reply(effect + interest + fit + (if (named == null && open.size > 1) " (I picked ${d.name}, your costliest loan.)" else ""),
             Action.Open("payplan", "Open repayment plan"))
     }
@@ -1304,7 +1304,7 @@ object Bitzy {
                 s.short > 0 -> "You're ${m(s.short, data)} short for what's due by ${day.pretty()}."
                 else -> "Yes. Until ${day.pretty()}: ${m(s.safe, data)} safe to spend$dues, about ${m(s.perDay, data)} a day."
             } + incomeNote,
-            Action.Open("safe", "See Safe to spend"))
+            Action.Open("safe", "What can I spend?"))
     }
 
     /** "What about next month?" Dues are known; income and spending are estimates and say so. */

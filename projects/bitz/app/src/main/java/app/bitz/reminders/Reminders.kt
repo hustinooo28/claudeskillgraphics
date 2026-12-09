@@ -28,7 +28,9 @@ import app.bitz.data.money
 import app.bitz.data.relative
 import app.bitz.data.today
 import app.bitz.data.recap
-import app.bitz.data.upcoming
+import app.bitz.data.dueNotice
+import app.bitz.data.savingsNotice
+import app.bitz.data.inQuietHours
 import app.bitz.data.nextIncome
 import app.bitz.data.checkOffs
 import app.bitz.data.isForToday
@@ -132,33 +134,33 @@ class DueWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, p
         val pi = PendingIntent.getActivity(
             ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        // Quiet at night: this runs every 12 hours, so one of each day's two runs is always in the day.
+        if (inQuietHours(LocalDateTime.now().hour) || !d.settings.onboarded) return Result.success()
         if (d.settings.remindersOn) dues(ctx, d, prefs, pi)
         if (d.settings.alertsOn) alert(ctx, d, prefs, pi)
         return Result.success()
     }
 
     private fun dues(ctx: Context, d: AppData, prefs: android.content.SharedPreferences, pi: PendingIntent) {
-        val items = d.upcoming(withinDays = d.settings.remindDaysBefore)
-        if (items.isEmpty()) return
-        // At most one reminder per day.
+        // At most one reminder per day; what it says (late first, what "I paid" does) comes from dueNotice.
         if (prefs.getLong("last", -1) == today()) return
-        val cur = d.settings.currency
-        val total = items.sumOf { it.amount }
-        val lines = items.take(6).map { "${it.title} · ${money(it.amount, cur)} · ${it.epochDay.relative()}" }
-        val first = items.first()
-        val n = NotificationCompat.Builder(ctx, Reminders.CHANNEL)
+        val notice = d.dueNotice(d.settings.remindDaysBefore) ?: return
+        val lines = notice.lines + listOfNotNull(notice.buttonNote)
+        val b = NotificationCompat.Builder(ctx, Reminders.CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_bitz)
-            .setContentTitle("${items.size} payment${if (items.size > 1) "s" else ""} coming up · ${money(total, cur)}")
-            .setContentText(lines.first())
+            .setContentTitle(notice.title)
+            .setContentText(notice.lines.first())
             .setStyle(NotificationCompat.InboxStyle().also { s -> lines.forEach { s.addLine(it) } })
             .setContentIntent(Reminders.openApp(ctx, "pay", 11))
             .setAutoCancel(true)
-            // The nearest one can be ticked off right here: it's recorded as paid from the jar, like ✓ on Home.
-            .addAction(0, "I paid ${first.title}", Reminders.button(ctx, 21, NotifAction.PAID) {
+        // The nearest one can be ticked off right here, only when the jar covers it: it's recorded as paid
+        // from the jar, like ✓ on Home, and the note above says what that leaves.
+        notice.payable?.let { first ->
+            b.addAction(0, "I paid ${money(first.amount, d.settings.currency, false)}", Reminders.button(ctx, 21, NotifAction.PAID) {
                 putExtra("kind", first.kind.name); putExtra("ref", first.refId); putExtra("due", first.epochDay); putExtra("index", first.installmentIndex); putExtra("id", 1001)
             })
-            .build()
-        NotificationManagerCompat.from(ctx).notify(1001, n)
+        }
+        NotificationManagerCompat.from(ctx).notify(1001, b.build())
         prefs.edit().putLong("last", today()).apply()
     }
 
@@ -215,6 +217,21 @@ class MorningWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
                 .build()
             NotificationManagerCompat.from(ctx).notify(1004, n)
             prefs.edit().putLong("payday-last", now).apply()
+        }
+        // A goal's planned amount is due today. Not on a payday morning (one nudge is enough).
+        val savings = d.savingsNotice(now)
+        if (savings != null && d.settings.savingsNudgeOn && d.settings.onboarded && Reminders.allowed(ctx) &&
+            prefs.getLong("payday-last", -1) != now && prefs.getLong("save-last", -1) != now) {
+            val n = NotificationCompat.Builder(ctx, Reminders.ALERTS)
+                .setSmallIcon(R.drawable.ic_stat_bitz)
+                .setContentTitle(savings.title)
+                .setContentText(savings.lines.first())
+                .setStyle(NotificationCompat.BigTextStyle().bigText(savings.lines.first()))
+                .setContentIntent(Reminders.openApp(ctx, "home", 16))
+                .setAutoCancel(true)
+                .build()
+            NotificationManagerCompat.from(ctx).notify(1006, n)
+            prefs.edit().putLong("save-last", now).apply()
         }
         Reminders.scheduleDaily(ctx, "bitz-morning", 8, 5, MorningWorker::class.java, ExistingWorkPolicy.APPEND_OR_REPLACE)
         return Result.success()

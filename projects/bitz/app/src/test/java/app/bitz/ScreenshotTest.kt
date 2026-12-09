@@ -71,7 +71,7 @@ class ScreenshotTest {
             CartItem(id = "c5", name = "Plushie", emoji = "🧸", epochDay = t),
             CartItem(id = "old", name = "Cap", emoji = "🧢", price = 450.0, epochDay = weekStartOf(t) - 3),
         ),
-        settings = Settings(onboarded = true, tutorialSeen = true, bestStreak = 9, checkIns = (1L..4L).map { t - it }, unlocked = listOf("star", "heart"), designsOn = listOf("star", "heart")),
+        settings = Settings(onboarded = true, tutorialSeen = true, tipsSeen = true, bestStreak = 9, checkIns = (1L..4L).map { t - it }, unlocked = listOf("star", "heart"), designsOn = listOf("star", "heart")),
     )
 
     private val ui = Ui(go = {}, back = {}, sheet = {}, toast = {})
@@ -93,8 +93,8 @@ class ScreenshotTest {
     /** The whole Home, top to bottom, on a very tall screen. */
     @Config(qualifiers = "w393dp-h2900dp-xxhdpi")
     @Test fun homeFull() = shot("01c-home-full") { HomeScreen(sample) }
-    @Test fun homeStreakPage() = shot("01d-home-stack-streak") { HomeScreen(sample, stackCard = 1) }
-    @Test fun homeWeekPage() = shot("01e-home-stack-week") { HomeScreen(sample, stackCard = 2) }
+    @Test fun homeStreakPage() = shot("01d-home-stack-streak") { HomeScreen(sample, stackCard = 0) }
+    @Test fun homeWeekPage() = shot("01e-home-stack-week") { HomeScreen(sample, stackCard = 1) }
     @Test fun homeCart() = shot("01f-home-cart") { HomeScreen(sample, stagePage = 1) }
     @Test fun homeCartEmpty() = shot("01g-home-cart-empty") { HomeScreen(sample.copy(cart = emptyList()), stagePage = 1) }
     @Test fun addToCart() = shot("40-add-to-cart-receipt") { app.bitz.data.Repo.setForPreview(sample); col { AddToCartForm(sample) } }
@@ -183,6 +183,19 @@ class ScreenshotTest {
 
     @Test fun welcome() = shot("00-welcome") { Welcome() }
     @Test fun tour() = shot("00a-tour") { Tutorial {} }
+    /** Before Android's permission prompt: what Bitz would send. */
+    @Test fun welcomeReminders() = shot("00b-welcome-reminders") { Welcome(startStep = 3) }
+    /** The first-time walkthrough of Home, on its first tip. */
+    @Test fun homeTips() = shot("00c-home-tips") {
+        androidx.compose.foundation.layout.Box { AppShell(sample); CoachMarks(homeTips) {} }
+    }
+    /** A small phone (320 × 640): nothing important cut off. */
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    @Test fun homeSmall() = shot("01h-home-small") { AppShell(sample) }
+    /** A brand-new user: an empty jar and the first steps. */
+    @Test fun homeNew() = shot("01i-home-new") {
+        AppShell(AppData(schema = 3, settings = Settings(onboarded = true, tutorialSeen = true, tipsSeen = true)))
+    }
 
     private fun wizard(name: String, step: Int) = shot(name) {
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) {

@@ -617,7 +617,7 @@ private fun TodayStreakAction(data: AppData, feel: FeelHandle, ui: app.bitz.Ui, 
             if (Repo.checkIn()) { feel.coin(); ui.toast("All done. Streak kept!"); close() } else feel.error()
         }
         else -> {
-            Text("Check off today's \"Did you do these?\" first.", style = MaterialTheme.typography.bodyMedium, color = extra.muted,
+            Text("Finish \"To do today\" on Home first.", style = MaterialTheme.typography.bodyMedium, color = extra.muted,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
             GhostButton("Show me today's list", Modifier.fillMaxWidth()) { close(); ui.go(Route.Home) }

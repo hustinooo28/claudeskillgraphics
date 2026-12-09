@@ -94,7 +94,7 @@ private fun BalanceContent(d: AppData) {
         )
         Text(
             if (sts.short > 0) "${money(sts.short, cur, false)} short for what's due"
-            else "Safe to spend ${money(sts.safe, cur, false)} · ${money(sts.perDay, cur, false)}/day",
+            else "Can still spend ${money(sts.safe, cur, false)} · ${money(sts.perDay, cur, false)}/day",
             style = TextStyle(color = soft, fontSize = 11.sp),
         )
         Spacer(GlanceModifier.defaultWeight())
@@ -238,7 +238,7 @@ private fun QuickContent(d: AppData) {
                 Spacer(GlanceModifier.width(6.dp))
                 Text(
                     last?.let { "Saved ${it.note.ifBlank { it.category }} ${money(it.amount, cur, false)} ✓" }
-                        ?: if (sts.short > 0) "${money(sts.short, cur, false)} short for what's due" else "Safe to spend ${money(sts.safe, cur, false)}",
+                        ?: if (sts.short > 0) "${money(sts.short, cur, false)} short for what's due" else "Can still spend ${money(sts.safe, cur, false)}",
                     style = TextStyle(color = c(Color.White), fontSize = 13.sp, fontWeight = FontWeight.Bold), maxLines = 1,
                     modifier = GlanceModifier.defaultWeight(),
                 )

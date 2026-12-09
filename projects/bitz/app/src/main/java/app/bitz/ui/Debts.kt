@@ -35,14 +35,14 @@ fun DebtsScreen(data: AppData) {
             val sum = remember(data) { data.debtSummary() }
             // A plain card: the orange hero is kept for the jar and safe to spend.
             BCard(radius = 28.dp, padding = 20.dp) {
-                Text("Left to pay", style = MaterialTheme.typography.bodyMedium, color = extra.muted)
+                Text("Debt left to pay", style = MaterialTheme.typography.bodyMedium, color = extra.muted)
                 MoneyText(sum.remaining, cur, MaterialTheme.typography.displayLarge, decimals = false, modifier = Modifier.padding(top = 4.dp))
                 if (sum.openLoans == 0) Text(if (thisMonth == 0.0) "No loans yet. Add one and Bitz plans the rest."
                     else "${money(thisMonth, cur, false)} in bills before ${monthEnd().pretty()}", style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 else {
                     Spacer(Modifier.height(12.dp))
-                    Bar(sum.principalProgress, MaterialTheme.colorScheme.primary, height = 8.dp)
-                    Text("${money(sum.principalRepaid, cur, false)} of ${money(sum.principal, cur, false)} principal repaid · ${(sum.principalProgress * 100).toInt()}%",
+                    Bar(sum.progress, MaterialTheme.colorScheme.primary, height = 8.dp)
+                    Text("${money(sum.repaid, cur, false)} of ${money(sum.total, cur, false)} paid · ${(sum.progress * 100).toInt()}%",
                         style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp))
                     sum.next?.let { n ->
                         val late = n.epochDay < today()
@@ -128,7 +128,7 @@ private fun DebtCard(d: Debt, cur: String, onClick: () -> Unit) {
         }
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Principal repaid", style = MaterialTheme.typography.labelMedium, color = extra.muted, modifier = Modifier.weight(1f))
+            Text("Borrowed amount paid back", style = MaterialTheme.typography.labelMedium, color = extra.muted, modifier = Modifier.weight(1f))
             Text("${money(d.principalRepaid(), cur, false)} of ${money(d.principal, cur, false)}", style = MaterialTheme.typography.labelMedium)
         }
         Bar(principalP, MaterialTheme.colorScheme.primary, Modifier.padding(top = 5.dp), height = 6.dp)
@@ -158,11 +158,11 @@ fun DebtDetailScreen(data: AppData, id: String) {
         }
         item {
             BCard(radius = 28.dp, padding = 20.dp) {
-                Eyebrow("Left to pay")
+                Eyebrow("Debt left to pay")
                 Text(money(d.remaining(), cur), style = MaterialTheme.typography.displayMedium)
                 Spacer(Modifier.height(10.dp))
                 Bar(if (d.principal > 0) (d.principalRepaid() / d.principal).toFloat() else 0f, MaterialTheme.colorScheme.primary)
-                Text("${money(d.principalRepaid(), cur, false)} of ${money(d.principal, cur, false)} principal repaid",
+                Text("${money(d.principalRepaid(), cur, false)} of the ${money(d.principal, cur, false)} borrowed paid back",
                     style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp))
                 Spacer(Modifier.height(12.dp))
                 Row {
