@@ -29,22 +29,46 @@ object Bitzy {
         data class Pay(val item: DueItem) : Action { override val label get() = "Pay from jar" }
         data class Open(val where: String, override val label: String) : Action
         data class UsePayPlan(val plan: PayPlan) : Action { override val label get() = "Use this plan" }
+        /** Same as ticking it on Home: pays the loan/bill or fills the goal from the jar. */
+        data class Check(val item: CheckOff) : Action {
+            override val label get() = if (item.kind == CheckOff.Kind.GOAL) "Yes, I saved it" else "Yes, I paid it"
+        }
     }
 
     data class Reply(val text: String, val action: Action? = null, val chips: List<String> = emptyList())
 
     val starters = listOf(
-        "How much can I spend this week?", "Why am I running out of money?", "Will my money last until payday?",
-        "How much should I save every month?", "Spent 150 on lunch", "Can I afford ₱2,000 shoes?",
-        "What's due this week?", "Plan my loans in 6 months", "When will I reach my goal?", "How am I doing this month?",
+        "Is there something I should pay?", "How much did I spend today?", "How much can I spend this week?",
+        "Why am I running out of money?", "Will my money last until payday?", "How much should I save every month?",
+        "Did I repay something?", "How much do I owe?", "How much have I saved?", "Spent 150 on lunch",
+        "Can I afford ₱2,000 shoes?", "Plan my loans in 6 months", "When will I reach my goal?", "How am I doing this month?",
     )
 
-    private enum class Intent { PAYPLAN, HOW_MUCH, WHY, WEEK, LAST, HELP, SPEND, INCOME, SAVE, AFFORD, TODAY, GOAL_WHEN, DUE, MONTH, JAR, TIPS, PLAN, THANKS, UNKNOWN }
+    /** Starter questions that fit this person's data right now, most useful first. */
+    fun suggestions(data: AppData, now: Long = today()): List<String> {
+        val out = ArrayList<String>()
+        if (data.checkOffs(now).isNotEmpty()) out += "Is there something I should pay?"
+        out += "How much did I spend today?"
+        out += "How much can I spend this week?"
+        if (data.debts.any { !it.isCleared() }) { out += "How much do I owe?"; out += "Did I repay something?" }
+        if (data.goals.isNotEmpty()) out += "How much have I saved?"
+        out += listOf("Will my money last until payday?", "Why am I running out of money?", "How much should I save every month?")
+        return out.distinct()
+    }
+
+    private enum class Intent { SPENT, PAID, TODO, MARK, OWE, SAVED, PAYPLAN, HOW_MUCH, WHY, WEEK, LAST, HELP, SPEND, INCOME, SAVE, AFFORD, TODAY, GOAL_WHEN, DUE, MONTH, JAR, TIPS, PLAN, THANKS, UNKNOWN }
 
     fun reply(input: String, data: AppData, now: Long = today()): Reply {
-        val t = normalize(input)
+        val t = fixTypos(normalize(input))
         val amount = amountIn(t)
-        return when (intentOf(t, amount)) {
+        val mark = if (amount == null || markWords(t)) payableFor(t, data, now) else null
+        return when (intentOf(t, amount, mark != null && markWords(t))) {
+            Intent.SPENT -> spent(t, data, now)
+            Intent.PAID -> paid(t, data, now)
+            Intent.TODO -> toDo(data, now)
+            Intent.MARK -> markPaid(mark!!, data)
+            Intent.OWE -> owe(data, now)
+            Intent.SAVED -> saved(data, now)
             Intent.PAYPLAN -> payPlan(t, data, now)
             Intent.HELP -> help(data)
             Intent.THANKS -> Reply(pick(now, "Anytime! Bit by bit.", "Walang anuman! Keep filling that jar.", "You got this."), chips = listOf("How much can I spend today?"))
@@ -63,10 +87,7 @@ object Bitzy {
             Intent.JAR -> jar(data)
             Intent.TIPS -> tips(data, now)
             Intent.PLAN -> plan(data)
-            Intent.UNKNOWN -> Reply(
-                "I didn't quite get that. I can log money in or out, plan your week, check if you can afford something, and track goals and dues.",
-                chips = starters.take(4),
-            )
+            Intent.UNKNOWN -> unknown(t, data, now)
         }
     }
 
@@ -92,8 +113,26 @@ object Bitzy {
         if (w.contains(' ')) t.contains(w) else Regex("\\b${Regex.escape(w)}\\b").containsMatchIn(t)
     }
 
-    private fun intentOf(t: String, amount: Double?): Intent = when {
+    private fun intentOf(t: String, amount: Double?, mark: Boolean): Intent = when {
         has(t, "thanks", "thank you", "salamat", "ty") -> Intent.THANKS
+        // Asking about the past comes before "how much can I spend": "how much did I spend today?"
+        amount == null && has(t, "did i spend", "did i spent", "have i spent", "i spent", "i've spent", "ive spent", "spent so far",
+            "much spent", "did i use", "nagastos", "gastos ko", "what did i buy", "my spending", "where did i spend", "did i waste",
+            "much have i spent", "i spend today", "i spend yesterday", "i spend this", "i spend last") &&
+            !has(t, "can i", "should i", "pwede") -> Intent.SPENT
+        amount == null && has(t, "did i pay", "did i repay", "have i paid", "have i repaid", "did i already pay", "paid already",
+            "repaid", "nabayaran", "nagbayad ba", "bayad na ba", "did i settle", "what did i pay", "my payments", "did i pay anything",
+            "payments so far", "paid so far") -> Intent.PAID
+        mark -> Intent.MARK
+        has(t, "should i pay", "should pay", "need to pay", "have to pay", "what to pay", "what do i pay", "anything to pay", "something to pay",
+            "what should i do", "to do", "todo", "to-do", "dapat bayaran", "kailangan bayaran", "what's next", "whats next", "what now",
+            "anything due", "pay next", "pay first", "pending", "what do i need", "is there something", "is there anything", "unpaid",
+            "hindi pa bayad", "di pa bayad") -> Intent.TODO
+        amount == null && has(t, "how much do i owe", "how much i owe", "total debt", "my debt", "my debts", "utang ko", "magkano utang",
+            "how much debt", "do i owe", "owe in total", "how much is left on my loans", "left to pay", "debt free", "debt-free", "loan-free") &&
+            !has(t, "plan", "in ", "within", "by ") -> Intent.OWE
+        amount == null && has(t, "how much have i saved", "how much did i save", "have i saved", "my savings", "total savings", "naipon",
+            "ipon ko", "saved so far", "how much i saved", "how much is saved", "how are my goals", "my goals") -> Intent.SAVED
         has(t, "afford", "kaya ko ba", "kaya ba", "can i buy", "should i buy", "pwede ba bumili", "can i get") && amount != null -> Intent.AFFORD
         has(t, "why am i running out", "running out of money", "why am i broke", "where does my money go", "where did my money go",
             "where is my money going", "why no money", "bakit ubos", "bakit wala na", "bakit laging ubos", "saan napunta", "naubos") -> Intent.WHY
@@ -141,6 +180,247 @@ object Bitzy {
         val m = Regex("\\b(?:on|for|sa|para sa)\\s+([a-z][a-z0-9 '\\-]{1,30})").find(t) ?: return ""
         return m.groupValues[1].replace(Regex("\\b(today|kanina|yesterday|kahapon|lang|po)\\b"), "").trim()
             .replaceFirstChar { it.uppercase() }
+    }
+
+    // ---------- typos ----------
+
+    /** Words Bitzy listens for. An unknown word one letter away from exactly one of these is read as it. */
+    private val vocab: Set<String> by lazy {
+        (listOf(
+            "did", "spend", "spent", "spending", "today", "yesterday", "week", "month", "last", "this", "pay", "paid", "repay",
+            "repaid", "owe", "loan", "loans", "bill", "bills", "due", "save", "saved", "saving", "savings", "goal", "goals",
+            "afford", "money", "payday", "allowance", "salary", "budget", "should", "something", "anything", "have", "what",
+            "when", "why", "where", "running", "jar", "balance", "income", "plan", "payment", "payments", "installment",
+            "debt", "utang", "ipon", "gastos", "nagastos", "bayaran", "need", "next", "tips", "help", "enough", "until",
+            "thanks", "much", "already", "there", "pending", "unpaid", "reach", "summary", "forecast", "spare",
+        ) + categoryWords.values.flatten().filter { ' ' !in it }).toSet()
+    }
+    /** Ordinary words that must never be "corrected" into one of the above (will → bill, day → pay). */
+    private val known = setOf(
+        "i", "a", "an", "the", "my", "me", "you", "your", "it", "is", "am", "are", "was", "be", "do", "does", "can", "will",
+        "would", "could", "to", "for", "on", "in", "of", "and", "or", "so", "any", "get", "got", "buy", "new", "all", "by",
+        "with", "from", "at", "not", "no", "yes", "ok", "okay", "how", "day", "days", "say", "way", "may", "fill", "feel",
+        "sa", "ang", "ng", "ko", "ba", "na", "po", "lang", "ako", "mo", "kung", "pa", "ka", "si", "ni", "and", "much", "more",
+        "less", "too", "now", "out", "per", "each", "every", "still", "yet", "if", "but", "just", "want", "like", "know",
+        "go", "use", "used", "make", "made", "one", "two", "far", "left", "many", "who", "which", "that", "then", "than",
+        "some", "same", "time", "times", "times", "well", "good", "bad", "lot", "lots", "kaya", "wala", "meron", "ito",
+    )
+
+    private fun close(a: String, b: String): Boolean {
+        if (kotlin.math.abs(a.length - b.length) > 1) return false
+        // Damerau–Levenshtein distance ≤ 1.
+        val n = a.length; val m = b.length
+        val d = Array(n + 1) { IntArray(m + 1) }
+        for (i in 0..n) d[i][0] = i
+        for (j in 0..m) d[0][j] = j
+        for (i in 1..n) for (j in 1..m) {
+            val c = if (a[i - 1] == b[j - 1]) 0 else 1
+            d[i][j] = minOf(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c)
+            if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) d[i][j] = minOf(d[i][j], d[i - 2][j - 2] + 1)
+        }
+        return d[n][m] <= 1
+    }
+
+    /** "how much fid i spend" → "how much did i spend". Leaves amounts, names and anything ambiguous alone. */
+    internal fun fixTypos(t: String): String = t.split(' ').joinToString(" ") { w ->
+        if (w.length < 3 || w in vocab || w in known || w.any { it.isDigit() } || !w.all { it.isLetter() }) w
+        else vocab.filter { close(w, it) }.singleOrNull() ?: w
+    }
+
+    // ---------- periods and names ----------
+
+    internal data class Span(val label: String, val from: Long, val to: Long, val prevFrom: Long, val prevTo: Long)
+
+    internal fun spanIn(t: String, now: Long): Span? {
+        val mon = weekStart(now)
+        val ms = monthStart(now); val lms = monthStart(addMonths(now, -1))
+        val dom = now - ms
+        return when {
+            has(t, "yesterday", "kahapon") -> Span("yesterday", now - 1, now - 1, now - 2, now - 2)
+            has(t, "last week", "nakaraang linggo", "past week") -> Span("last week", mon - 7, mon - 1, mon - 14, mon - 8)
+            has(t, "last month", "nakaraang buwan", "past month") -> Span("last month", lms, ms - 1, monthStart(addMonths(now, -2)), lms - 1)
+            has(t, "this month", "month", "buwan", "monthly") -> Span("this month", ms, now, lms, minOf(lms + dom, ms - 1))
+            has(t, "this week", "week", "linggo", "weekly") -> Span("this week", mon, now, mon - 7, now - 7)
+            has(t, "today", "ngayon", "kanina", "so far") -> Span("today", now, now, now - 7, now - 7)
+            else -> null
+        }
+    }
+
+    private val nameNoise = setOf("loan", "loans", "plan", "bill", "bills", "the", "on", "my", "for", "and", "of", "to", "installment", "fund", "pay", "later", "card")
+
+    /** Words of a loan, bill or goal name that someone would actually type ("SPayLater", "Netflix", "phone"). */
+    private fun nameWords(name: String) = normalize(name).split(' ', '-', '/').filter { it.length >= 3 && it !in nameNoise } +
+        listOf(normalize(name).replace(" ", "")).filter { it.length >= 4 }
+
+    private fun markWords(t: String) = has(t, "paid", "nagbayad", "binayaran", "i paid", "i already paid", "already paid", "i've paid", "ive paid", "just paid",
+        "nagbayad na", "bayad na", "nabayaran ko", "paid off", "i settled", "settled", "paid my", "paid the", "paid na")
+
+    /** The loan or bill named in [t], as a check-off for its next payment. */
+    private fun payableFor(t: String, data: AppData, now: Long): CheckOff? {
+        val open = data.checkOffs(now).filter { it.kind != CheckOff.Kind.GOAL }
+        open.firstOrNull { c -> nameWords(c.name).any { has(t, it) } }?.let { return it }
+        for (d in data.debts) {
+            if (nameWords(d.name).none { has(t, it) }) continue
+            val sched = d.schedule()
+            val i = sched.firstOrNull { !it.paid } ?: continue
+            return CheckOff("loan:${d.id}:${i.index}", CheckOff.Kind.LOAN, d.id, i.index, d.name, i.amount,
+                "Did you pay ${d.name}?", "Due ${i.dueEpochDay.pretty()}", i.dueEpochDay < now, i.dueEpochDay)
+        }
+        for (b in data.bills) {
+            if (b.done || nameWords(b.name).none { has(t, it) }) continue
+            return CheckOff("bill:${b.id}:${b.dueEpochDay}", CheckOff.Kind.BILL, b.id, -1, b.name, b.amount,
+                "Did you pay ${b.name}?", "Due ${b.dueEpochDay.pretty()}", b.dueEpochDay < now, b.dueEpochDay)
+        }
+        return null
+    }
+
+    private fun spentIn(data: AppData, from: Long, to: Long, category: String? = null) = data.txns.filter {
+        it.type == TxnType.OUT && it.epochDay in from..to && it.category !in notSpending && (category == null || it.category == category)
+    }
+
+    // ---------- answers about what already happened ----------
+
+    private fun spent(t: String, data: AppData, now: Long): Reply {
+        val span = spanIn(t, now) ?: Span("today", now, now, now - 7, now - 7)
+        val cat = categoryOf(t)?.takeIf { c -> !has(t, "bills") || c == "Bills" }
+        val list = spentIn(data, span.from, span.to, cat)
+        val total = list.sumOf { it.amount }
+        val what = if (cat != null) " on ${cat.lowercase()}" else ""
+        val loanPaid = data.txns.filter { it.type == TxnType.OUT && it.category == "Loan payment" && it.epochDay in span.from..span.to }.sumOf { it.amount }
+        val chips = listOf("How much can I spend this week?", "Why am I running out of money?")
+        if (total == 0.0) return Reply(
+            "You haven't logged any spending$what ${span.label}." +
+                (if (span.label == "today") " A no-spend day so far. Nice!" else "") +
+                (if (loanPaid > 0) " (${m(loanPaid, data)} went to loans, which I count separately.)" else "") +
+                "\nIf you did spend, tell me like \"spent 85 on jeep\".",
+            chips = chips,
+        )
+        val lines = mutableListOf("You spent ${m(total, data)}$what ${span.label} across ${list.size} ${if (list.size == 1) "entry" else "entries"}.")
+        if (cat == null) {
+            val byCat = list.groupBy { it.category }.mapValues { (_, v) -> v.sumOf { it.amount } }.entries.sortedByDescending { it.value }
+            if (byCat.size > 1) lines += "Most went to " + byCat.take(3).joinToString(", ") { "${it.key} ${m(it.value, data)}" } + "."
+        }
+        val big = list.maxByOrNull { it.amount }!!
+        if (list.size > 1) lines += "Biggest: ${big.note.ifBlank { big.category }}, ${m(big.amount, data)} (${big.epochDay.ago()})."
+        val before = spentIn(data, span.prevFrom, span.prevTo, cat).sumOf { it.amount }
+        if (before > 0) {
+            val pct = ((total - before) / before * 100).toInt()
+            val vs = when (span.label) { "today" -> "the same day last week"; "yesterday" -> "the day before"; "this week" -> "the same days last week"
+                "this month" -> "the same days last month"; else -> "the one before" }
+            lines += when {
+                pct >= 10 -> "That's $pct% more than $vs (${m(before, data)})."
+                pct <= -10 -> "That's ${-pct}% less than $vs (${m(before, data)}). Nice!"
+                else -> "About the same as $vs."
+            }
+        }
+        if (loanPaid > 0) lines += "Not counting ${m(loanPaid, data)} paid to loans."
+        return Reply(lines.joinToString(" "), Action.Open("analysis", "See where it went"), chips)
+    }
+
+    private fun paid(t: String, data: AppData, now: Long): Reply {
+        // A named loan: "did I pay SPayLater?"
+        data.debts.firstOrNull { d -> nameWords(d.name).any { has(t, it) } }?.let { d ->
+            val sched = d.schedule()
+            val done = sched.count { it.paid }
+            val next = sched.firstOrNull { !it.paid }
+            val last = data.txns.filter { it.category == "Loan payment" && it.note.startsWith(d.name) }.maxByOrNull { it.epochDay }
+            val head = when {
+                next == null -> "Yes, ${d.name} is fully paid. All ${sched.size} payments done."
+                done == 0 -> "Not yet. No payments on ${d.name} are marked paid."
+                else -> "You've paid $done of ${sched.size} on ${d.name}" + (last?.let { ", the last one ${it.epochDay.ago()} (${m(it.amount, data)})" } ?: "") + "."
+            }
+            val tail = next?.let { " Next: ${m(it.amount, data)}, " + if (it.dueEpochDay < now) "late since ${it.dueEpochDay.pretty()}." else "due ${it.dueEpochDay.relative()}." } ?: ""
+            val action = next?.let { Action.Check(CheckOff("loan:${d.id}:${it.index}", CheckOff.Kind.LOAN, d.id, it.index, d.name, it.amount, "", "", it.dueEpochDay < now, it.dueEpochDay)) }
+            return Reply(head + tail, action?.takeIf { next.dueEpochDay <= now + 14 }, listOf("Is there something I should pay?", "How much do I owe?"))
+        }
+        val billNames = data.bills.map { it.name }.toSet()
+        val from = now - 30
+        val pays = data.txns.filter { it.type == TxnType.OUT && it.epochDay in from..now && (it.category == "Loan payment" || it.note in billNames) }
+            .sortedByDescending { it.epochDay }
+        val todo = data.checkOffs(now).filter { it.kind != CheckOff.Kind.GOAL }
+        val parts = mutableListOf<String>()
+        parts += if (pays.isEmpty()) "I don't see any loan or bill payments in the last 30 days."
+        else "In the last 30 days you paid ${m(pays.sumOf { it.amount }, data)}:\n" +
+            pays.take(4).joinToString("\n") { "• ${it.note.substringBefore(" · ").ifBlank { it.category }}: ${m(it.amount, data)} (${it.epochDay.ago()})" }
+        parts += if (todo.isEmpty()) "Nothing else is due this week." else
+            "Still to pay this week:\n" + todo.take(3).joinToString("\n") { "• ${it.name}: ${m(it.amount, data)}, ${it.sub.substringBefore(" · ").replaceFirstChar { c -> c.lowercase() }}" }
+        return Reply(parts.joinToString("\n"), todo.firstOrNull()?.let { Action.Check(it) },
+            todo.drop(1).take(2).map { "I paid ${it.name}" } + "How much do I owe?")
+    }
+
+    private fun toDo(data: AppData, now: Long): Reply {
+        val all = data.checkOffs(now)
+        if (all.isEmpty()) {
+            val next = data.upcoming(60).firstOrNull()
+            return Reply("You're all caught up: nothing due this week and this week's goal money is in." +
+                (next?.let { " Next up: ${it.title}, ${m(it.amount, data)} ${it.epochDay.relative()}." } ?: ""),
+                chips = listOf("How much can I spend this week?", "How much have I saved?"))
+        }
+        val pays = all.filter { it.kind != CheckOff.Kind.GOAL }
+        val goals = all.filter { it.kind == CheckOff.Kind.GOAL }
+        val lines = mutableListOf<String>()
+        if (pays.isNotEmpty()) lines += "To pay (${m(pays.sumOf { it.amount }, data)}):\n" +
+            pays.joinToString("\n") { "• ${it.name}: ${m(it.amount, data)}, ${it.sub.substringBefore(" · ").replaceFirstChar { c -> c.lowercase() }}" }
+        if (goals.isNotEmpty()) lines += "To save this week:\n" + goals.joinToString("\n") { "• ${it.name}: ${m(it.amount, data)}" }
+        val total = all.sumOf { it.amount }
+        lines += if (data.jar.balance >= total) "Your jar (${m(data.jar.balance, data)}) covers all of it. Did you already do the first one?"
+        else "Your jar has ${m(data.jar.balance, data)}, so pay what's due first and save the rest when money comes in."
+        return Reply(lines.joinToString("\n"), Action.Check(all.first()),
+            all.drop(1).take(3).map { if (it.kind == CheckOff.Kind.GOAL) "Save ${it.amount.toLong()} to ${it.name}" else "I paid ${it.name}" })
+    }
+
+    private fun markPaid(c: CheckOff, data: AppData): Reply = Reply(
+        "${c.name}: ${m(c.amount, data)}" + (c.day?.let { if (c.late) ", late since ${it.pretty()}" else ", due ${it.relative()}" } ?: "") +
+            ". Tap below and I'll mark it paid and take ${m(c.amount, data)} out of your jar." +
+            (if (data.jar.balance < c.amount) " Heads up: your jar only has ${m(data.jar.balance, data)}." else ""),
+        Action.Check(c), listOf("Is there something I should pay?"),
+    )
+
+    private fun owe(data: AppData, now: Long): Reply {
+        val open = data.debts.filter { !it.isCleared() }
+        if (open.isEmpty()) return Reply("You don't owe anything that I know of. If you have a loan or pay-later plan, add it and I'll plan it.",
+            Action.Open("newloan", "Add a loan"))
+        val total = open.sumOf { it.remaining() }
+        val lines = mutableListOf("You owe ${m(total, data)} across ${open.size} ${if (open.size == 1) "loan" else "loans"}:")
+        open.sortedByDescending { it.remaining() }.take(4).forEach { d ->
+            val n = d.nextDue()
+            lines += "• ${d.name}: ${m(d.remaining(), data)} left" + (n?.let { ", next ${m(it.amount, data)} ${if (it.dueEpochDay < now) "late" else it.dueEpochDay.relative()}" } ?: "")
+        }
+        val sim = data.activePaySim(now)
+        lines += when {
+            sim?.doneDay != null -> "With your repayment plan you're loan-free by ${sim.doneDay.pretty()}."
+            else -> open.mapNotNull { d -> d.schedule().lastOrNull()?.dueEpochDay }.maxOrNull()?.let { "On the lenders' schedules you're done by ${it.pretty()}. A repayment plan can show a faster way." } ?: ""
+        }
+        return Reply(lines.filter { it.isNotBlank() }.joinToString("\n"), Action.Open("payplan", "Open repayment plan"), listOf("Did I repay something?", "Is there something I should pay?"))
+    }
+
+    private fun saved(data: AppData, now: Long): Reply {
+        if (data.goals.isEmpty()) return Reply("You don't have a goal yet. Start one and I'll suggest how much to put in each week around your loans.",
+            Action.Open("newgoal", "Start a goal"))
+        val total = data.goals.sumOf { it.saved }
+        val week = data.goals.sumOf { it.savedThisWeek(now) }
+        val ms = monthStart(now)
+        val month = data.goals.sumOf { g -> g.history.filter { it.epochDay in ms..now }.sumOf { it.amount } }
+        val lines = mutableListOf("You've saved ${m(total, data)} in your goals (${m(week, data)} this week, ${m(month, data)} this month).")
+        data.goals.sortedByDescending { it.saved / it.target }.take(4).forEach { g ->
+            val pct = (g.saved / g.target * 100).toInt().coerceAtMost(100)
+            lines += "• ${g.name}: ${m(g.saved, data)} of ${m(g.target, data)} ($pct%)" + when (g.pace().pace) {
+                Pace.BEHIND -> ", a bit behind"; Pace.AHEAD -> ", ahead of plan"; Pace.DONE -> ", done!"; else -> ""
+            }
+        }
+        val next = data.checkOffs(now).firstOrNull { it.kind == CheckOff.Kind.GOAL }
+        return Reply(lines.joinToString("\n"), next?.let { Action.Check(it) }, listOf("How much should I save every month?", "When will I reach my goal?"))
+    }
+
+    private fun unknown(t: String, data: AppData, now: Long): Reply {
+        val chips = when {
+            has(t, "pay", "paid", "bayad", "bayaran", "repay", "due") -> listOf("Is there something I should pay?", "Did I repay something?", "How much do I owe?")
+            has(t, "spend", "spent", "gastos", "bought", "buy") -> listOf("How much did I spend today?", "How much can I spend this week?", "Why am I running out of money?")
+            has(t, "save", "saved", "ipon", "goal", "goals") -> listOf("How much have I saved?", "How much should I save every month?", "When will I reach my goal?")
+            has(t, "loan", "loans", "utang", "debt", "owe") -> listOf("How much do I owe?", "Plan my loans in 6 months", "Did I repay something?")
+            else -> suggestions(data, now).take(4)
+        }
+        return Reply("I'm not sure I got that. Did you mean one of these?", chips = chips)
     }
 
     // ---------- answers ----------

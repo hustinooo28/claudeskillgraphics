@@ -44,7 +44,6 @@ fun HomeScreen(data: AppData) {
     val ui = LocalUi.current
     val cur = data.settings.currency
     val due = data.upcoming(withinDays = 14)
-    val plan = remember(data) { data.weeklyPlan() }
     val feel = rememberFeel()
     var hidden by rememberSaveable { mutableStateOf(false) }
     val jar = data.jar
@@ -103,21 +102,21 @@ fun HomeScreen(data: AppData) {
                 SoftButton("Take out", Icons.Outlined.Remove, Modifier.weight(1f)) { ui.sheet(Sheet.AddTxn(TxnType.OUT)) }
             }
         }
+        item { CheckOffCard(data, Modifier.padding(top = 24.dp).rise(2)) }
         item { GetStarted(data, Modifier.padding(top = 20.dp).rise(2)) }
         item { SummaryCard(data, Modifier.padding(top = 20.dp).rise(2)) }
-        item {
-            SectionHeader("This week", "Plan") { ui.go(Route.Plan) }
-            WeekCard(plan, cur, Modifier.rise(3)) { ui.go(Route.Plan) }
-        }
-        item { CheckUp(data, Modifier.padding(top = 22.dp).rise(3), limit = 2) { ui.go(Route.Plan) } }
+        // One tip at a time on Home; the full check-up and the weekly plan live on the Plan tab.
+        item { CheckUp(data, Modifier.padding(top = 22.dp).rise(3), limit = 1) { ui.go(Route.Plan) } }
 
-        item { SectionHeader("Coming up", if (due.size > 3) "See all" else null) { ui.go(Route.Debts) } }
+        // Anything due within a week is already in "Did you do these?" above.
+        val later = due.filter { it.epochDay > today() + 7 }
+        if (due.isEmpty() || later.isNotEmpty()) item { SectionHeader(if (due.isEmpty()) "Coming up" else "Later", if (later.size > 3) "See all" else null) { ui.go(Route.Debts) } }
         if (due.isEmpty()) item {
             EmptyNote("Nothing due in the next 2 weeks", "Add a loan or bill and Bitz will plan your weekly set-asides and remind you before it's due.",
                 "Add a loan") { ui.sheet(Sheet.EditDebt()) }
-        } else item {
+        } else if (later.isNotEmpty()) item {
             ListCard(modifier = Modifier.rise(4)) {
-                due.take(3).forEachIndexed { i, d ->
+                later.take(3).forEachIndexed { i, d ->
                     if (i > 0) Hairline(56.dp)
                     DueRow(d, cur) { ui.sheet(Sheet.Pay(d)) }
                 }

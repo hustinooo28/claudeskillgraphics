@@ -1,0 +1,104 @@
+# Brief for another AI: suggest what Bitz should do next
+
+Copy everything below the line into another AI assistant.
+
+---
+
+You are a senior product designer and personal-finance expert. Help me decide what to build next for my Android app, **Bitz**. Read the whole brief before you answer.
+
+## What Bitz is
+
+Bitz is a budgeting app for people in the Philippines: students on an allowance, young employees, freelancers and gig workers. Many of them juggle "pay later" plans (SPayLater, GGives, Home Credit), small loans and money owed to family.
+
+The idea: **your money is a glass jar.** You add money when it comes in and take it out when you spend. The coins fall and tumble with real physics, and you can tilt the phone to move them. Goals have their own small jars. Everything is typed in by hand. Bitz does not connect to GCash, banks or shops (there's no official read-only API for that, and we refuse to scrape or ask for passwords).
+
+It's native Kotlin + Jetpack Compose (minSdk 26), about 3 MB, offline-first. Data is encrypted on the phone with AES-256-GCM via the Android Keystore. There's no account, no server, no ads, no analytics. The only network call is an update check against a JSON file on GitHub.
+
+## Where we are (version 1.3.0)
+
+**Home**
+- Jar balance and the jar itself, then **Add funds** and **Take out** buttons.
+- **"Did you do these?"**: a list of what's due this week and this week's goal amounts, e.g. "Did you pay SPayLater? ₱1,000 · due in 3 days" and "Did you save for Phone? ₱500". Tapping ✓ moves the money: the goal gets it, or the installment or bill is marked paid, and the amount leaves the jar. Tap ✓ again to undo; tap the words to change the amount.
+- A one-time "Get started" checklist, a week/month summary (money in, spent, saved, budget left, paid to loans, due in 7 days, a forecast sentence), one top tip from the check-up, bills due later, and recent entries.
+
+**Plan tab**
+- This week's plan: what to save, what to pay, spend per day.
+- The full check-up: ranked insights such as late payments, "you may run short before payday", a budget at 80%, spending 25% above last week, an emergency-fund suggestion and goals falling behind. Each has one action button.
+
+**Goals tab**
+- Each goal is a jar. Adding a goal is a 4-step guide (what for, how much, how fast, make it yours).
+- The "how fast" step suggests an easy, steady or fastest pace from what's really free after living costs, bills and loan payments. When a loan is expensive, it suggests the easy pace until the loan is done, then moves that money to the goal.
+
+**Loans**
+- Adding a loan is a guide with one question per step and tap-to-pick answers.
+- The **repayment plan** turns all loans into one weekly amount. You choose "when do you want to be loan-free?" (Comfortable / 3 months / 6 months / 1 year). It pays the most expensive loan first, keeps within income minus living costs, bills and a 5% cushion, and warns when a due date is at risk.
+
+**Activity and analysis**
+- Search, filters, and entries that repeat weekly or monthly (a repeating expense becomes a bill, repeating income becomes pay).
+- Budgets per category, daily, weekly or monthly, with rollover and a limit suggested from past spending.
+- A "Your money" screen with:
+  - a forecast chart to payday
+  - this week or month against the same days last time, by category
+  - habits
+  - "things that repeat" (subscriptions not yet added as bills)
+  - unusual spending
+
+**Bitzy, the assistant**
+- Rules-based and on-device. Not a language model, so every number is computed, never guessed.
+- It understands English, Filipino and Taglish and corrects small typos.
+- It logs entries ("spent 85 on jeep").
+- It answers questions such as:
+  - "how much can I spend this week?"
+  - "how much did I spend today?"
+  - "why am I running out of money?"
+  - "will my money last until payday?"
+  - "how much should I save every month?"
+  - "can I afford a ₱2,000 pair of shoes?"
+  - "is there something I should pay?"
+  - "did I repay something?"
+  - "I paid SPayLater"
+  - "how much do I owe?"
+  - "how much have I saved?"
+  - "plan my loans in 6 months"
+- Its answers can carry one button ("Yes, I paid it", "Save it", "Use this plan"). Nothing changes until the user taps it.
+
+**Also in the app**
+- Money alerts: local notifications, at most one a day, can be turned off.
+- Due-date reminders.
+- Home-screen widgets.
+- Streaks that unlock coin designs.
+- Photo coins.
+- A coin-flip greeting when the app opens.
+
+## Rules any suggestion must follow
+
+1. **Three taps or fewer** for common actions.
+2. **No unnecessary typing.** Use suggestions, defaults and automation.
+3. **One screen, one purpose.** Don't crowd screens.
+4. **Show what matters.** Actionable information beats decorative charts.
+5. **Never make users guess.** Every button, icon, notification and error says what it does.
+6. **Simple beats feature-heavy.** An app people keep using beats a clever one they abandon. If a suggestion adds complexity, say what it replaces or removes.
+7. **Security and privacy:**
+   - Never ask for or store GCash MPINs, OTPs or Shopee/TikTok passwords.
+   - No screen scraping, no logging in on the user's behalf, no reading notifications or SMS.
+   - Use only official partner APIs or read-only OAuth, if one ever exists.
+   - No selling or sharing data. Analytics only if opt-in and anonymised.
+   - Never send identifiable financial data to an outside AI service without explicit consent.
+   - No API keys or secrets inside the APK.
+8. **Stay realistic.** Don't invent APIs, partnerships or legal requirements. When you're unsure, say so and tell me what to verify.
+9. **No receipt scanner for now.**
+
+## What I want from you
+
+1. **The 5 most useful features to add next**, ranked by how much they'd help a typical user stick to a budget and get out of debt. For each, give:
+   - The problem it solves, in one sentence, from the user's point of view.
+   - How it works, in the fewest taps, with the exact words on screen.
+   - Where it lives (which screen), and what it replaces or simplifies so the app doesn't get heavier.
+   - How to build it on-device in Kotlin/Compose with the data we already have: jar, entries, goals with deposit history, loans with installment schedules, bills, budgets and the income profile.
+   - Effort: small, medium or large.
+   - What would tell us it works (a usage signal we could measure on the phone, opt-in only).
+2. **3 things to remove, merge or hide**, if you think any part of the app works against the rules above.
+3. **10 more questions Bitzy should understand.** For each: the exact phrasing (include Taglish), the answer it should give from the data, and the one button it should offer.
+4. **The single biggest risk** that would make users stop using Bitz after two weeks, and how to prevent it.
+
+Be specific to the Philippines: allowance and payday cycles (15th/30th), pay-later culture, sari-sari spending, load and data, padala and family obligations. Answer in plain English with short sentences. No hype.

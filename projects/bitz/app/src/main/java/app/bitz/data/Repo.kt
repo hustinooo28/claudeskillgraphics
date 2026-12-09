@@ -181,6 +181,50 @@ object Repo {
         if (fromJar) nd.toJar(-real) else nd
     }
 
+    /**
+     * Home's one-tap check-off: the goal gets the money, or the installment/bill is marked paid,
+     * and the amount leaves the jar. Returns what changed so [undoCheckOff] can restore it.
+     */
+    fun checkOff(c: CheckOff, amount: Double = c.amount): CheckUndo? {
+        var undo: CheckUndo? = null
+        update { d ->
+            when (c.kind) {
+                CheckOff.Kind.GOAL -> {
+                    val g = d.goals.find { it.id == c.refId } ?: return@update d
+                    undo = CheckUndo(goal = g, fromJar = amount)
+                    d.copy(goals = d.goals.map { if (it.id == g.id) it.copy(saved = it.saved + amount, history = it.history + Deposit(today(), amount)) else it })
+                        .toJar(-amount)
+                }
+                CheckOff.Kind.LOAN -> {
+                    val debt = d.debts.find { it.id == c.refId } ?: return@update d
+                    val sched = debt.schedule()
+                    val inst = sched.getOrNull(c.index)?.takeIf { !it.paid } ?: return@update d
+                    val t = Txn(epochDay = today(), amount = inst.amount, type = TxnType.OUT, category = "Loan payment",
+                        note = "${debt.name} · ${c.index + 1}/${sched.size}")
+                    undo = CheckUndo(debt = debt, txnId = t.id, fromJar = inst.amount)
+                    d.copy(debts = d.debts.map { if (it.id == debt.id) it.copy(paid = (it.paid + c.index).distinct()) else it },
+                        txns = listOf(t) + d.txns).toJar(-inst.amount)
+                }
+                CheckOff.Kind.BILL -> {
+                    val b = d.bills.find { it.id == c.refId } ?: return@update d
+                    val t = Txn(epochDay = today(), amount = b.amount, type = TxnType.OUT, category = b.category, note = b.name)
+                    undo = CheckUndo(bill = b, txnId = t.id, fromJar = b.amount)
+                    d.copy(bills = d.bills.map { if (it.id == b.id) it.next() else it }, txns = listOf(t) + d.txns).toJar(-b.amount)
+                }
+            }
+        }
+        return undo
+    }
+
+    fun undoCheckOff(u: CheckUndo) = update { d ->
+        d.copy(
+            goals = u.goal?.let { g -> d.goals.map { if (it.id == g.id) g else it } } ?: d.goals,
+            debts = u.debt?.let { x -> d.debts.map { if (it.id == x.id) x else it } } ?: d.debts,
+            bills = u.bill?.let { b -> d.bills.map { if (it.id == b.id) b else it } } ?: d.bills,
+            txns = u.txnId?.let { id -> d.txns.filter { it.id != id } } ?: d.txns,
+        ).toJar(u.fromJar)
+    }
+
     fun setCoinSlot(index: Int, slot: CoinSlot) = settings { s ->
         val list = s.coinSlots.toMutableList().apply { while (size < 3) add(CoinSlot()) }
         list[index] = slot

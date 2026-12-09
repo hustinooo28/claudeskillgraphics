@@ -58,6 +58,6 @@ class BitzyTest {
     @Test fun unknownIsHonest() {
         val r = Bitzy.reply("what's the capital of peru", data, now)
         assertNull(r.action)
-        assertTrue(r.text.contains("didn't"))
+        assertTrue(r.text.contains("not sure"))
     }
 }

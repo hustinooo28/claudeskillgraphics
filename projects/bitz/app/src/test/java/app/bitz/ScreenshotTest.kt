@@ -164,6 +164,17 @@ class ScreenshotTest {
             SummaryCard(sample); CheckUp(sample, limit = 3) {}
         }
     }
+    @Test fun checkOffs() = shot("23-home-check-offs") {
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(20.dp)) {
+            CheckOffCard(sample, preview = mapOf(sample.checkOffs().last().key to 1.0))
+        }
+    }
+    @Test fun bitzyPay() = shot("24-bitzy-what-to-pay") {
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(20.dp)) {
+            val r = app.bitz.assistant.Bitzy.reply("is there something i should pay?", sample)
+            androidx.compose.material3.Text(r.text + "\n\n[" + r.action?.label + "]  " + r.chips.joinToString(" · "))
+        }
+    }
     @Test fun analysis() = shot("19-your-money") { AnalysisScreen(sample) }
     @Test fun budgets() = shot("20-budgets") { BudgetsScreen(sample) }
     @Test fun activity() = shot("21-activity") { ActivityScreen(sample) }

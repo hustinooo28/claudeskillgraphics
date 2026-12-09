@@ -113,8 +113,26 @@ fun BitzyScreen(data: AppData) {
                 feel.success()
                 "Plan saved: ${money(a.plan.weekly, cur, false)} a week. It's in This week and Loans."
             }
+            is Bitzy.Action.Check -> {
+                val c = a.item
+                val live = Repo.data.value
+                if (live.jar.balance + 0.005 < c.amount) {
+                    feel.error()
+                    when (c.kind) {
+                        CheckOff.Kind.GOAL -> ui.sheet(Sheet.Contribute(c.refId, amount = c.amount))
+                        CheckOff.Kind.LOAN -> ui.sheet(Sheet.Pay(DueItem(DueKind.DEBT, c.refId, c.name, "", c.amount, c.day ?: today(), installmentIndex = c.index)))
+                        CheckOff.Kind.BILL -> ui.sheet(Sheet.Pay(DueItem(DueKind.BILL, c.refId, c.name, "", c.amount, c.day ?: today())))
+                    }
+                    "Your jar has ${money(live.jar.balance, cur, false)}, so I opened it for you to change the amount."
+                } else if (Repo.checkOff(c) == null) "That one's already done."
+                else {
+                    if (c.kind == CheckOff.Kind.GOAL) { feel.play(Feel.Kind.SAVE); "Saved ${money(c.amount, cur, false)} to ${c.name}." }
+                    else { feel.coin(); "Marked ${c.name} paid. ${money(c.amount, cur, false)} out of your jar." }
+                }
+            }
             is Bitzy.Action.Open -> {
                 when (a.where) {
+                    "newloan" -> ui.sheet(Sheet.EditDebt())
                     "profile" -> ui.sheet(Sheet.EditProfile)
                     "newgoal" -> ui.sheet(Sheet.EditGoal())
                     "plan" -> ui.go(Route.Plan)
@@ -146,8 +164,10 @@ fun BitzyScreen(data: AppData) {
             if (typing) item(key = "typing") { TypingBubble() }
         }
         // Starter chips + input.
+        // Only questions not already offered under the latest answer, so nothing shows twice.
+        val offered = lines.lastOrNull()?.takeIf { !it.fromUser }?.chips?.take(4).orEmpty()
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Bitzy.starters.forEach { s -> SuggestionChip(s) { send(s) } }
+            Bitzy.suggestions(data).filter { it !in offered }.forEach { s -> SuggestionChip(s) { send(s) } }
         }
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
@@ -205,7 +225,7 @@ private fun Bubble(l: ChatLine, latest: Boolean, onAction: () -> Unit, onChip: (
                             .background(Palette.Gradient).padding(horizontal = 16.dp, vertical = 9.dp))
                 }
             }
-            if (latest && l.chips.isNotEmpty() && l.action == null) {
+            if (latest && l.chips.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { l.chips.take(4).forEach { SuggestionChip(it) { onChip(it) } } }
             }
