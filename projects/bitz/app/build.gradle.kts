@@ -22,8 +22,28 @@ android {
         applicationId = "app.bitz"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.4.1"
+        versionCode = 13
+        versionName = "1.5.0"
+    }
+
+    // Two versions of the same app (same id, same features):
+    // - github: downloaded from GitHub; updates itself from GitHub releases.
+    // - play:   for the Play Store. Play installs the updates, so the self-updater isn't in it
+    //           (Play's rules don't allow apps to install updates from anywhere else). It has the
+    //           optional one-time "Support Bitz" purchase through Google Play Billing.
+    flavorDimensions += "store"
+    productFlavors {
+        create("github") {
+            dimension = "store"
+            isDefault = true
+            buildConfigField("boolean", "SELF_UPDATE", "true")
+            buildConfigField("boolean", "SUPPORT_PURCHASE", "false")
+        }
+        create("play") {
+            dimension = "store"
+            buildConfigField("boolean", "SELF_UPDATE", "false")
+            buildConfigField("boolean", "SUPPORT_PURCHASE", "true")
+        }
     }
 
     signingConfigs {
@@ -52,7 +72,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
@@ -78,6 +98,10 @@ dependencies {
     implementation("androidx.core:core-splashscreen:1.0.1")
     // Installs the baseline profiles shipped with Compose so scrolling/animations are smooth from first launch.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    // Play version only: the optional one-time "Support Bitz" purchase.
+    "playImplementation"("com.android.billingclient:billing:8.3.0")
+    // Billing pulls in Fragment 1.1 via Play services; the permission request needs 1.3+.
+    "playImplementation"("androidx.fragment:fragment:1.8.5")
 
     // Screenshot tests (render screens on the JVM, no emulator needed)
     testImplementation("junit:junit:4.13.2")

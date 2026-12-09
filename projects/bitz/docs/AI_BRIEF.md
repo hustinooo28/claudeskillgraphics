@@ -14,7 +14,10 @@ The idea: **your money is a glass jar.** You add money when it comes in and take
 
 It's native Kotlin + Jetpack Compose (minSdk 26), about 3 MB, offline-first. Data is encrypted on the phone with AES-256-GCM via the Android Keystore. There's no account, no server, no ads, no analytics. The only network call is an update check against a JSON file on GitHub.
 
-## Where we are (version 1.4.1)
+## Where we are (version 1.5.0)
+
+**1.5.0:** two builds of the same app: a GitHub version (self-updates from GitHub) and a Play Store version (no self-updater, no internet permission, optional one-time "Support Bitz" purchase through Play Billing that unlocks nothing). See docs/PLAY_STORE.md.
+
 
 **New in 1.4.0** (the rest of this section describes what 1.3.x already had):
 - **Safe to spend** under the balance: jar − payments due before the next income (late ones included) − what's left of essential budgets for those days − this week's goal and set-aside amounts. Expected income is never counted; estimated paydays are labelled; stale records trigger a warning. Home, Plan, Analysis, the widget, the check-up and Bitzy all use this one number.

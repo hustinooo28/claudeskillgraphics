@@ -148,7 +148,8 @@ fun SettingsScreen(data: AppData) {
                 Hairline()
                 ListRow("How Bitz handles your data", "English & Filipino", leading = { IconBadge(Icons.Outlined.Policy) }) { showPrivacy = true }
             }
-            Text("No account and no sign-in. Your data is encrypted on this phone and never sent anywhere. Bitz only goes online to check GitHub for updates.",
+            Text("No account and no sign-in. Your data is encrypted on this phone and never sent anywhere. " +
+                if (app.bitz.BuildConfig.SELF_UPDATE) "Bitz only goes online to check GitHub for updates." else "Bitz doesn't go online at all.",
                 style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 8.dp))
         }
         item {
@@ -161,7 +162,12 @@ fun SettingsScreen(data: AppData) {
                 GhostButton("Restore", Modifier.weight(1f)) { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }
             }
         }
-        item {
+        if (app.bitz.BuildConfig.SUPPORT_PURCHASE) item {
+            SectionHeader("Support Bitz")
+            SupportCard(s.supporter)
+        }
+        // The Play version gets its updates from Google Play.
+        if (app.bitz.BuildConfig.SELF_UPDATE) item {
             SectionHeader("Updates")
             UpdateSettings(s.autoUpdate) { v -> Repo.settings { it.copy(autoUpdate = v) } }
         }
@@ -171,7 +177,7 @@ fun SettingsScreen(data: AppData) {
                 Image(painterResource(R.drawable.bitz_coin), null, Modifier.size(48.dp))
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text("Bitz ${remember { app.bitz.update.Updater.currentVersion(ctx) }}", style = MaterialTheme.typography.titleMedium)
+                    Text("Bitz ${app.bitz.BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)
                     Text("Fill your jar, bit by bit.", style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 }
             }
@@ -234,4 +240,41 @@ fun PrivacySummary(onClose: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = onClose) { Text(if (fil) "Sige" else "Got it") } },
     )
+}
+
+/**
+ * The optional one-time purchase. It says plainly that nothing is locked, shows Play's own price,
+ * and turns into a thank-you once bought (restored automatically on a new phone).
+ */
+@Composable
+private fun SupportCard(supporter: Boolean) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val state by app.bitz.support.Support.state.collectAsState()
+    LaunchedEffect(Unit) { app.bitz.support.Support.connect(ctx) }
+    BCard {
+        if (supporter || state == app.bitz.support.SupportState.Thanks) {
+            Text("Thank you for supporting Bitz ♥", style = MaterialTheme.typography.titleSmall)
+            Text("It helps keep Bitz free, with no ads and no tracking, for everyone.",
+                style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 4.dp))
+            return@BCard
+        }
+        Text("Bitz is free, with no ads and no tracking.", style = MaterialTheme.typography.titleSmall)
+        Text("If it helps you, you can support it with a one-time purchase. Nothing is locked: every feature stays free either way.",
+            style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+        when (val st = state) {
+            is app.bitz.support.SupportState.Ready -> PrimaryButton("Support Bitz · ${st.price}", Modifier.fillMaxWidth()) {
+                ctx.findActivity()?.let { app.bitz.support.Support.buy(it) }
+            }
+            app.bitz.support.SupportState.Loading -> Text("Checking Google Play…", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            app.bitz.support.SupportState.Pending -> Text("Waiting for your payment to go through. Thank you!", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            is app.bitz.support.SupportState.Failed -> Text(st.message, style = MaterialTheme.typography.bodySmall, color = extra.negative)
+            else -> Text("Not available right now. It needs the Google Play Store on this phone.", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+        }
+    }
+}
+
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

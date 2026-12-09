@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
                 if (s.blockScreenshots) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             }
-            LaunchedEffect(s.autoUpdate) { if (s.autoUpdate) app.bitz.update.Updater.check(applicationContext, manual = false) }
+            LaunchedEffect(s.autoUpdate) { if (BuildConfig.SELF_UPDATE && s.autoUpdate) app.bitz.update.Updater.check(applicationContext, manual = false) }
             BitzTheme(s.theme) {
                 Box(Modifier.fillMaxSize()) {
                     AppShell(data)

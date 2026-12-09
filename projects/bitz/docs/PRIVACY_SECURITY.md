@@ -290,3 +290,8 @@ Status: ✅ built in v1.0 · 🟡 partial · ⏳ to do · 🖥 only needed with 
 - **Your stats** (Settings) and capture timing are worked out from your records on the phone and stored inside the same encrypted file. They are never sent anywhere.
 - **Evening recap** is off by default. When on, it's a local notification built on the phone; nothing leaves the device.
 - **Bitz records, it doesn't pay.** Recording a payment or an allocation changes only your own records. Bitz never moves real money.
+
+## Play Store version (1.5.0)
+
+- The Play version has **no internet permission**. It never checks GitHub; Google Play installs updates.
+- The optional **Support Bitz** purchase goes through Google Play Billing. Bitz never sees card, GCash or other payment details; Google Play only tells the app whether the purchase was made, and Bitz stores a single "supporter" flag in its encrypted file. Nothing in the app is locked behind it.

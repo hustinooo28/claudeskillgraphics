@@ -1,6 +1,6 @@
 {
-  "version": "1.4.1",
+  "version": "1.5.0",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "9b6f7fb4b309cfb60837a572c62f35a1c00cfb2a61a7382382af247bb983553f",
-  "notes": "The launch coin flip is back. Safe to spend: one honest number under your balance, after what's due before payday, your essentials and this week's saving. Faster spending entry, Set aside for padala and fees, a payday split, a clearer Loans tab, an optional evening recap, and Bitzy answers more everyday questions."
+  "sha256": "1d311340890f6d97c7a2841a37f5cb5ef3ef75f0976d764939acebc04b28b139",
+  "notes": "Ready for the Play Store: Bitz now comes in a GitHub version (this one, updates itself) and a Play Store version. Nothing changes for you. The launch coin flip is back, plus everything from 1.4: Safe to spend, faster entry, Set aside, payday split and a clearer Loans tab."
 }

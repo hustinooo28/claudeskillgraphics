@@ -24,9 +24,9 @@ Bitz is a private, manual budget planner for Android. Your money lives in a glas
 
 ## Install
 
-Version 1.4.1. **[Download Bitz (bitz.apk)](https://github.com/hustinooo28/claudeskillgraphics/raw/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk)**. It runs on Android 8.0 or newer.
+Version 1.5.0. **[Download Bitz (bitz.apk)](https://github.com/hustinooo28/claudeskillgraphics/raw/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk)**. It runs on Android 8.0 or newer.
 
-SHA-256: `9b6f7fb4b309cfb60837a572c62f35a1c00cfb2a61a7382382af247bb983553f` · signing certificate SHA-256: `d3c1753ad9b4bb0e61b2c0bff7ed7bf64f1bfed4104cf003c2ca0ef730631d5e`
+SHA-256: `1d311340890f6d97c7a2841a37f5cb5ef3ef75f0976d764939acebc04b28b139` · signing certificate SHA-256: `d3c1753ad9b4bb0e61b2c0bff7ed7bf64f1bfed4104cf003c2ca0ef730631d5e`
 
 1. Open the link on your phone and download `bitz.apk`.
 2. Open the file. If Android asks, allow your browser or Files app to "install unknown apps".
@@ -34,7 +34,11 @@ SHA-256: `9b6f7fb4b309cfb60837a572c62f35a1c00cfb2a61a7382382af247bb983553f` · s
 
 Bitz needs no other app, no account and no server. Everything runs on the phone.
 
-## Updates
+## Two versions: GitHub and Play Store
+
+The same app is built two ways. The **GitHub version** (`release/bitz.apk`, the download above) updates itself from GitHub. The **Play Store version** (`release/bitz-play.aab`) gets its updates from Google Play, so it has no self-updater and no internet permission at all; Play's rules don't allow an app from Play to install updates from anywhere else. Only the Play version offers the optional one-time **Support Bitz** purchase (Settings → Support Bitz), which unlocks nothing: every feature is free in both. Steps for publishing on Play: [docs/PLAY_STORE.md](docs/PLAY_STORE.md).
+
+## Updates (GitHub version)
 
 Bitz updates itself from GitHub. It reads `release/latest.json` in this repo (on `main` and on the development branch) and any [GitHub Releases](https://github.com/hustinooo28/claudeskillgraphics/releases) tagged `bitz-v*`, then takes the newest version.
 
@@ -45,7 +49,7 @@ Bitz updates itself from GitHub. It reads `release/latest.json` in this repo (on
 
 Your data stays in place across updates.
 
-**Publishing an update (no CI needed):** build a signed APK, replace `release/bitz.apk`, and bump `version` and `sha256` in `release/latest.json`.
+**Publishing an update (no CI needed):** build a signed APK (`assembleGithubRelease`), replace `release/bitz.apk`, and bump `version` and `sha256` in `release/latest.json`.
 
 **Publishing an update with CI:**
 
@@ -130,8 +134,9 @@ See [docs/PRIVACY_SECURITY.md](docs/PRIVACY_SECURITY.md) for the design notes an
 Requires JDK 17 and the Android SDK (API 35).
 
 ```sh
-./gradlew assembleRelease          # app/build/outputs/apk/release/app-release.apk
-./gradlew testDebugUnitTest        # unit tests (plans, physics, Bitzy) + screenshots (Robolectric/Roborazzi) into screenshots/
+./gradlew assembleGithubRelease    # GitHub version: app/build/outputs/apk/github/release/app-github-release.apk
+./gradlew bundlePlayRelease        # Play Store version: app/build/outputs/bundle/playRelease/app-play-release.aab
+./gradlew testGithubDebugUnitTest  # unit tests (plans, physics, Bitzy) + screenshots (Robolectric/Roborazzi) into screenshots/
 ```
 
 To sign with your own key, create a git-ignored `keystore.properties` next to `settings.gradle.kts`:

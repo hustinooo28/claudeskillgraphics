@@ -230,6 +230,8 @@ data class Settings(
     val alertsOn: Boolean = true,
     /** Optional evening recap of today's spending. Off unless the user turns it on. */
     val recapOn: Boolean = false,
+    /** Bought the optional "Support Bitz" (Play version). A thank-you only: nothing is locked without it. */
+    val supporter: Boolean = false,
 )
 
 @Serializable
