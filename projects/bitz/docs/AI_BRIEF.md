@@ -184,3 +184,17 @@ Testers said Bitz felt "like a multiple-choice test". 1.11 gives each task a cle
   cart picture or what was spent (`streakArchive()`, data/StreakArchive.kt, read from the records).
   Tapping a day opens its receipt, which covers that day and that week. The old streak calendar card
   is gone.
+
+## 1.12.0: updates inside the app, a new streak screen, your own loan amount
+
+- In-app updates (GitHub build only: `app/src/github`). Bitz downloads the APK to its cache with
+  progress. It checks the published SHA-256 and checks that the APK is Bitz, is newer and is signed
+  with the installed app's key. Then it installs through `PackageInstaller`, and Android shows its
+  own confirm screen (`InstallResult`). The GitHub manifest adds `REQUEST_INSTALL_PACKAGES`; the
+  Play build doesn't have it. Nothing about the user is sent.
+- The streak screen leads with one big animated flame, the day count in large type, this week as a
+  row of days (kept days next to each other join into one pill with ticks: `streakWeek`, `keptRuns`)
+  and one line of encouragement. The month archive of day cards is below it.
+- The repayment plan has "Choose my amount" with the keypad. Gentle, Balanced and Fastest are
+  quick picks, and you see the loan-free date (or missed due dates) as you type. An amount above
+  what Bitz thinks your income carries gets a warning but can still be saved: the user decides.

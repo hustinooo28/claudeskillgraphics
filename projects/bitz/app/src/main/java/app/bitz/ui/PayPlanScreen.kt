@@ -29,7 +29,7 @@ private val frames = listOf<Pair<Int?, String>>(null to "Comfortable pace", 3 to
  * there for those who want them, folded away for everyone else.
  */
 @Composable
-fun PayPlanScreen(data: AppData) {
+fun PayPlanScreen(data: AppData, chooseOwn: Boolean = false) {
     val ui = LocalUi.current
     val feel = rememberFeel()
     val cur = data.settings.currency
@@ -59,6 +59,8 @@ fun PayPlanScreen(data: AppData) {
     // The amount is typed and shown per day / per payday; stored per week.
     var each by remember { mutableStateOf(every.of(saved?.weekly ?: first?.weekly ?: presets.balanced).plain()) }
     var tune by remember { mutableStateOf(false) }
+    // "Choose my own amount": the keypad, right under the answer.
+    var own by remember { mutableStateOf(chooseOwn) }
     var payDay by remember { mutableIntStateOf(saved?.payDay ?: DEFAULT_PAY_DAY) }
     var weeks by remember { mutableStateOf(false) }
     val w = every.weekly(each.toAmount())
@@ -108,9 +110,44 @@ fun PayPlanScreen(data: AppData) {
                 Text("${money(paidSoFar, cur, false)} paid of ${money(total, cur, false)}", style = MaterialTheme.typography.bodySmall,
                     color = extra.muted, modifier = Modifier.padding(top = 6.dp))
                 Spacer(Modifier.height(14.dp))
-                Text(if (isSaved) "✓ This is your plan" else if (saved != null) "Changed · your plan is ${per(saved.weekly)}" else "Not saved yet",
-                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clip(CircleShape).background(extra.tint).padding(horizontal = 12.dp, vertical = 7.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (isSaved) "✓ This is your plan" else if (saved != null) "Changed · your plan is ${per(saved.weekly)}" else "Not saved yet",
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clip(CircleShape).background(extra.tint).padding(horizontal = 12.dp, vertical = 7.dp))
+                    Spacer(Modifier.weight(1f))
+                    Text(if (own) "Done" else "Choose my amount", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clip(CircleShape).pressable { own = !own; feel.select() }.padding(horizontal = 10.dp, vertical = 7.dp))
+                }
+            }
+        }
+
+        // You decide: type what you can pay, and see right away when you'd be done (or what you'd miss).
+        item {
+            AnimatedVisibility(own, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                BCard(Modifier.padding(top = 12.dp), radius = 28.dp, padding = 18.dp) {
+                    AmountDisplay(
+                        each, cur, label = "How much can you pay ${every.each}?",
+                        note = when {
+                            w <= 0 -> "Type an amount"
+                            sim.lateCount > 0 -> "${sim.lateCount} due date${if (sim.lateCount == 1) "" else "s"} would be missed"
+                            sim.doneDay != null -> "Loan-free by ${sim.doneDay!!.pretty()}" + if (overCap) " · more than feels comfortable" else ""
+                            else -> "Not enough to clear your loans"
+                        },
+                        warn = sim.lateCount > 0 || overCap,
+                    )
+                    val picks = listOf("Gentle" to presets.gentle, "Balanced" to presets.balanced, "Fastest" to presets.fastest).distinctBy { it.second }
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                        picks.forEach { (label, v) ->
+                            val on = kotlin.math.abs(v - w) < 0.01
+                            Text("$label ${money(every.of(v), cur, false)}", style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                                color = if (on) extra.onInk else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.clip(CircleShape).background(if (on) extra.ink else extra.panel)
+                                    .pressable { each = every.of(v).plain(); frame = -1; advice = null; feel.select() }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp))
+                        }
+                    }
+                    Keypad({ k -> each = keypadInput(each, k); frame = -1; advice = null }, { each = ""; frame = -1; advice = null })
+                }
             }
         }
 
@@ -169,8 +206,8 @@ fun PayPlanScreen(data: AppData) {
         }
 
         if (overCap) item {
-            ErrorNote("That's more than your income can carry. After daily needs, bills and a ${((data.settings.bufferPct) * 100).toInt()}% buffer, " +
-                "the most is ${money(room!!.cap, cur, false)} a week. Bitz never asks for more than that.", Modifier.padding(top = 12.dp))
+            ErrorNote("That's more than your income comfortably carries. After daily needs, bills and a ${((data.settings.bufferPct) * 100).toInt()}% buffer, " +
+                "Bitz would suggest at most ${money(room!!.cap, cur, false)} a week. You can still choose it: it's your plan.", Modifier.padding(top = 12.dp))
         }
         if (room != null && room.cap <= 0.5) item {
             ErrorNote("Your income doesn't leave room for a weekly plan right now. Pay what's due as it comes, and talk to your lender early about a payment arrangement.",
@@ -212,7 +249,7 @@ fun PayPlanScreen(data: AppData) {
                 FieldLabel("Pay day")
                 ChoiceRow((1..7).toList(), payDay, { weekdayName(it).take(3) }) { payDay = it; feel.select() }
                 Spacer(Modifier.height(12.dp))
-                PrimaryButton(if (saved != null) "Update to ${money(w, cur, false)} every $day" else "Use this plan", Modifier.fillMaxWidth(), enabled = (w > 0 || dues.isEmpty()) && !overCap) {
+                PrimaryButton(if (saved != null) "Update to ${money(w, cur, false)} every $day" else "Use this plan", Modifier.fillMaxWidth(), enabled = w > 0 || dues.isEmpty()) {
                     Repo.setPayPlan(PayPlan(w, strategy, frames.getOrNull(frame)?.first?.let { addMonths(now, it) }, useJar, payDay, saved?.since))
                     feel.success(); ui.toast("Plan saved. It's in This week now.")
                 }
@@ -221,17 +258,9 @@ fun PayPlanScreen(data: AppData) {
 
         // Fine-tuning, folded away.
         item {
-            Disclosure("Fine-tune", "Pick your own amount, or which loan gets extra money", tune) { tune = !tune }
+            Disclosure("Fine-tune", "Which loan gets extra money", tune) { tune = !tune }
             AnimatedVisibility(tune, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                 Column {
-                    Field(each, { each = it; frame = -1; advice = null }, "Amount ${every.each}", number = true, prefix = cur,
-                        supporting = room?.let { "Most that still feels comfortable: ${per(presets.fastest)}" }
-                            ?: "Add what you earn (Settings → You) to see what's comfortable")
-                    FieldLabel("Quick picks")
-                    val picks = listOf("Gentle" to presets.gentle, "Balanced" to presets.balanced, "Fastest" to presets.fastest).distinctBy { it.second }
-                    ChoiceRow(picks, picks.firstOrNull { kotlin.math.abs(it.second - w) < 0.01 }, { "${it.first} ${money(every.of(it.second), cur, false)}" }) {
-                        each = every.of(it.second).plain(); frame = -1; advice = null
-                    }
                     FieldLabel("Extra money goes to")
                     Segmented(Strategy.values().toList(), strategy, { it.label }) { strategy = it; advice = null }
                     Text(strategy.blurb, style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp))

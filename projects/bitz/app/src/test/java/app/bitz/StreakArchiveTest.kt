@@ -67,3 +67,23 @@ class StreakArchiveTest {
         assertEquals("₱2k", shortPesos(200000))
     }
 }
+
+class StreakWeekTest {
+    private fun dots(vararg kept: Boolean) = kept.mapIndexed { i, k -> WeekDot(i.toLong(), k, false, false, false) }
+
+    @Test fun runsJoinNeighbours() {
+        assertEquals(listOf(0..2), keptRuns(dots(true, true, true, false, false, false, false)))
+        assertEquals(listOf(1..1, 3..4, 6..6), keptRuns(dots(false, true, false, true, true, false, true)))
+        assertEquals(emptyList<IntRange>(), keptRuns(dots(false, false, false, false, false, false, false)))
+        assertEquals(listOf(0..6), keptRuns(dots(true, true, true, true, true, true, true)))
+    }
+
+    @Test fun weekIsMondayToSundayAroundToday() {
+        val now = today()
+        val w = AppData(schema = 3, settings = Settings(checkIns = listOf(now))).streakWeek(now)
+        assertEquals(7, w.size)
+        assertEquals(weekStartOf(now), w.first().day)
+        assertTrue(w.single { it.today }.kept)
+        assertTrue(w.filter { it.day > now }.all { it.future && !it.kept })
+    }
+}

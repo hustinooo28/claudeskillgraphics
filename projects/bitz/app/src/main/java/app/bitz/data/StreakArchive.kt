@@ -61,3 +61,28 @@ fun AppData.archiveStart(now: Long = today(), maxMonths: Long = 12): Long {
     val limit = java.time.LocalDate.ofEpochDay(now).minusMonths(maxMonths).withDayOfMonth(1).toEpochDay()
     return maxOf(earliest, limit).coerceAtMost(now)
 }
+
+/** One day in the streak screen's week row. */
+data class WeekDot(val day: Long, val kept: Boolean, val today: Boolean, val future: Boolean, val excused: Boolean)
+
+/** This week, Monday to Sunday, as the streak screen shows it. */
+fun AppData.streakWeek(now: Long = today()): List<WeekDot> {
+    val kept = Streaks.activeDays(this)
+    val start = weekStartOf(now)
+    return (0..6).map { i ->
+        val d = start + i
+        WeekDot(d, d in kept, d == now, d > now, d <= now && d !in kept && d != now && Streaks.excused(this, d))
+    }
+}
+
+/** Runs of kept days next to each other in [week], as index ranges: they're drawn as one pill. */
+fun keptRuns(week: List<WeekDot>): List<IntRange> {
+    val runs = mutableListOf<IntRange>()
+    var s = -1
+    week.forEachIndexed { i, w ->
+        if (w.kept && s < 0) s = i
+        if (!w.kept && s >= 0) { runs += s until i; s = -1 }
+    }
+    if (s >= 0) runs += s until week.size
+    return runs
+}

@@ -20,4 +20,17 @@ class UpdaterTest {
         assertTrue(r.version == "1.2.0" && r.sha == "abc" && r.apkUrl.startsWith("https://"))
         assertTrue(Updater.fromManifest("""{"version":"1.2.0","apk":"http://insecure/bitz.apk"}""") == null)
     }
+
+    @Test fun checksumFile() {
+        val h = "6100bfaf644b0483bb450aea0900d04b48e35d2b9dbc2304b4c44b55a3471ae0"
+        assertTrue(Updater.expectedSha("$h  bitz.apk\n") == h)
+        assertTrue(Updater.expectedSha(h.uppercase()) == h)
+        assertTrue(Updater.expectedSha("not a hash") == null)
+        assertTrue(Updater.expectedSha("") == null)
+    }
+
+    @Test fun fileHash() {
+        val f = java.io.File.createTempFile("bitz", ".bin").apply { writeText("abc"); deleteOnExit() }
+        assertTrue(Updater.sha256(f) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    }
 }

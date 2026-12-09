@@ -43,9 +43,10 @@ Bitz is shared as an APK here on GitHub (`release/bitz.apk`, the download above)
 Bitz updates itself from GitHub. It reads `release/latest.json` in this repo (on `main` and on the development branch) and any [GitHub Releases](https://github.com/hustinooo28/claudeskillgraphics/releases) tagged `bitz-v*`, then takes the newest version.
 
 1. About once a day, Bitz asks GitHub whether a newer `bitz-v*` release exists. It sends nothing about you, and you can switch this off in **Settings → Updates**.
-2. When there is one, a banner appears on Home. Tap it to download.
-3. Bitz checks that the file matches its published SHA-256 and is signed with the same key as your installed copy, then hands it to Android's installer.
-4. The first time, Android asks you to allow Bitz to install apps.
+2. When there is one, a banner appears on Home. Tap **Update**: Bitz downloads it inside the app (no browser) and shows its progress.
+3. Bitz checks that the file matches its published SHA-256 and is signed with the same key as your installed copy, then hands it to Android's installer. You tap Update on Android's screen.
+4. The first time, Android asks you to allow Bitz to install apps. Bitz takes you to that switch and carries on when you come back.
+5. If updating inside Bitz ever fails, Settings → Updates has "Download in the browser instead".
 
 Your data stays in place across updates.
 

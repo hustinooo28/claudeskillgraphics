@@ -97,6 +97,8 @@ class ScreenshotTest {
     @Config(qualifiers = "w393dp-h2200dp-xxhdpi")
     @Test fun streakArchive() = shot("01d-streak-archive") { StreakScreen(sample) }
     @Test fun streakArchiveDark() = shot("01e-streak-archive-dark", dark = true) { StreakScreen(sample) }
+    @Config(qualifiers = "w393dp-h1500dp-xxhdpi")
+    @Test fun planOwnAmount() = shot("05b-plan-choose-amount") { PayPlanScreen(sample, chooseOwn = true) }
     @Test fun flames() = shot("01k-streak-flames") {
         androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.padding(16.dp)) {
             listOf(0, 1, 3, 7, 14, 30, 60, 100).forEach { StreakFlame(it, androidx.compose.ui.Modifier.size(44.dp)) }

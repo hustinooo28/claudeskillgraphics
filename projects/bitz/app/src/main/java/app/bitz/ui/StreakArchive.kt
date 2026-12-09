@@ -10,6 +10,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -40,70 +42,80 @@ import kotlin.math.sin
 
 // ---------- the flame ----------
 
-/** Colours of each flame stage: outer, middle, core. */
-private fun flameColors(level: Int): Triple<Color, Color, Color> = when (level) {
-    0 -> Triple(Color(0xFF9A8F88), Color(0xFFBDB2AA), Color(0xFFE0D6CF))
-    1, 2 -> Triple(Color(0xFFFF7A1A), Color(0xFFFFA53A), Color(0xFFFFE08A))
-    3 -> Triple(Color(0xFFF2541B), Color(0xFFFF8A1F), Color(0xFFFFD45C))
-    4 -> Triple(Color(0xFFE23A12), Color(0xFFFF7A1A), Color(0xFFFFE08A))
-    5 -> Triple(Color(0xFFFF6A1A), Color(0xFF4FA8FF), Color(0xFFE6F4FF))
-    6 -> Triple(Color(0xFF9C3CE0), Color(0xFFFF5FA2), Color(0xFFFFF1F7))
-    else -> Triple(Color(0xFFF2A30F), Color(0xFFFFD23A), Color(0xFFFFFBE6))
+/** A flame's colours: the rim, the inside (top to bottom) and the drop in its heart. */
+private class FlamePaint(val rim: Color, val top: Color, val bottom: Color, val core: Color)
+
+private fun flamePaint(level: Int): FlamePaint = when (level) {
+    0 -> FlamePaint(Color(0xFFD9D4D0), Color(0xFFB9B1AB), Color(0xFFCFC8C2), Color(0xFFF1EEEC))
+    1, 2 -> FlamePaint(Color(0xFFFFC233), Color(0xFFFF6A2B), Color(0xFFFF9A2E), Color(0xFFFFF8EE))
+    3 -> FlamePaint(Color(0xFFFFC233), Color(0xFFF2482A), Color(0xFFFF8A1F), Color(0xFFFFF8EE))
+    4 -> FlamePaint(Color(0xFFFFB21E), Color(0xFFE0301E), Color(0xFFFF7A1A), Color(0xFFFFF3D6))
+    5 -> FlamePaint(Color(0xFFFFC233), Color(0xFF2F7BFF), Color(0xFF66C2FF), Color(0xFFFFFFFF))
+    6 -> FlamePaint(Color(0xFFFF8BC2), Color(0xFF8A2BE2), Color(0xFFD14DFF), Color(0xFFFFFFFF))
+    else -> FlamePaint(Color(0xFFFFE066), Color(0xFFFF9900), Color(0xFFFFC21A), Color(0xFFFFFFFF))
 }
 
-/** A teardrop flame standing on [bottom]; [sway] bends its tip. */
-private fun flamePath(cx: Float, bottom: Float, w: Float, h: Float, sway: Float): Path = Path().apply {
-    val tip = Offset(cx + sway * w * 0.32f, bottom - h)
-    moveTo(cx, bottom)
-    cubicTo(cx - w * 0.62f, bottom - h * 0.02f, cx - w * 0.5f + sway * w * 0.08f, bottom - h * 0.6f, tip.x, tip.y)
-    cubicTo(cx + w * 0.42f + sway * w * 0.18f, bottom - h * 0.56f, cx + w * 0.62f, bottom - h * 0.02f, cx, bottom)
+/**
+ * A round-bottomed flame with its tip curling to one side and a smaller lick on the other
+ * shoulder. [r] is the radius of the round bottom, centred at ([cx], [cy]); [sway] bends the tips.
+ */
+private fun chunkyFlame(cx: Float, cy: Float, r: Float, height: Float, sway: Float): Path = Path().apply {
+    val tipX = cx + r * (0.18f + 0.22f * sway); val tipY = cy - height
+    val lickX = cx - r * (0.78f + 0.08f * sway); val lickY = cy - height * 0.62f
+    moveTo(tipX, tipY)
+    // Right side down to the round bottom.
+    cubicTo(tipX + r * 0.55f, tipY + height * 0.3f, cx + r * 1.02f, cy - r * 0.95f, cx + r, cy)
+    arcTo(androidx.compose.ui.geometry.Rect(cx - r, cy - r, cx + r, cy + r), 0f, 180f, false)
+    // Left side up to the small lick, a dip, then the main tip.
+    cubicTo(cx - r * 1.02f, cy - r * 0.55f, lickX - r * 0.12f, lickY + height * 0.2f, lickX, lickY)
+    cubicTo(lickX + r * 0.25f, lickY + height * 0.12f, cx - r * 0.35f, cy - height * 0.5f, cx - r * 0.2f, cy - height * 0.55f)
+    cubicTo(cx - r * 0.15f, tipY + height * 0.3f, tipX - r * 0.35f, tipY + height * 0.12f, tipX, tipY)
+    close()
+}
+
+/** The drop of light in the flame's heart. */
+private fun drop(cx: Float, cy: Float, r: Float): Path = Path().apply {
+    moveTo(cx, cy - r * 1.7f)
+    cubicTo(cx + r * 0.5f, cy - r * 1.1f, cx + r, cy - r * 0.6f, cx + r, cy)
+    arcTo(androidx.compose.ui.geometry.Rect(cx - r, cy - r, cx + r, cy + r), 0f, 180f, false)
+    cubicTo(cx - r, cy - r * 0.6f, cx - r * 0.5f, cy - r * 1.1f, cx, cy - r * 1.7f)
     close()
 }
 
 /**
- * The streak's flame, drawn and flickering. It grows with the streak ([Flames]): bigger, more
- * layers, then new colours, sparks from the bonfire on. Dimmed when today isn't kept yet.
+ * The streak's flame: chunky and friendly, with a soft shadow, and always moving a little. It grows
+ * with the streak ([Flames]): an ember at 0 days, bigger each stage, sparks from the bonfire on,
+ * then blue, purple and gold. Faded when today isn't kept yet.
  */
 @Composable
 fun StreakFlame(days: Int, modifier: Modifier = Modifier, lit: Boolean = true) {
     val level = Flames.stage(days).level
     val anim = rememberInfiniteTransition(label = "flame")
-    val t by anim.animateFloat(0f, 1f, infiniteRepeatable(tween(if (level == 0) 2600 else 1100, easing = LinearEasing), RepeatMode.Restart), label = "flameT")
-    val (outer, middle, core) = flameColors(level)
+    val t by anim.animateFloat(0f, 1f, infiniteRepeatable(tween(if (level == 0) 2800 else 1400, easing = LinearEasing), RepeatMode.Restart), label = "flameT")
+    val c = flamePaint(level)
     Canvas(modifier.semantics { contentDescription = "${Flames.stage(days).name}, $days-day streak" }) {
         val w = size.width; val h = size.height
         val a = (2 * PI * t).toFloat()
-        val dim = if (lit || level == 0) 1f else 0.55f
-        val scale = when (level) { 0 -> 0.42f; 1 -> 0.62f; 2 -> 0.76f; 3 -> 0.86f; else -> 0.96f }
-        val bottom = h * 0.94f
-        val fh = h * 0.9f * scale
-        val fw = w * 0.74f * (0.75f + 0.25f * scale)
-        val flick = 1f + 0.05f * sin(a * 2) + 0.03f * sin(a * 5)
-        // A warm glow behind a lit flame.
-        if (level > 0) drawCircle(
-            Brush.radialGradient(listOf(middle.copy(alpha = 0.35f * dim), Color.Transparent), Offset(w / 2, bottom - fh * 0.42f), fw * 0.95f),
-            fw * 0.95f, Offset(w / 2, bottom - fh * 0.42f),
-        )
-        if (level == 0) {
-            // An ember: a few warm coals, breathing.
-            val glow = 0.55f + 0.25f * sin(a)
-            drawCircle(Color(0xFFFF7A1A).copy(alpha = 0.18f * glow), w * 0.26f, Offset(w / 2, bottom - h * 0.1f))
-            drawCircle(outer, w * 0.13f, Offset(w * 0.42f, bottom - h * 0.07f))
-            drawCircle(middle, w * 0.11f, Offset(w * 0.6f, bottom - h * 0.08f))
-            drawCircle(Color(0xFFFF8A3A).copy(alpha = glow), w * 0.05f, Offset(w * 0.5f, bottom - h * 0.1f))
-            drawPath(flamePath(w / 2, bottom - h * 0.12f, fw * 0.5f, fh * 0.8f * flick, sin(a) * 0.3f), outer.copy(alpha = 0.55f))
-            return@Canvas
-        }
-        // Side tongues from the bonfire on.
-        if (level >= 4) {
-            drawPath(flamePath(w / 2 - fw * 0.28f, bottom, fw * 0.5f, fh * 0.55f * (1f + 0.08f * sin(a * 3 + 1)), -0.6f + 0.2f * sin(a * 2)), outer.copy(alpha = dim))
-            drawPath(flamePath(w / 2 + fw * 0.28f, bottom, fw * 0.5f, fh * 0.6f * (1f + 0.08f * sin(a * 3 + 2)), 0.6f + 0.2f * sin(a * 2 + 1)), outer.copy(alpha = dim))
-        }
-        drawPath(flamePath(w / 2, bottom, fw, fh * flick, sin(a) * 0.5f), Brush.verticalGradient(listOf(outer.copy(alpha = dim), middle.copy(alpha = dim)), bottom - fh, bottom))
-        if (level >= 2) drawPath(flamePath(w / 2, bottom, fw * 0.66f, fh * 0.7f * (1f + 0.06f * sin(a * 3 + 0.7f)), sin(a + 0.8f) * 0.45f), middle.copy(alpha = dim))
-        drawPath(flamePath(w / 2, bottom, fw * 0.36f, fh * (if (level >= 3) 0.44f else 0.36f) * (1f + 0.08f * sin(a * 4)), sin(a + 1.6f) * 0.3f), core.copy(alpha = dim))
-        // Sparks rising from the bonfire on; more as it grows.
-        if (level >= 4) sparks(level, t, w, bottom, fh, core, dim)
+        val alpha = if (lit || level == 0) 1f else 0.5f
+        val grow = when (level) { 0 -> 0.62f; 1 -> 0.72f; 2 -> 0.8f; 3 -> 0.88f; 4 -> 0.94f; else -> 1f }
+        val r = w * 0.34f * grow
+        // Squash and stretch: the flame breathes.
+        val breathe = 1f + (if (level == 0) 0.015f else 0.045f) * sin(a)
+        val fh = h * 0.78f * grow * breathe
+        val cy = h * 0.86f - r * 0.35f
+        val cx = w / 2
+        val sway = 0.5f * sin(a) + 0.2f * sin(a * 3)
+        // Soft shadow under it.
+        drawOval(c.rim.copy(alpha = 0.32f * alpha), Offset(cx - r * 1.05f, h * 0.86f), androidx.compose.ui.geometry.Size(r * 2.1f, h * 0.1f))
+        if (level >= 4) drawCircle(Brush.radialGradient(listOf(c.rim.copy(alpha = 0.35f * alpha), Color.Transparent), Offset(cx, cy - fh * 0.35f), r * 2f),
+            r * 2f, Offset(cx, cy - fh * 0.35f))
+        // Rim, inside, heart.
+        drawPath(chunkyFlame(cx, cy, r, fh, sway), c.rim.copy(alpha = alpha))
+        val ir = r * 0.74f
+        drawPath(chunkyFlame(cx, cy + r * 0.06f, ir, fh * 0.74f, sway * 0.8f + 0.1f * sin(a * 2)),
+            Brush.verticalGradient(listOf(c.top.copy(alpha = alpha), c.bottom.copy(alpha = alpha)), cy - fh * 0.75f, cy + ir))
+        if (level > 0) drawPath(drop(cx + r * 0.02f * sway, cy + r * 0.1f, r * 0.3f * (1f + 0.05f * sin(a * 2))), c.core.copy(alpha = alpha))
+        if (level >= 4) sparks(level, t, w, cy - r * 0.2f, fh, c.rim, alpha)
     }
 }
 
@@ -111,9 +123,9 @@ private fun DrawScope.sparks(level: Int, t: Float, w: Float, bottom: Float, fh: 
     val n = level - 1
     for (i in 0 until n) {
         val p = (t + i.toFloat() / n) % 1f
-        val x = w / 2 + sin((p * 3 + i) * 2.1f) * w * 0.28f
-        val y = bottom - fh * (0.55f + p * 0.6f)
-        drawCircle(c.copy(alpha = (1f - p) * dim), w * 0.025f * (1.2f - p), Offset(x, y))
+        val x = w / 2 + sin((p * 3 + i) * 2.1f) * w * 0.34f
+        val y = bottom - fh * (0.55f + p * 0.55f)
+        drawCircle(c.copy(alpha = (1f - p) * dim), w * 0.03f * (1.2f - p), Offset(x, y))
     }
 }
 
@@ -169,29 +181,22 @@ fun StreakScreen(data: AppData) {
         generateSequence(LocalDate.ofEpochDay(now).withDayOfMonth(1)) { it.minusMonths(1) }.takeWhile { !it.isBefore(first) }.toList()
     }
     Page {
-        item { ScreenTitle("Your streak", onBack = ui.back) }
+        item { Row(Modifier.padding(top = 8.dp)) { RoundIcon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack, "Back", onClick = ui.back) } }
         item {
-            OnWarm {
-                BCard(brush = WarmBrush, radius = 32.dp, padding = 20.dp) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(96.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.9f)), contentAlignment = Alignment.Center) {
-                            StreakFlame(cur, Modifier.size(76.dp), lit = Streaks.doneToday(data, now) || cur == 0)
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(if (cur == 0) "No streak yet" else "$cur-day streak", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                            Text("${stage.name} · best $best", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.88f))
-                        }
-                    }
-                    if (next != null) {
-                        Spacer(Modifier.height(14.dp))
-                        val from = stage.days
-                        Bar(((cur - from).toFloat() / (next.days - from)).coerceIn(0f, 1f), Color.White, height = 6.dp)
-                        Text("${next.days - cur} more day${if (next.days - cur == 1) "" else "s"} to a ${next.name.lowercase()}",
-                            style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.92f), modifier = Modifier.padding(top = 6.dp))
-                    } else Text("The biggest flame there is. Keep it burning.", style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.92f), modifier = Modifier.padding(top = 12.dp))
-                }
+            // The flame, the number, this week, one line: the streak at a glance.
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                StreakFlame(cur, Modifier.size(170.dp), lit = Streaks.doneToday(data, now) || cur == 0)
+                Text("$cur", fontSize = 88.sp, fontWeight = FontWeight.Black, lineHeight = 90.sp,
+                    style = androidx.compose.ui.text.TextStyle(brush = Brush.verticalGradient(listOf(Color(0xFFFFA53A), Palette.Orange))))
+                Text("day streak", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Palette.Orange)
+                Spacer(Modifier.height(26.dp))
+                WeekRow(remember(data) { data.streakWeek(now) })
+                Spacer(Modifier.height(20.dp))
+                Text(streakLine(cur, Streaks.doneToday(data, now), stage, next, data.streakWeek(now).count { it.kept }),
+                    style = MaterialTheme.typography.bodyLarge, color = extra.muted, textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 12.dp))
+                Text("Best: $best day${if (best == 1) "" else "s"} · ${stage.name}", style = MaterialTheme.typography.labelMedium,
+                    color = extra.muted, modifier = Modifier.padding(top = 8.dp))
             }
         }
         item {
@@ -215,6 +220,66 @@ fun StreakScreen(data: AppData) {
                 style = MaterialTheme.typography.bodySmall, color = extra.muted, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 18.dp))
             GhostButton("Coins you've earned", Modifier.fillMaxWidth().padding(top = 14.dp)) { ui.go(Route.Coins) }
+        }
+    }
+}
+
+/** What the streak screen says under the week: one encouraging line, the key words in orange. */
+private fun streakLine(cur: Int, done: Boolean, stage: FlameStage, next: FlameStage?, keptThisWeek: Int): androidx.compose.ui.text.AnnotatedString =
+    androidx.compose.ui.text.buildAnnotatedString {
+        val hi = androidx.compose.ui.text.SpanStyle(color = Palette.Orange, fontWeight = FontWeight.Bold)
+        fun bold(s: String) { pushStyle(hi); append(s); pop() }
+        when {
+            cur == 0 -> { append("Finish today's to-dos to "); bold("light your flame"); append(".") }
+            !done -> { append("Finish today's to-dos to keep your "); bold("$cur-day streak"); append(" going.") }
+            keptThisWeek >= 7 -> { append("A "); bold("perfect week"); append("! Every day kept.") }
+            next != null -> { append("Today counts. "); bold("${next.days - cur} more day${if (next.days - cur == 1) "" else "s"}"); append(" to a ${next.name.lowercase()}.") }
+            else -> { append("You've reached the "); bold(stage.name.lowercase()); append(". Keep it burning.") }
+        }
+    }
+
+/** This week, Monday to Sunday: kept days next to each other join into one orange pill with ticks. */
+@Composable
+private fun WeekRow(week: List<WeekDot>) {
+    val dot = 40.dp; val gap = 8.dp
+    val runs = keptRuns(week)
+    val idle = MaterialTheme.colorScheme.surfaceContainerHighest
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            week.forEach { w ->
+                Text(LocalDate.ofEpochDay(w.day).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(2),
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                    color = if (w.today) Palette.Orange else extra.muted, modifier = Modifier.width(dot))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Box {
+            // Empty days, today's ring and rest days.
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                week.forEach { w ->
+                    Box(Modifier.size(dot).clip(CircleShape).background(idle)
+                        .then(if (w.today && !w.kept) Modifier.border(3.dp, Palette.Orange, CircleShape) else Modifier)
+                        .then(if (w.excused) Modifier.border(2.dp, extra.warn, CircleShape) else Modifier))
+                }
+            }
+            // Kept days: one pill per run, with a gold edge.
+            runs.forEach { run ->
+                val n = run.last - run.first + 1
+                Row(
+                    Modifier.offset(x = (dot + gap) * run.first - 4.dp, y = (-4).dp)
+                        .width(dot * n + gap * (n - 1) + 8.dp).height(dot + 8.dp)
+                        .clip(CircleShape).background(Color(0xFFFFC233)).padding(4.dp)
+                        .clip(CircleShape).background(Brush.verticalGradient(listOf(Palette.Orange, Palette.OrangeBright))),
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                ) {
+                    repeat(n) {
+                        Box(Modifier.size(dot), contentAlignment = Alignment.Center) {
+                            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Check, "Kept",
+                                tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
+                    }
+                }
+            }
         }
     }
 }
