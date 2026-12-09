@@ -83,7 +83,7 @@ fun AppData.weeklyPlan(now: Long = today()): WeeklyPlan {
             if (late) "Late · pay it now" else "${money(b.amount, "₱", false)} due ${b.dueEpochDay.relative()}", b.dueEpochDay)
     }
 
-    val open = goals.filter { it.saved < it.target }
+    val open = goals.filter { it.saved < it.target && !it.archived }
     val dated = open.filter { it.deadlineEpochDay != null }
     val flex = open.filter { it.deadlineEpochDay == null }
     val weekStart = periodRange(BudgetPeriod.WEEK, now).first

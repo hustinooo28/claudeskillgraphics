@@ -23,20 +23,32 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.bitz.LocalUi
 import app.bitz.data.*
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * "Did you do these?" on Home. One tap on the check moves the money: the goal gets it, or the
- * loan/bill is marked paid, and it comes out of the jar. A checked row stays put with Undo,
- * so a slip is one tap to fix. Tapping the words opens the full form to change the amount.
+ * "Did you do these?" on Home. One tap on the check runs the real operation (a loan payment through
+ * the ledger, a bill paid, a goal saved), validated and saved before the row shows as done; while
+ * it's saving the check spins, and if it can't be done the reason shows under the row. Unticking a
+ * done row never quietly undoes a payment: it asks first, then reverses it as its own operation,
+ * keeping the original in your history. Tapping the words opens the full form to change the amount.
  */
 @Composable
 fun CheckOffCard(data: AppData, modifier: Modifier = Modifier, preview: Map<String, Double> = emptyMap()) {
     val ui = LocalUi.current
     val feel = rememberFeel()
+    val scope = rememberCoroutineScope()
     val cur = data.settings.currency
     val live = remember(data) { data.checkOffs() }
-    // Rows checked while this screen is open: key → (question, undo, amount moved).
-    val checked = remember { mutableStateMapOf<String, Pair<CheckOff, CheckUndo?>>() }
+    // Rows done while this screen is open: key → (question, what to reverse).
+    val checked = remember { mutableStateMapOf<String, Pair<CheckOff, CheckUndo>>() }
+    val busy = remember { mutableStateListOf<String>() }
+    val errors = remember { mutableStateMapOf<String, String>() }
+    // One request id per row: a double tap or retry can't record a payment twice.
+    val requestIds = remember { mutableMapOf<String, String>() }
+    var reverse by remember { mutableStateOf<String?>(null) }
     val order = remember { mutableStateListOf<String>() }
     val byKey = live.associateBy { it.key } + checked.mapValues { it.value.first }
     SideEffect { live.forEach { if (it.key !in order) order.add(it.key) } }
@@ -45,37 +57,48 @@ fun CheckOffCard(data: AppData, modifier: Modifier = Modifier, preview: Map<Stri
     var more by remember { mutableStateOf(false) }
     val shown = if (more) keys else keys.take(4)
     val left = keys.count { it !in checked && it !in preview }
+    val streak = Streaks.current(data)
 
     Column(modifier.animateContentSize()) {
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
                 Text(if (left == 0) "All done for now" else "Did you do these?", style = MaterialTheme.typography.titleLarge)
-                Text("Tap ✓ and Bitz moves the money from your jar.", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                Text("Tap ✓ and Bitz records it from your jar.", style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
             val late = keys.count { k -> k !in checked && k !in preview && byKey.getValue(k).late }
             if (left > 0) Text(
                 if (late > 0) "$late late" else "$left left",
                 style = MaterialTheme.typography.labelLarge, color = if (late > 0) Color.White else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.clip(CircleShape).background(if (late > 0) extra.negative else extra.tint).padding(horizontal = 12.dp, vertical = 6.dp),
-            )
+            ) else StreakFlip(streak)
         }
         ListCard {
             shown.forEachIndexed { i, k ->
                 val c = byKey.getValue(k)
                 val done = checked[k] != null || k in preview
                 if (i > 0) Hairline(56.dp)
-                CheckRow(c, cur, done,
+                CheckRow(c, cur, done, busy = k in busy, error = errors[k],
                     onCheck = {
-                        if (done) {
-                            checked.remove(k)?.second?.let { Repo.undoCheckOff(it) }
-                            feel.select()
-                        } else if (data.jar.balance + 0.005 < c.amount) {
+                        if (k in busy) return@CheckRow
+                        errors.remove(k)
+                        if (done) { reverse = k; feel.select(); return@CheckRow }
+                        if (data.jar.balance.cents() < c.amount.cents()) {
                             feel.error()
-                            ui.toast("Your jar has ${money(data.jar.balance, cur, false)}. Change the amount here.")
-                            open(ui, c)
-                        } else {
-                            checked[k] = c to Repo.checkOff(c)
-                            if (c.kind == CheckOff.Kind.GOAL) feel.coin() else feel.success()
+                            errors[k] = "Your jar has ${money(data.jar.balance.coerceAtLeast(0.0), cur, false)}. Add funds first" +
+                                (if (c.kind == CheckOff.Kind.PLAN) "; your streak is paused, not broken, until you can pay." else ", or tap the name to pay less.")
+                            return@CheckRow
+                        }
+                        busy.add(k)
+                        scope.launch {
+                            val r = withContext(Dispatchers.IO) { Repo.checkOff(c, requestId = requestIds.getOrPut(k) { newId() }) }
+                            busy.remove(k)
+                            when (r) {
+                                is CheckResult.Done -> {
+                                    checked[k] = c to r.undo; requestIds.remove(k)
+                                    if (c.kind == CheckOff.Kind.GOAL) feel.coin() else feel.success()
+                                }
+                                is CheckResult.Failed -> { errors[k] = r.message; feel.error() }
+                            }
                         }
                     },
                     onOpen = { if (!done) open(ui, c) })
@@ -87,6 +110,57 @@ fun CheckOffCard(data: AppData, modifier: Modifier = Modifier, preview: Map<Stri
                     modifier = Modifier.fillMaxWidth().pressable(scaleTo = 0.97f) { more = !more }.padding(vertical = 14.dp, horizontal = 56.dp))
             }
         }
+    }
+
+    // Reversing is its own, confirmed operation: the original record stays, a reversal is added.
+    reverse?.let { k ->
+        val (c, undo) = checked[k] ?: run { reverse = null; return }
+        val isPayment = c.kind != CheckOff.Kind.GOAL
+        AlertDialog(
+            onDismissRequest = { reverse = null },
+            title = { Text(if (isPayment) "Reverse this payment?" else "Take it back out of ${c.name}?") },
+            text = {
+                Text(if (isPayment) "${money(undo.fromJar, cur)} goes back into your jar and ${c.name} is open again. " +
+                    "The payment stays in your history with a reversal next to it."
+                else "${money(undo.fromJar, cur)} goes back into your jar. It shows in ${c.name}'s history as a withdrawal.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    reverse = null; busy.add(k)
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) { Repo.reverseCheckOff(undo) }
+                        busy.remove(k)
+                        when (r) {
+                            is CheckResult.Done -> { checked.remove(k); feel.select(); ui.toast("Reversed. ${money(undo.fromJar, cur, false)} is back in your jar.") }
+                            is CheckResult.Failed -> { errors[k] = r.message; feel.error() }
+                        }
+                    }
+                }) { Text("Reverse", color = extra.negative) }
+            },
+            dismissButton = { TextButton(onClick = { reverse = null }) { Text("Keep it") } },
+        )
+    }
+}
+
+/** The streak count, flipping over like a card when it goes up. */
+@Composable
+fun StreakFlip(days: Int) {
+    if (days <= 0) return
+    var last by remember { mutableIntStateOf(days) }
+    val turn = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(days) {
+        if (days > last) { turn.snapTo(0f); turn.animateTo(360f, androidx.compose.animation.core.tween(600)) }
+        last = days
+    }
+    Row(
+        Modifier.graphicsLayer { rotationX = turn.value; cameraDistance = 12f * density }
+            .clip(CircleShape).background(extra.tint).padding(horizontal = 12.dp, vertical = 6.dp)
+            .semantics { contentDescription = "$days day streak" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.LocalFireDepartment, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(4.dp))
+        Text("$days", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -113,56 +187,75 @@ private fun CheckOffEmpty(data: AppData, modifier: Modifier) {
 
 private fun open(ui: app.bitz.Ui, c: CheckOff) = when (c.kind) {
     CheckOff.Kind.GOAL -> ui.sheet(Sheet.Contribute(c.refId, amount = c.amount))
+    CheckOff.Kind.PLAN -> ui.go(app.bitz.Route.Debts)
     CheckOff.Kind.LOAN -> ui.sheet(Sheet.Pay(DueItem(DueKind.DEBT, c.refId, c.name, "", c.amount, c.day ?: today(), installmentIndex = c.index)))
     CheckOff.Kind.BILL -> ui.sheet(Sheet.Pay(DueItem(DueKind.BILL, c.refId, c.name, "", c.amount, c.day ?: today())))
 }
 
 @Composable
-private fun CheckRow(c: CheckOff, cur: String, done: Boolean, onCheck: () -> Unit, onOpen: () -> Unit) {
+private fun CheckRow(c: CheckOff, cur: String, done: Boolean, busy: Boolean, error: String?, onCheck: () -> Unit, onOpen: () -> Unit) {
     val icon = when (c.kind) {
         CheckOff.Kind.GOAL -> Icons.Outlined.Savings
         CheckOff.Kind.LOAN -> Icons.Outlined.CreditCard
+        CheckOff.Kind.PLAN -> Icons.Outlined.Payments
         CheckOff.Kind.BILL -> Icons.Outlined.ReceiptLong
     }
-    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(42.dp).clip(CircleShape).background(extra.panel), contentAlignment = Alignment.Center) {
-            Icon(icon, null, modifier = Modifier.size(20.dp), tint = if (c.late && !done) extra.negative else MaterialTheme.colorScheme.onSurface)
+    val paused = !c.blocking && !done
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(42.dp).clip(CircleShape).background(extra.panel), contentAlignment = Alignment.Center) {
+                Icon(icon, null, modifier = Modifier.size(20.dp), tint = if (c.late && !done) extra.negative else MaterialTheme.colorScheme.onSurface)
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f).pressable(scaleTo = 0.98f, onClick = onOpen)) {
+                // The header already asks "Did you do these?", so each row just names the thing: short and on one line.
+                Text(
+                    if (!done) when (c.kind) {
+                        CheckOff.Kind.GOAL -> "Save for ${c.name}"
+                        CheckOff.Kind.PLAN -> "Pay this week's loans"
+                        else -> "Pay ${c.name}"
+                    } else when (c.kind) {
+                        CheckOff.Kind.GOAL -> "Saved to ${c.name}"
+                        CheckOff.Kind.PLAN -> "Paid this week's loans"
+                        else -> "Paid ${c.name}"
+                    },
+                    style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = if (done) extra.muted else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.semantics { contentDescription = c.question },
+                )
+                Text(
+                    when {
+                        done -> "From your jar · tap ✓ to reverse"
+                        paused && c.kind == CheckOff.Kind.PLAN -> "Paused · not enough in your jar yet"
+                        else -> c.sub
+                    },
+                    style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = if (paused) extra.warn else if (c.late && !done) extra.negative else extra.muted,
+                )
+                if (c.requiredForStreak && !done) Text("Required for streak", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 4.dp).clip(CircleShape).background(extra.tint).padding(horizontal = 8.dp, vertical = 3.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(money(c.amount, cur, false), style = MaterialTheme.typography.titleSmall,
+                color = if (done) extra.muted else MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.width(10.dp))
+            val fill by animateColorAsState(if (done) MaterialTheme.colorScheme.primary else Color.Transparent, label = "check")
+            Box(
+                Modifier.size(40.dp).pressable(scaleTo = 0.85f, enabled = !busy, onClick = onCheck).clip(CircleShape).background(fill)
+                    .border(2.dp, if (done) MaterialTheme.colorScheme.primary else extra.hairline, CircleShape)
+                    .semantics {
+                        role = Role.Checkbox
+                        stateDescription = if (busy) "Saving" else if (done) "Done" else "Not done"
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (busy) CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                else Icon(Icons.Outlined.Check, if (done) "Reverse ${c.name}" else "Yes, done: ${c.name}",
+                    tint = if (done) Color.White else extra.muted, modifier = Modifier.size(20.dp))
+            }
         }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f).pressable(scaleTo = 0.98f, onClick = onOpen)) {
-            // The header already asks "Did you do these?", so each row just names the thing: short and on one line.
-            Text(
-                if (!done) (if (c.kind == CheckOff.Kind.GOAL) "Save for " else "Pay ") + c.name else when (c.kind) {
-                    CheckOff.Kind.GOAL -> "Saved to ${c.name}"
-                    else -> "Paid ${c.name}"
-                },
-                style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = if (done) extra.muted else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.semantics { contentDescription = c.question },
-            )
-            Text(
-                if (!done) c.sub.replace(Regex(" \\(([A-Z][a-z]{2} \\d+)\\)"), "") else "From your jar · tap ✓ to undo",
-                style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = if (c.late && !done) extra.negative else extra.muted,
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Text(money(c.amount, cur, false), style = MaterialTheme.typography.titleSmall,
-            color = if (done) extra.muted else MaterialTheme.colorScheme.onSurface)
-        Spacer(Modifier.width(10.dp))
-        val fill by animateColorAsState(if (done) MaterialTheme.colorScheme.primary else Color.Transparent, label = "check")
-        Box(
-            Modifier.size(40.dp).pressable(scaleTo = 0.85f, onClick = onCheck).clip(CircleShape).background(fill)
-                .border(2.dp, if (done) MaterialTheme.colorScheme.primary else extra.hairline, CircleShape)
-                .semantics {
-                    role = Role.Checkbox
-                    stateDescription = if (done) "Done" else "Not done"
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Outlined.Check, if (done) "Undo ${c.name}" else "Yes, done: ${c.name}",
-                tint = if (done) Color.White else extra.muted, modifier = Modifier.size(20.dp))
-        }
+        if (error != null) ErrorNote(error, Modifier.padding(start = 56.dp, bottom = 10.dp))
     }
 }
 
@@ -201,11 +294,13 @@ fun PutToWork(added: Double) {
 
     // At first just Bitzy's suggestion in a few lines; the full editor only if you want to change it.
     var change by remember { mutableStateOf(false) }
-    fun confirm() {
-        Repo.checkOffAll(chosen)
+    // All of it is validated and saved together, or nothing is moved.
+    fun confirm(): String? = if (chosen.isEmpty()) null else (Repo.checkOffAll(chosen) as? CheckResult.Failed)?.message
+    fun doneToast() {
         val paid = chosen.count { it.first.kind != CheckOff.Kind.GOAL }; val saved = chosen.size - paid
         if (chosen.isNotEmpty()) ui.toast(listOfNotNull(
             paid.takeIf { it > 0 }?.let { "$it paid" }, saved.takeIf { it > 0 }?.let { "$it saved" }).joinToString(", ").replaceFirstChar { it.uppercase() } + ". Nice!")
+        close()
     }
     if (!change) {
         val stays = data.jar.balance - total
@@ -244,12 +339,12 @@ fun PutToWork(added: Double) {
                 if (i > 0) Hairline(52.dp)
                 Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(38.dp).clip(CircleShape).background(if (c.kind == CheckOff.Kind.GOAL) extra.tint else extra.panel), contentAlignment = Alignment.Center) {
-                        Icon(if (c.kind == CheckOff.Kind.GOAL) Icons.Outlined.Savings else if (c.kind == CheckOff.Kind.BILL) Icons.Outlined.ReceiptLong else Icons.Outlined.CreditCard,
+                        Icon(when (c.kind) { CheckOff.Kind.GOAL -> Icons.Outlined.Savings; CheckOff.Kind.BILL -> Icons.Outlined.ReceiptLong; CheckOff.Kind.PLAN -> Icons.Outlined.Payments; else -> Icons.Outlined.CreditCard },
                             null, Modifier.size(18.dp), tint = if (c.late) extra.negative else if (c.kind == CheckOff.Kind.GOAL) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text((if (c.kind == CheckOff.Kind.GOAL) "Save for " else "Pay ") + c.name, style = MaterialTheme.typography.titleSmall,
+                        Text(when (c.kind) { CheckOff.Kind.GOAL -> "Save for "; CheckOff.Kind.PLAN -> "Pay this week's "; else -> "Pay " } + c.name, style = MaterialTheme.typography.titleSmall,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(c.sub.replace(Regex(" \\(([A-Z][a-z]{2} \\d+)\\)"), ""), style = MaterialTheme.typography.bodySmall,
                             color = if (c.late) extra.negative else extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -273,7 +368,7 @@ fun PutToWork(added: Double) {
                 Text(money(stays, cur, false), style = MaterialTheme.typography.titleSmall)
             }
         }
-        FormActions(if (chosen.isNotEmpty()) "Do it" else "Done", true, sound = Feel.Kind.COIN, onSave = { confirm() })
+        FormActions(if (chosen.isNotEmpty()) "Do it" else "Done", true, sound = Feel.Kind.COIN, run = { confirm() }, onDone = { doneToast() })
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center) {
             if (items.isNotEmpty()) Text("Change", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.pressable(scaleTo = 0.95f) { change = true }.padding(12.dp))
@@ -347,7 +442,7 @@ fun PutToWork(added: Double) {
     }
     FormActions(
         if (chosen.isNotEmpty()) "Confirm allocation" else "Done", !over, sound = Feel.Kind.COIN,
-        onSave = { confirm() },
+        run = { confirm() }, onDone = { doneToast() },
     )
     Text("Not now", style = MaterialTheme.typography.labelLarge, color = extra.muted,
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp).pressable(scaleTo = 0.95f) { close() }.padding(12.dp),

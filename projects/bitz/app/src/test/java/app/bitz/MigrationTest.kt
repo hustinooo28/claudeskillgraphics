@@ -12,7 +12,7 @@ class MigrationTest {
             Account(name = "Pay later", kind = AccountKind.CREDIT, balance = 9000.0),
         ))
         val m = Repo.migrate(old)
-        assertEquals(2, m.schema)
+        assertEquals(3, m.schema)
         assertEquals(4000.0, m.jar.balance, 0.0)
         assertEquals(6000.0, m.jar.full, 0.0)
         assertTrue(m.accounts.isEmpty())

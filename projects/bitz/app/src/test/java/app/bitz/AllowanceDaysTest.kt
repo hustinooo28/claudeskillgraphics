@@ -14,7 +14,7 @@ class AllowanceDaysTest {
         schema = 2,
         profile = Profile(ProfileKind.STUDENT, "", listOf(Income(label = "Allowance", amount = 100.0, freq = Freq.DAILY, days = d.toList()))),
         jar = Jar(balance = 2000.0),
-        goals = if (goal) listOf(Goal(id = "g", name = "Phone", target = 3000.0, deadlineEpochDay = mon + 60)) else emptyList(),
+        goals = if (goal) listOf(Goal(id = "g", name = "Phone", target = 3000.0, deadlineEpochDay = mon + 60, payDay = 3)) else emptyList(),
     )
 
     @Test fun weekdaysOnlyMeansFiveAllowancesAWeek() {
@@ -53,17 +53,20 @@ class AllowanceDaysTest {
         assertEquals("each allowance day", three.each)
     }
 
-    @Test fun goalsAskForTodaysPartOnlyOnAllowanceDays() {
+    @Test fun goalsAskForTheWeeksAmountOnTheirPayDay() {
         val d = onDays(1, 3, 5, goal = true)
-        val monday = d.checkOffs(mon).filter { it.kind == CheckOff.Kind.GOAL }
-        assertEquals(1, monday.size)
-        assertTrue(monday[0].question, monday[0].question.endsWith("today?"))
-        assertTrue(monday[0].isForToday(mon))
-        // Tuesday: no allowance, nothing to save.
-        assertTrue(d.checkOffs(mon + 1).none { it.kind == CheckOff.Kind.GOAL })
-        // Saving today's part clears it for today.
-        val saved = d.applyCheckOff(monday[0], monday[0].amount, mon)!!.first
-        assertTrue(saved.checkOffs(mon).none { it.kind == CheckOff.Kind.GOAL })
+        val wed = mon + 2
+        // Monday: its pay day (Wednesday) hasn't come yet.
+        assertTrue(d.checkOffs(mon).none { it.kind == CheckOff.Kind.GOAL })
+        val onDay = d.checkOffs(wed).filter { it.kind == CheckOff.Kind.GOAL }
+        assertEquals(1, onDay.size)
+        assertTrue(onDay[0].isForToday(wed))
+        // Not saved Wednesday: still asked Thursday.
+        assertEquals(1, d.checkOffs(wed + 1).count { it.kind == CheckOff.Kind.GOAL })
+        // Saving the week's amount clears it for the week.
+        val saved = d.applyCheckOff(onDay[0], onDay[0].amount, wed)!!.first
+        assertTrue(saved.checkOffs(wed).none { it.kind == CheckOff.Kind.GOAL })
+        assertTrue(saved.checkOffs(wed + 2).none { it.kind == CheckOff.Kind.GOAL })
     }
 
     @Test fun streakCountsOnlyDidYouDoTheseAndRestsOnDaysOff() {
@@ -87,12 +90,13 @@ class AllowanceDaysTest {
 
     @Test fun checkInOnlyWhenTodaysListIsClear() {
         val d = onDays(1, 3, 5, goal = true)
-        assertFalse(Streaks.canCheckIn(d, mon))
-        assertTrue(Streaks.canCheckIn(onDays(1, 3, 5), mon))
-        // A goal save counts for the streak by itself.
-        val c = d.checkOffs(mon).first { it.kind == CheckOff.Kind.GOAL }
-        val after = d.applyCheckOff(c, c.amount, mon)!!.first
-        assertTrue(Streaks.doneToday(after, mon))
+        val wed = mon + 2
+        assertFalse(Streaks.canCheckIn(d, wed))
+        assertTrue(Streaks.canCheckIn(onDays(1, 3, 5), wed))
+        // Doing what's on today's list completes the day.
+        val c = d.checkOffs(wed).first { it.kind == CheckOff.Kind.GOAL }
+        val after = Streaks.apply(d.applyCheckOff(c, c.amount, wed)!!.first, wed)
+        assertTrue(Streaks.doneToday(after, wed))
     }
 
     @Test fun bitzyKeepsTheDaysYouSay() {

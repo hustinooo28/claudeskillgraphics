@@ -38,38 +38,109 @@ object Repo {
                     else -> null
                 }
             }.getOrNull()
-            _data.value = text?.let { runCatching { json.decodeFromString(AppData.serializer(), it) }.getOrNull() }
-                ?.let(::migrate)?.let(::applyRetention) ?: AppData()
+            _data.value = (text?.let { runCatching { json.decodeFromString(AppData.serializer(), it) }.getOrNull() }
+                ?.let(::migrate)?.let(::applyRetention) ?: AppData()).withLedger()
             loaded = true
             if (legacy.exists()) { save(_data.value); legacy.delete() }
         }
     }
 
     /** Test-only: show [d] without touching storage. */
-    fun setForPreview(d: AppData) { synchronized(this) { _data.value = d; loaded = true } }
+    fun setForPreview(d: AppData) { synchronized(this) { _data.value = d.withLedger(); loaded = true } }
 
+    /** Everyday changes: shown right away, saved in the background (always the latest state). */
     fun update(block: (AppData) -> AppData) {
-        synchronized(this) { _data.value = Streaks.apply(block(_data.value)) }
-        val snapshot = _data.value
-        io.launch { save(snapshot) }
+        synchronized(this) { _data.value = Streaks.apply(block(_data.value).withLedger()) }
+        io.launch { synchronized(this@Repo) { runCatching { persist(_data.value) } } }
         appCtx?.let { app.bitz.widget.Widgets.refresh(it) }
     }
 
     /** Writes the current data right away (for notification buttons, which may not live long enough for the background save). */
-    fun saveNow() = save(_data.value)
+    fun saveNow() = synchronized(this) { persist(_data.value) }
+
+    /** Test-only: replaces the file write (e.g. to make it fail). */
+    @Volatile internal var writer: ((AppData) -> Unit)? = null
+
+    private fun persist(d: AppData) {
+        writer?.let { it(d); return }
+        if (::file.isInitialized) save(d)
+    }
 
     @Synchronized private fun save(d: AppData) {
         val tmp = File(file.parentFile, "bitz.dat.tmp")
         tmp.writeBytes(Vault.encrypt(json.encodeToString(AppData.serializer(), d).encodeToByteArray()))
-        tmp.renameTo(file)
+        if (!tmp.renameTo(file)) throw java.io.IOException("Couldn't replace the data file")
     }
 
-    /** 1.0.x kept balances in wallets. Bitz 1.1 keeps them in one jar. */
-    internal fun migrate(d: AppData): AppData {
-        if (d.schema >= 2) return d.copy(schema = 2, accounts = emptyList())
-        val cash = d.accounts.filter { it.kind != AccountKind.CREDIT }.sumOf { it.balance }
-        val full = if (cash > 0) (kotlin.math.ceil(cash * 1.5 / 1000) * 1000).coerceAtLeast(5000.0) else d.jar.full
-        return d.copy(schema = 2, jar = d.jar.copy(balance = cash, full = full), accounts = emptyList())
+    /**
+     * Money operations: the change is worked out, written to storage, and only then shown. If the
+     * write fails nothing changes, so a payment is never reported (or shown) unless it was saved.
+     * [block] returns the new data and a result, or null + a reason to reject it with no change.
+     */
+    private fun <T> commit(block: (AppData) -> Pair<AppData?, T>): T {
+        val result: T
+        synchronized(this) {
+            val (changed, r) = block(_data.value)
+            if (changed == null) return r
+            val next = Streaks.apply(changed.withLedger())
+            persist(next)   // throws → nothing below runs, the old state stays
+            _data.value = next
+            result = r
+        }
+        appCtx?.let { app.bitz.widget.Widgets.refresh(it) }
+        return result
+    }
+
+    private fun AppData.audit(event: String) = copy(audit = (listOf(Audit(System.currentTimeMillis(), event)) + audit).take(300))
+
+    /**
+     * Records a loan payment through the ledger: validated (above zero, not more than the jar or
+     * what's owed, not a repeat, not stale), saved, then shown. A repeat of the same request
+     * changes nothing and gives back the first result.
+     */
+    fun repay(req: RepayRequest): RepayResult = try {
+        commit { d ->
+            when (val r = d.applyRepayment(req, today(), nowMinute())) {
+                is RepayResult.Done -> if (r.duplicate) null to r
+                    else r.data.audit("Loan payment ${money(r.repayment.amount, d.settings.currency)} recorded") to r
+                is RepayResult.Rejected -> null to r
+            }
+        }.let { if (it is RepayResult.Done) it.copy(data = _data.value) else it }
+    } catch (e: Exception) {
+        RepayResult.Rejected(RepayError.SAVE_FAILED, "Couldn't save the payment, so nothing was recorded. Try again.")
+    }
+
+    /** Reverses a recorded payment as a separate operation (see [applyReversal]). */
+    fun reverseRepayment(repaymentId: String, reason: String = ""): RepayResult = try {
+        commit { d ->
+            when (val r = d.applyReversal(repaymentId, today(), nowMinute(), reason = reason)) {
+                is RepayResult.Done -> r.data.audit("Loan payment ${money(r.repayment.amount, d.settings.currency)} reversed") to r
+                is RepayResult.Rejected -> null to r
+            }
+        }
+    } catch (e: Exception) {
+        RepayResult.Rejected(RepayError.SAVE_FAILED, "Couldn't save the reversal, so nothing changed. Try again.")
+    }
+
+    /**
+     * Data versions:
+     * - 1 → 2: 1.0.x kept balances in wallets; Bitz 1.1 keeps them in one jar.
+     * - 2 → 3: streak days are recorded when "Did you do these?" is done, so days counted the old
+     *   way are carried over, and an existing repayment plan gets a start date. Nothing is removed.
+     */
+    internal fun migrate(d0: AppData): AppData {
+        var d = d0
+        if (d.schema < 2) {
+            val cash = d.accounts.filter { it.kind != AccountKind.CREDIT }.sumOf { it.balance }
+            val full = if (cash > 0) (kotlin.math.ceil(cash * 1.5 / 1000) * 1000).coerceAtLeast(5000.0) else d.jar.full
+            d = d.copy(schema = 2, jar = d.jar.copy(balance = cash, full = full))
+        }
+        if (d.schema < 3) {
+            val days = Streaks.legacyActiveDays(d).sorted().takeLast(Streaks.MAX_DAYS)
+            d = d.copy(schema = 3, settings = d.settings.copy(checkIns = days),
+                payPlan = d.payPlan?.let { it.copy(since = it.since ?: weekStartOf(today())) })
+        }
+        return d.copy(accounts = emptyList())
     }
 
     /** Automatic deletion: security log after 90 days. */
@@ -117,8 +188,12 @@ object Repo {
     /** How long recording a spend took; kept on this device only. */
     fun recordCapture(secs: Int) = update { d -> d.copy(stats = d.stats.withCapture(secs)) }
 
+    /** Deletes an everyday entry. Ledger entries (loan payments, reversals) and reversed entries can't be deleted, only reversed. */
+    fun canDelete(t: Txn): Boolean = !t.isLedgerEntry && t.id !in data.value.reversedTxnIds()
+
     fun deleteTxn(id: String) = update { d ->
         val t = d.txns.find { it.id == id } ?: return@update d
+        if (t.isLedgerEntry || id in d.reversedTxnIds()) return@update d
         // Spent from a set-aside: the money goes back there (or to the jar if the set-aside is gone).
         t.ref?.takeIf { it.startsWith("aside:") }?.removePrefix("aside:")?.let { gid ->
             val rest = d.copy(txns = d.txns.filter { it.id != id })
@@ -131,13 +206,15 @@ object Repo {
 
     fun setJar(j: Jar) = update { d -> d.copy(jar = j) }
     fun setProfile(p: Profile) = update { d -> d.copy(profile = p) }
-    fun setPayPlan(p: PayPlan?) = update { d -> d.copy(payPlan = p) }
+    fun setPayPlan(p: PayPlan?) = update { d -> d.copy(payPlan = p?.let { it.copy(since = it.since ?: d.payPlan?.since ?: weekStartOf(today())) }) }
+    /** Moves the plan's pay day. The amount stays the same: it's never raised without you. */
+    fun setPayDay(day: Int) = update { d -> d.copy(payPlan = d.payPlan?.copy(payDay = day.coerceIn(1, 7))) }
 
     /** "Nothing spent today": keeps the streak going on a no-spend day. */
     /** "All done today": only once "Did you do these?" is clear. False if there's still something to do. */
     fun checkIn(day: Long = today()): Boolean {
         if (data.value.checkOffs(day).any { it.isForToday(day) }) return false
-        settings { s -> if (day in s.checkIns) s else s.copy(checkIns = (s.checkIns + day).sorted().takeLast(120)) }
+        settings { s -> if (day in s.checkIns) s else s.copy(checkIns = (s.checkIns + day).sorted().takeLast(Streaks.MAX_DAYS)) }
         return true
     }
     fun celebrated() = settings { it.copy(freshUnlocks = emptyList()) }
@@ -155,21 +232,23 @@ object Repo {
     }
     fun deleteDebt(id: String) = update { d -> d.copy(debts = d.debts.filter { it.id != id }) }
 
-    /** Marks an installment paid and, if [fromJar], records the payment and takes it out of the jar. */
-    fun payInstallment(debtId: String, index: Int, fromJar: Boolean) = update { d ->
-        val debt = d.debts.find { it.id == debtId } ?: return@update d
-        val inst = debt.schedule().getOrNull(index) ?: return@update d
-        var nd = d.copy(debts = d.debts.map { if (it.id == debtId) it.copy(paid = (it.paid + index).distinct()) else it })
-        if (fromJar) {
-            val t = Txn(epochDay = today(), amount = inst.amount, type = TxnType.OUT, category = "Loan payment",
-                note = "${debt.name} · ${index + 1}/${debt.schedule().size}", ref = "loan:$debtId:$index", minute = nowMinute())
-            nd = nd.copy(txns = listOf(t) + nd.txns).toJar(-inst.amount)
-        }
-        nd
+    /**
+     * Paying an installment. With [fromJar], what's left of it is recorded through the ledger (a
+     * Bitz-tracked contribution: out of the jar, validated, saved first). Without, it's marked as
+     * paid to the lender from money outside Bitz (lender-confirmed); nothing leaves the jar.
+     */
+    fun payInstallment(debtId: String, index: Int, fromJar: Boolean): RepayResult? {
+        if (!fromJar) { confirmInstallment(debtId, index, true); return null }
+        val inst = data.value.debts.find { it.id == debtId }?.schedule()?.getOrNull(index)
+            ?: return RepayResult.Rejected(RepayError.NOT_FOUND, "That installment isn't there any more.")
+        return repay(RepayRequest(newId(), RepaymentKind.INSTALLMENT, inst.leftCents, debtId = debtId, index = index, expectedLeftCents = inst.leftCents))
     }
-    fun unpayInstallment(debtId: String, index: Int) = update { d ->
-        d.copy(debts = d.debts.map { if (it.id == debtId) it.copy(paid = it.paid - index) else it })
+
+    /** Lender-confirmed: you (un)mark an installment as paid to the lender. Moves no money; Bitz-tracked contributions stay. */
+    fun confirmInstallment(debtId: String, index: Int, paid: Boolean) = update { d ->
+        d.copy(debts = d.debts.map { if (it.id == debtId) it.copy(paid = if (paid) (it.paid + index).distinct() else it.paid - index) else it })
     }
+    fun unpayInstallment(debtId: String, index: Int) = confirmInstallment(debtId, index, false)
 
     fun upsertBill(b: Bill) = update { d ->
         d.copy(bills = if (d.bills.any { it.id == b.id }) d.bills.map { if (it.id == b.id) b else it } else d.bills + b)
@@ -201,27 +280,62 @@ object Repo {
     }
 
     /**
-     * Home's one-tap check-off: the goal gets the money, or the installment/bill is marked paid,
-     * and the amount leaves the jar. Returns what changed so [undoCheckOff] can restore it.
+     * Home's one-tap check-off. A loan or this week's plan payment goes through the ledger
+     * ([repay]); a bill or goal is saved the same way (written first, then shown). Returns what
+     * changed so it can be reversed, or why nothing was done.
      */
-    fun checkOff(c: CheckOff, amount: Double = c.amount): CheckUndo? {
-        var undo: CheckUndo? = null
-        update { d -> d.applyCheckOff(c, amount, today())?.also { undo = it.second }?.first ?: d }
-        return undo
+    fun checkOff(c: CheckOff, amount: Double = c.amount, requestId: String = newId()): CheckResult {
+        c.repayRequest(requestId, amount)?.let { req ->
+            return when (val r = repay(req)) {
+                is RepayResult.Done -> CheckResult.Done(CheckUndo(txnId = r.repayment.txnId, fromJar = r.repayment.amount, repaymentId = r.repayment.id))
+                is RepayResult.Rejected -> CheckResult.Failed(r.message)
+            }
+        }
+        if (amount.cents() > data.value.jar.balance.cents())
+            return CheckResult.Failed("Your jar has ${money(data.value.jar.balance.coerceAtLeast(0.0), data.value.settings.currency, false)}. Change the amount, or add funds first.")
+        return try {
+            commit { d -> d.applyCheckOff(c, amount, today())?.let { it.first to (CheckResult.Done(it.second) as CheckResult) }
+                ?: (null to CheckResult.Failed("That's already done.")) }
+        } catch (e: Exception) { CheckResult.Failed("Couldn't save, so nothing changed. Try again.") }
     }
 
-    /** Several check-offs as one change (the allocation step after adding funds). */
-    fun checkOffAll(items: List<Pair<CheckOff, Double>>) = update { d ->
-        items.fold(d) { acc, (c, amt) -> acc.applyCheckOff(c, amt, today())?.first ?: acc }
-    }
+    /** Several check-offs as one change (the allocation step after adding funds): all are saved, or none. */
+    fun checkOffAll(items: List<Pair<CheckOff, Double>>): CheckResult = try {
+        commit { d ->
+            var acc = d
+            for ((c, amt) in items) acc = acc.applyCheckOff(c, amt, today())?.first
+                ?: return@commit null to CheckResult.Failed("${c.name} couldn't be recorded (already done, or not enough in the jar). Nothing was moved.")
+            acc to (CheckResult.Done(CheckUndo(fromJar = items.sumOf { it.second })) as CheckResult)
+        }
+    } catch (e: Exception) { CheckResult.Failed("Couldn't save, so nothing was moved. Try again.") }
 
-    fun undoCheckOff(u: CheckUndo) = update { d ->
-        d.copy(
-            goals = u.goal?.let { g -> d.goals.map { if (it.id == g.id) g else it } } ?: d.goals,
-            debts = u.debt?.let { x -> d.debts.map { if (it.id == x.id) x else it } } ?: d.debts,
-            bills = u.bill?.let { b -> d.bills.map { if (it.id == b.id) b else it } } ?: d.bills,
-            txns = u.txnId?.let { id -> d.txns.filter { it.id != id } } ?: d.txns,
-        ).let { it.copy(jar = it.jar.copy(balance = it.jar.balance + u.fromJar)) }
+    /**
+     * Reverses what a check-off did, as its own operation, keeping every original record: a loan
+     * payment gets a reversal entry, a bill payment too (and the bill is due again), and money
+     * saved to a goal goes back to the jar as a withdrawal in its history.
+     */
+    fun reverseCheckOff(u: CheckUndo): CheckResult {
+        u.repaymentId?.let { id ->
+            return when (val r = reverseRepayment(id)) {
+                is RepayResult.Done -> CheckResult.Done(u)
+                is RepayResult.Rejected -> CheckResult.Failed(r.message)
+            }
+        }
+        return try {
+            commit { d ->
+                val now = today()
+                val next = when {
+                    u.bill != null && u.txnId != null -> d.applyBillReversal(u.txnId, u.bill, now, nowMinute())?.audit("Bill payment reversed")
+                    u.goal != null -> d.goals.find { it.id == u.goal.id }?.let { g ->
+                        val back = minOf(u.fromJar.cents(), g.saved.cents()).pesos()
+                        d.copy(goals = d.goals.map { if (it.id == g.id) it.copy(saved = (it.saved.cents() - back.cents()).pesos(), history = it.history + Deposit(now, -back)) else it },
+                            jar = d.jar.copy(balance = (d.jar.balance.cents() + back.cents()).pesos()))
+                    }
+                    else -> null
+                }
+                next to (if (next == null) CheckResult.Failed("That can't be reversed any more.") else CheckResult.Done(u))
+            }
+        } catch (e: Exception) { CheckResult.Failed("Couldn't save, so nothing changed. Try again.") }
     }
 
     fun setCoinSlot(index: Int, slot: CoinSlot) = settings { s ->

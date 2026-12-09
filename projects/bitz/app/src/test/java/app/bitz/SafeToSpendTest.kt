@@ -75,15 +75,16 @@ class SafeToSpendTest {
         assertEquals(before, after.safeToSpend(now).safe, 0.01)
     }
 
-    @Test fun savingThisWeeksGoalAmountLeavesSafeToSpendTheSame() {
-        val g = Goal(name = "Bike", target = 4000.0, deadlineEpochDay = now + 56)
+    @Test fun goalAmountsAreAChoiceNotHeldBack() {
+        val g = Goal(name = "Bike", target = 4000.0, deadlineEpochDay = now + 56, payDay = now.date().dayOfWeek.value)
         val d = base.copy(goals = listOf(g))
         val s = d.safeToSpend(now)
-        assertTrue("the week's goal amount is held back", s.reservedCommitments > 0)
+        assertEquals(0.0, s.reservedCommitments, 0.0)
+        assertEquals(3000.0, s.safe, 0.01)
+        // Saving it moves money out of the jar, so Safe to spend goes down by exactly that, once.
         val c = d.checkOffs(now).first { it.kind == CheckOff.Kind.GOAL }
         val after = d.applyCheckOff(c, c.amount, now)!!.first
-        assertEquals(s.safe, after.safeToSpend(now).safe, 1.0)   // amounts are rounded up to whole pesos
-        assertEquals(0.0, after.safeToSpend(now).reservedCommitments, 0.01)
+        assertEquals(s.safe - c.amount, after.safeToSpend(now).safe, 0.01)
     }
 
     @Test fun moneyAlreadyInGoalsIsNeitherSpendableNorSubtractedAgain() {

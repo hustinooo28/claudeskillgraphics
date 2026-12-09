@@ -115,7 +115,18 @@ data class Txn(
     val ref: String? = null,
     /** Minute of the day it was recorded (0–1439), when known. */
     val minute: Int? = null,
+    /**
+     * Set only on a reversal entry: the id of the entry it reverses. The original is never edited
+     * or deleted; the pair together shows what happened.
+     */
+    val reversalOf: String? = null,
 )
+
+/** Money that really came in: income, gifts, refunds. Not a reversal of an earlier payment. */
+val Txn.isIncome: Boolean get() = type == TxnType.IN && reversalOf == null
+
+/** Ids of entries that have been reversed. */
+fun AppData.reversedTxnIds(): Set<String> = txns.mapNotNullTo(HashSet()) { it.reversalOf }
 
 @Serializable
 enum class BudgetPeriod(val label: String, val per: String) { DAY("Daily", "a day"), WEEK("Weekly", "a week"), MONTH("Monthly", "a month") }
@@ -161,9 +172,17 @@ data class Debt(
     val firstDueEpochDay: Long,
     /** One-time fees added to the first installment (processing fee etc.). */
     val fees: Double = 0.0,
-    /** Installment numbers (0-based) already paid. */
+    /**
+     * Installment numbers (0-based) marked paid to the lender (lender-confirmed). Money Bitz moved
+     * toward an installment is in [AppData.repayments] instead, and shows up here as [credited].
+     */
     val paid: List<Int> = emptyList(),
     val note: String = "",
+    /**
+     * Bitz-tracked contributions per installment, in centavos. Never saved: it's worked out from the
+     * repayment ledger every time data loads or changes (see [withLedger]), so it can't drift from it.
+     */
+    @kotlinx.serialization.Transient val credited: Map<Int, Long> = emptyMap(),
 )
 
 @Serializable
@@ -207,6 +226,10 @@ data class Goal(
     val kind: GoalKind = GoalKind.SAVINGS,
     /** For a set-aside that comes back (monthly padala, yearly fees): after it's used, the date moves on. */
     val repeat: Repeat = Repeat.NONE,
+    /** The weekday (1 = Monday … 7 = Sunday) this week's amount goes in; null = the plan's pay day. */
+    val payDay: Int? = null,
+    /** Archived goals stay in history but aren't planned, asked about or counted in progress. */
+    val archived: Boolean = false,
 )
 
 val Goal.isSetAside: Boolean get() = kind == GoalKind.SET_ASIDE
@@ -256,11 +279,15 @@ data class Settings(
     val paydayOn: Boolean = true,
     /** Bought the optional "Support Bitz" (Play version). A thank-you only: nothing is locked without it. */
     val supporter: Boolean = false,
+    /** Share of weekly income kept as a buffer when working out how much can go to loans (0.05 = 5 %). */
+    val bufferPct: Double = 0.05,
+    /** Days the streak was paused because the weekly loan payment couldn't be made (not enough in the jar). */
+    val pausedDays: List<Long> = emptyList(),
 )
 
 @Serializable
 data class AppData(
-    /** 1 = 1.0.x (wallets), 2 = jar. Missing in old files, so the default is 1. */
+    /** 1 = 1.0.x (wallets), 2 = jar, 3 = repayment ledger + streak days. Missing in old files, so the default is 1. */
     val schema: Int = 1,
     val profile: Profile? = null,
     val jar: Jar = Jar(),
@@ -278,6 +305,8 @@ data class AppData(
     val accounts: List<Account> = emptyList(),
     /** On-device usage numbers (never sent anywhere). */
     val stats: LocalStats = LocalStats(),
+    /** The loan repayment ledger: every payment Bitz recorded, with where it went. Never deleted. */
+    val repayments: List<Repayment> = emptyList(),
 )
 
 /**

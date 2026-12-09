@@ -6,29 +6,33 @@ import org.junit.Test
 
 class StreakTest {
     private val now = 20_000L
-    // A "Did you do these?" payment (a bill marked paid). Plain spending no longer counts.
-    private fun txn(day: Long) = Txn(epochDay = day, amount = 10.0, type = TxnType.OUT, category = "Bills", ref = "bill:b")
+    /** Days "Did you do these?" was done. */
+    private fun days(vararg d: Long) = AppData(schema = 3, settings = Settings(checkIns = d.toList()))
 
     @Test fun countsConsecutiveDaysAndForgivesTodayUntilItEnds() {
-        val d = AppData(schema = 2, txns = listOf(txn(now - 1), txn(now - 2), txn(now - 3), txn(now - 5)))
+        val d = days(now - 1, now - 2, now - 3, now - 5)
         assertEquals(3, Streaks.current(d, now))
         assertFalse(Streaks.doneToday(d, now))
-        val withCheckIn = d.copy(settings = d.settings.copy(checkIns = listOf(now)))
-        assertEquals(4, Streaks.current(withCheckIn, now))
+        assertEquals(4, Streaks.current(days(now, now - 1, now - 2, now - 3, now - 5), now))
     }
 
-    @Test fun goalDepositsCount() {
-        val d = AppData(schema = 2, goals = listOf(Goal(name = "G", target = 100.0, history = listOf(Deposit(now, 5.0)))))
+    @Test fun doingTodaysListCompletesTheDay() {
+        val g = Goal(id = "g", name = "G", target = 100.0, history = listOf(Deposit(now, 5.0)))
+        val d = Streaks.apply(AppData(schema = 3, goals = listOf(g)), now)
         assertEquals(1, Streaks.current(d, now))
     }
 
+    @Test fun loggingSpendingAloneDoesNotCount() {
+        val spend = Txn(epochDay = now, amount = 50.0, type = TxnType.OUT, category = "Food")
+        assertEquals(0, Streaks.current(Streaks.apply(AppData(schema = 3, txns = listOf(spend)), now), now))
+    }
+
     @Test fun brokenStreakStartsOver() {
-        val d = AppData(schema = 2, txns = listOf(txn(now - 2), txn(now - 3)))
-        assertEquals(0, Streaks.current(d, now))
+        assertEquals(0, Streaks.current(days(now - 2, now - 3), now))
     }
 
     @Test fun unlocksAreEarnedOnceAndKept() {
-        val d = AppData(schema = 2, txns = (0L..7L).map { txn(now - it) })
+        val d = days(*(0L..7L).map { now - it }.toLongArray())
         val a = Streaks.apply(d, now)
         assertEquals(8, a.settings.bestStreak)
         assertEquals(listOf("star", "heart"), a.settings.unlocked)
@@ -42,7 +46,7 @@ class StreakTest {
     }
 
     @Test fun nextRewardIsTheFirstLockedOne() {
-        val d = AppData(schema = 2, settings = Settings(unlocked = listOf("star")))
+        val d = AppData(schema = 3, settings = Settings(unlocked = listOf("star")))
         assertEquals("heart", Streaks.next(d)!!.id)
     }
 }

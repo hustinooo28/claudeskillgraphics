@@ -35,7 +35,8 @@ class PayPlanTest {
         val firstEarly = sim.weeks.flatMap { it.payments }.first { it.second }.first
         assertEquals("pricey", firstEarly.debtId)
         assertTrue(sim.doneDay!! < now + 56)
-        assertTrue(sim.weeks.all { it.fund >= -0.01 })
+        // Every peso paid goes to an installment: nothing sits in a fund.
+        assertEquals(sim.total, sim.weeks.sumOf { it.paid }, 0.01)
     }
 
     @Test fun targetDateRaisesTheAmount() {

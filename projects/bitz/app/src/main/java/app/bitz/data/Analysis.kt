@@ -178,7 +178,7 @@ data class NextIncome(val day: Long, val amount: Double, val label: String, val 
 fun AppData.nextIncome(now: Long = today()): NextIncome? {
     val incomes = profile?.incomes?.filter { it.amount > 0 } ?: return null
     return incomes.mapNotNull { inc ->
-        val logged = txns.filter { it.type == TxnType.IN && it.epochDay <= now && (it.category == inc.label || incomes.size == 1) }.maxOfOrNull { it.epochDay }
+        val logged = txns.filter { it.isIncome && it.epochDay <= now && (it.category == inc.label || incomes.size == 1) }.maxOfOrNull { it.epochDay }
         val day: Long = when (inc.freq) {
             // The next of the days you said your allowance comes.
             Freq.DAILY, Freq.SCHOOL_DAYS -> inc.allowanceDays().let { on -> (now + 1..now + 7).first { it.date().dayOfWeek.value in on } }
@@ -257,10 +257,12 @@ data class Summary(val label: String, val range: LongRange, val income: Double, 
 /** Money in and out for this week or this month: income, spending (bills included), saved to goals, paid to loans. */
 fun AppData.summary(month: Boolean, now: Long = today()): Summary {
     val r = periodRange(if (month) BudgetPeriod.MONTH else BudgetPeriod.WEEK, now)
-    val inRange = txns.filter { it.epochDay in r.first..now }
+    // A reversed payment and its reversal cancel out, so neither counts.
+    val reversed = reversedTxnIds()
+    val inRange = txns.filter { it.epochDay in r.first..now && it.id !in reversed && it.reversalOf == null }
     return Summary(
         if (month) now.date().month.getDisplayName(TextStyle.FULL, Locale.ENGLISH) else "This week", r,
-        income = inRange.filter { it.type == TxnType.IN && it.category != "Savings" }.sumOf { it.amount },
+        income = inRange.filter { it.isIncome && it.category != "Savings" }.sumOf { it.amount },
         spent = inRange.filter { it.type == TxnType.OUT && it.category !in notSpending }.sumOf { it.amount },
         saved = goals.flatMap { it.history }.filter { it.epochDay in r.first..now }.sumOf { it.amount },
         paid = inRange.filter { it.type == TxnType.OUT && it.category == "Loan payment" }.sumOf { it.amount },

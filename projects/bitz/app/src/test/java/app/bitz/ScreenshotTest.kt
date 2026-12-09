@@ -23,7 +23,7 @@ import org.robolectric.annotation.GraphicsMode
 class ScreenshotTest {
     private val t = today()
     private val sample = AppData(
-        schema = 2,
+        schema = 3,
         profile = Profile(ProfileKind.EMPLOYEE, "Mika", listOf(
             Income(label = "Salary", amount = 18000.0, freq = Freq.SEMI_MONTHLY),
             Income(label = "Online selling", amount = 1500.0, freq = Freq.VARIES),
@@ -37,11 +37,17 @@ class ScreenshotTest {
             Txn(epochDay = t - 3, amount = 599.0, type = TxnType.OUT, category = "Load & data", note = "Data promo"),
             Txn(epochDay = t - 9, amount = 2100.0, type = TxnType.OUT, category = "Food", note = "Groceries"),
             Txn(epochDay = t - 16, amount = 1800.0, type = TxnType.OUT, category = "Food", note = "Groceries"),
+            Txn(id = "pay1", epochDay = t - 7, amount = 1200.0, type = TxnType.OUT, category = "Loan payment",
+                note = "Weekly loan payment · Phone on installment", ref = "repay:r1"),
         ),
+        // Last week's plan payment, credited to the phone's first installment (part of it).
+        repayments = listOf(Repayment("r1", RepaymentKind.PLAN, t - 7, null, 0L, 120000, weekStartOf(t - 7),
+            listOf(Allocation("phone", 0, 120000, 108790)), "pay1")),
+        payPlan = PayPlan(1200.0, payDay = t.date().dayOfWeek.value, since = t - 28),
         budgets = listOf(Budget(category = "Food", monthlyLimit = 1500.0, period = BudgetPeriod.WEEK, rollover = true),
             Budget(category = "Shopping", monthlyLimit = 1500.0), Budget(category = "Transport", monthlyLimit = 150.0, period = BudgetPeriod.DAY)),
         debts = listOf(
-            Debt(name = "Phone on installment", kind = DebtKind.BNPL, label = "Gadget", principal = 3800.0,
+            Debt(id = "phone", name = "Phone on installment", kind = DebtKind.BNPL, label = "Gadget", principal = 3800.0,
                 rateType = RateType.FLAT_MONTHLY, ratePct = 2.95, termMonths = 3, firstDueEpochDay = t + 4, paid = listOf()),
             Debt(name = "Salary loan", kind = DebtKind.LOAN, label = "Needs", principal = 15000.0, rateType = RateType.FLAT_MONTHLY,
                 ratePct = 1.59, termMonths = 12, firstDueEpochDay = addMonths(t + 9, -3), paid = listOf(0, 1, 2)),
@@ -52,7 +58,7 @@ class ScreenshotTest {
             Bill(name = "Internet", amount = 1699.0, dueEpochDay = t + 11, label = "Needs")),
         goals = listOf(
             Goal(name = "Emergency fund", target = 50000.0, saved = 18500.0, deadlineEpochDay = addMonths(t, 8), createdEpochDay = t - 120,
-                label = "Emergency", lid = LidStyle.METAL,
+                label = "Emergency", lid = LidStyle.METAL, payDay = t.date().dayOfWeek.value,
                 history = listOf(Deposit(t - 14, 2000.0), Deposit(t - 7, 1500.0), Deposit(t, 1000.0))),
             Goal(name = "Beach trip", target = 15000.0, saved = 11200.0, deadlineEpochDay = addMonths(t, 3), createdEpochDay = t - 60,
                 label = "Travel", history = listOf(Deposit(t - 7, 800.0))),

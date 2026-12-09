@@ -18,7 +18,7 @@ fun AppData.debtSummary(): DebtSummary {
     val next = open.flatMap { d ->
         val sched = d.schedule()
         sched.filter { !it.paid }.take(1).map {
-            DueItem(DueKind.DEBT, d.id, d.name, "Installment ${it.index + 1} of ${sched.size}", it.amount, it.dueEpochDay, d.label, it.index)
+            DueItem(DueKind.DEBT, d.id, d.name, "Installment ${it.index + 1} of ${sched.size}", it.left, it.dueEpochDay, d.label, it.index)
         }
     }.minByOrNull { it.epochDay }
     return DebtSummary(
@@ -50,7 +50,7 @@ fun Debt.extraPaymentPreview(extra: Double): ExtraPreview {
     val oldDone = unpaid.lastOrNull()?.dueEpochDay
     var money = extra
     var covered = 0
-    for (i in unpaid.asReversed()) { if (money + 0.005 >= i.amount) { money -= i.amount; covered++ } else break }
+    for (i in unpaid.asReversed()) { if (money + 0.005 >= i.left) { money -= i.left; covered++ } else break }
     // Null when the extra clears the whole loan today.
     val newDone = if (covered >= unpaid.size) null else unpaid[unpaid.size - 1 - covered].dueEpochDay
     return ExtraPreview(extra, oldDone, newDone, covered, if (rateType == RateType.NONE) 0.0 else null)

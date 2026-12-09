@@ -86,12 +86,14 @@ fun FormTitle(title: String, sub: String? = null) {
 val LocalClose = staticCompositionLocalOf<() -> Unit> { {} }
 
 @Composable
-fun FormActions(save: String, enabled: Boolean, sound: Feel.Kind = Feel.Kind.SELECT, onSave: () -> Unit, onDelete: (() -> Unit)? = null,
-                onDone: (() -> Unit)? = null) {
+fun FormActions(save: String, enabled: Boolean, sound: Feel.Kind = Feel.Kind.SELECT, onSave: () -> Unit = {}, onDelete: (() -> Unit)? = null,
+                onDone: (() -> Unit)? = null, run: (() -> String?)? = null) {
     val close = LocalClose.current
     val feel = rememberFeel()
     Spacer(Modifier.height(22.dp))
-    MorphButton(save, enabled = enabled, sound = sound, onDone = onDone ?: close, action = onSave)
+    // Money operations are validated and saved before they show as done.
+    if (run != null) SubmitButton(save, enabled = enabled, sound = sound, onDone = onDone ?: close, run = run)
+    else MorphButton(save, enabled = enabled, sound = sound, onDone = onDone ?: close, action = onSave)
     if (onDelete != null) {
         var confirm by remember { mutableStateOf(false) }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Text(
@@ -119,6 +121,8 @@ fun JarSwitch(data: AppData, amount: Double, on: Boolean, title: String, onChang
 @Composable
 internal fun TxnForm(s: Sheet.AddTxn, data: AppData) {
     val e = s.edit
+    // Loan payments, reversals and reversed entries are part of the ledger: shown, reversible, never edited or deleted.
+    if (e != null && !Repo.canDelete(e)) { LedgerEntry(e, data); return }
     var type by remember { mutableStateOf(e?.type ?: s.type) }
     var amount by remember { mutableStateOf((e?.amount ?: s.amount).plain()) }
     val incomeLabels = data.profile?.incomes?.map { it.label }.orEmpty()
@@ -456,24 +460,82 @@ private fun BudgetForm(s: Sheet.EditBudget, data: AppData) {
     )
 }
 
+/**
+ * A ledger entry: where a loan payment went (installment by installment) and, for one that
+ * isn't reversed yet, a separate, confirmed "Reverse" operation. Nothing here deletes history.
+ */
+@Composable
+private fun LedgerEntry(t: Txn, data: AppData) {
+    val ui = LocalUi.current
+    val close = LocalClose.current
+    val cur = data.settings.currency
+    val rep = data.repayments.find { t.ref == "repay:${it.id}" || t.ref == "reverse:${it.id}" }
+    val isReversal = t.reversalOf != null
+    FormTitle(if (isReversal) "Reversal" else if (rep != null) "Loan payment" else t.category,
+        "${money(t.amount, cur)} · ${t.epochDay.pretty()}" + (t.minute?.let { " · %d:%02d".format(it / 60, it % 60) } ?: ""))
+    if (t.note.isNotBlank()) Text(t.note, style = MaterialTheme.typography.bodyMedium)
+    if (rep != null && !isReversal) {
+        FieldLabel("Credited to")
+        ListCard {
+            rep.allocations.forEachIndexed { i, a ->
+                if (i > 0) Hairline()
+                val d = data.debts.find { it.id == a.debtId }
+                ListRow(d?.name ?: "A loan you removed", "Installment ${a.index + 1}" +
+                    if (a.principalCents > 0) " · ${money(a.principalCents.pesos(), cur)} of it to principal" else " · interest and fees first",
+                    money(a.cents.pesos(), cur))
+            }
+        }
+        Text("A Bitz-tracked contribution: it left your jar and was credited to these installments. It isn't a lender-confirmed payment.",
+            style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 8.dp))
+    }
+    Spacer(Modifier.height(12.dp))
+    when {
+        isReversal -> Text("This entry reversed an earlier payment. Both stay in your history.",
+            style = MaterialTheme.typography.bodySmall, color = extra.muted)
+        rep?.reversed == true || t.id in data.reversedTxnIds() -> Pill("Reversed" + (rep?.reversedOn?.let { " ${it.pretty()}" } ?: ""), extra.muted)
+        rep != null -> {
+            var confirm by remember { mutableStateOf(false) }
+            if (!confirm) GhostButton("Reverse this payment", Modifier.fillMaxWidth()) { confirm = true }
+            else {
+                BCard(color = extra.tint) {
+                    Text("Reverse ${money(rep.amount, cur)}?", style = MaterialTheme.typography.titleSmall)
+                    Text("It goes back into your jar and the installments lose this credit. A reversal entry is added; this payment stays in your history.",
+                        style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 4.dp))
+                }
+                FormActions("Yes, reverse it", true, sound = Feel.Kind.SELECT,
+                    run = { (Repo.reverseRepayment(rep.id) as? RepayResult.Rejected)?.message },
+                    onDone = { ui.toast("Reversed. ${money(rep.amount, cur, false)} is back in your jar."); close() })
+            }
+        }
+    }
+}
+
 @Composable
 private fun PayForm(s: Sheet.Pay, data: AppData) {
     val ui = LocalUi.current
     val it = s.item
     val cur = data.settings.currency
+    val close = LocalClose.current
     var fromJar by remember { mutableStateOf(data.jar.balance + 0.005 >= it.amount) }
+    // One id per opened sheet: a retry or a double tap can't record the payment twice.
+    val requestId = remember { newId() }
     FormTitle("Mark as paid", "${it.title} · ${money(it.amount, cur)} · due ${it.epochDay.relative()}")
     JarSwitch(data, it.amount, fromJar, "Pay from ${data.jar.name}") { fromJar = it }
-    if (!fromJar) Text("Paid with money that isn't in your jar (e.g. someone paid for you). Your jar won't change.",
+    Text(
+        if (!fromJar) "Paid with money that isn't in your jar (e.g. someone paid for you). It's marked as paid to the lender; your jar won't change."
+        else if (it.kind == DueKind.DEBT) "Recorded as a Bitz-tracked contribution: it leaves your jar and is credited to this installment. Bitz doesn't pay the lender for you."
+        else "It leaves your jar and the bill moves to its next due date.",
         style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 8.dp))
     val short = fromJar && it.amount > data.jar.balance + 0.005
-    FormActions("Pay ${money(it.amount, cur)}", !short, sound = Feel.Kind.COIN, onSave = {
-        when (it.kind) {
-            DueKind.BILL -> Repo.payBill(it.refId, fromJar)
-            DueKind.DEBT -> Repo.payInstallment(it.refId, it.installmentIndex, fromJar)
+    FormActions("Pay ${money(it.amount, cur)}", !short, sound = Feel.Kind.COIN, run = {
+        val err = when {
+            it.kind == DueKind.BILL -> { Repo.payBill(it.refId, fromJar); null }
+            !fromJar -> { Repo.confirmInstallment(it.refId, it.installmentIndex, true); null }
+            else -> (Repo.repay(RepayRequest(requestId, RepaymentKind.INSTALLMENT, it.amount.cents(), debtId = it.refId,
+                index = it.installmentIndex, expectedLeftCents = it.amount.cents())) as? RepayResult.Rejected)?.message
         }
-        ui.toast("Nice, one less thing to pay")
-    })
+        err
+    }, onDone = { ui.toast("Nice, one less thing to pay"); close() })
 }
 
 @Composable

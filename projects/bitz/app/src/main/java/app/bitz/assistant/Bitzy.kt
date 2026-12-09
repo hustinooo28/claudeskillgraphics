@@ -355,7 +355,7 @@ object Bitzy {
             if (nameWords(d.name).none { has(t, it) }) continue
             val sched = d.schedule()
             val i = sched.firstOrNull { !it.paid } ?: continue
-            return CheckOff("loan:${d.id}:${i.index}", CheckOff.Kind.LOAN, d.id, i.index, d.name, i.amount,
+            return CheckOff("loan:${d.id}:${i.index}", CheckOff.Kind.LOAN, d.id, i.index, d.name, i.left,
                 "Did you pay ${d.name}?", "Due ${i.dueEpochDay.pretty()}", i.dueEpochDay < now, i.dueEpochDay)
         }
         for (b in data.bills) {
@@ -476,7 +476,7 @@ object Bitzy {
         val lines = mutableListOf("You owe ${m(total, data)} across ${open.size} ${if (open.size == 1) "loan" else "loans"}:")
         open.sortedByDescending { it.remaining() }.take(4).forEach { d ->
             val n = d.nextDue()
-            lines += "• ${d.name}: ${m(d.remaining(), data)} left" + (n?.let { ", next ${m(it.amount, data)} ${if (it.dueEpochDay < now) "late" else it.dueEpochDay.relative()}" } ?: "")
+            lines += "• ${d.name}: ${m(d.remaining(), data)} left" + (n?.let { ", next ${m(it.left, data)} ${if (it.dueEpochDay < now) "late" else it.dueEpochDay.relative()}" } ?: "")
         }
         val sim = data.activePaySim(now)
         lines += when {
@@ -1068,7 +1068,7 @@ object Bitzy {
         val out = data.txns.filter { it.type == TxnType.OUT && it.epochDay in s..e && it.category !in notSpending }
         val spent = out.sumOf { it.amount }
         val lastSpent = data.txns.filter { it.type == TxnType.OUT && it.epochDay in ls..le && it.category !in notSpending }.sumOf { it.amount }
-        val earned = data.txns.filter { it.type == TxnType.IN && it.epochDay in s..e }.sumOf { it.amount }
+        val earned = data.txns.filter { it.isIncome && it.epochDay in s..e }.sumOf { it.amount }
         val saved = data.goals.sumOf { g -> g.history.filter { it.epochDay in s..e }.sumOf { it.amount } }
         val top = out.groupBy { it.category }.mapValues { (_, v) -> v.sumOf { it.amount } }.maxByOrNull { it.value }
         if (spent == 0.0 && earned == 0.0) return Reply("Nothing logged this month yet. Tell me what you spend, like \"spent 80 on jeep\".")
@@ -1214,17 +1214,22 @@ object Bitzy {
     /** "Can I skip saving this week?" Yes, with what it frees and what it costs. Set-asides needed before payday stay. */
     private fun skip(data: AppData, now: Long): Reply {
         val s = data.safeToSpend(now)
-        val needed = s.commitments.filter { r -> data.goals.any { g -> g.name == r.name && g.isSetAside && (g.deadlineEpochDay ?: Long.MAX_VALUE) <= s.until } }
-        val skippable = s.commitments - needed.toSet()
-        val free = skippable.sumOf { it.amount }
+        // This week's goal amounts still to go in (goal amounts are a choice, never held back from Safe to spend).
+        val left = data.weeklyPlan(now).lines.filter { it.kind == PlanLine.Kind.GOAL }.mapNotNull { l ->
+            val g = data.goals.find { it.id == l.refId } ?: return@mapNotNull null
+            (g to minOf(ceil(l.weekly) - max(0.0, g.savedThisWeek(now)), g.target - g.saved)).takeIf { it.second >= 1 }
+        }
+        val needed = left.filter { (g, _) -> g.isSetAside && (g.deadlineEpochDay ?: Long.MAX_VALUE) <= s.until }
+        val skippable = left - needed.toSet()
+        val free = skippable.sumOf { it.second }
         if (free <= 0) return Reply(
-            if (s.commitments.isEmpty()) "There's nothing left to save this week, so there's nothing to skip."
+            if (left.isEmpty()) "There's nothing left to save this week, so there's nothing to skip."
             else "What's left is for set-asides needed before your next income, so I'd keep it.",
             chips = listOf("How much can I spend this week?"))
         return Reply(
-            "You can. Skipping frees ${m(free, data)}: Safe to spend goes from ${m(max(0.0, s.safe), data)} to ${m(max(0.0, s.safe + free), data)}. " +
-                "${skippable.joinToString { it.name }} would finish about a week later. Nothing to undo, just don't tick them this week." +
-                (if (needed.isNotEmpty()) " ${needed.joinToString { it.name }} is needed before your next income, so keep that one." else ""),
+            "You can. Skipping frees ${m(free, data)}: it simply stays in your jar this week. " +
+                "${skippable.joinToString { it.first.name }} would finish about a week later. Nothing to undo, just don't tick them this week." +
+                (if (needed.isNotEmpty()) " ${needed.joinToString { it.first.name }} is needed before your next income, so keep that one." else ""),
             Action.Open("safe", "See Safe to spend"))
     }
 

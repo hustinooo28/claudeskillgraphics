@@ -13,7 +13,7 @@ class BitzyUnderstandsTest {
         profile = Profile(ProfileKind.STUDENT, "", listOf(Income(label = "Allowance", amount = 2000.0, freq = Freq.WEEKLY))),
         jar = Jar(balance = 4000.0), debts = listOf(loan),
         bills = listOf(Bill(name = "Netflix", amount = 549.0, dueEpochDay = now + 2)),
-        goals = listOf(Goal(name = "Phone", target = 10000.0, deadlineEpochDay = now + 70)),
+        goals = listOf(Goal(name = "Phone", target = 10000.0, deadlineEpochDay = now + 70, payDay = now.date().dayOfWeek.value)),
         txns = listOf(Txn(epochDay = now, amount = 150.0, type = TxnType.OUT, category = "Food", note = "Lunch"),
             Txn(epochDay = now - 7, amount = 300.0, type = TxnType.OUT, category = "Food")),
     )

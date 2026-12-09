@@ -66,6 +66,19 @@ fun monthEnd(epochDay: Long = today()): Long = epochDay.date().withDayOfMonth(1)
 
 // ---------- debts ----------
 
+// ---------- exact money ----------
+
+/** Pesos to whole centavos. Every repayment, allocation and coverage check is done in centavos. */
+fun Double.cents(): Long = Math.round(this * 100.0)
+/** Centavos back to pesos, for storing and showing. */
+fun Long.pesos(): Double = this / 100.0
+
+/**
+ * One installment.
+ * - [confirmed]: marked paid to the lender (lender-confirmed payment).
+ * - [credited]: Bitz-tracked contributions toward it from the repayment ledger.
+ * - [paid]: nothing left to cover, either way.
+ */
 data class Installment(
     val index: Int,
     val dueEpochDay: Long,
@@ -73,20 +86,37 @@ data class Installment(
     val principalPart: Double,
     val interestPart: Double,
     val paid: Boolean,
-)
+    val confirmed: Boolean = paid,
+    val credited: Double = 0.0,
+) {
+    /** Still to cover. */
+    val left: Double get() = if (paid) 0.0 else ((amount.cents() - credited.cents()).coerceAtLeast(0)).pesos()
+    val leftCents: Long get() = left.cents()
+    /** Share of this installment covered so far (0–1). */
+    val coveredRatio: Float get() = if (paid) 1f else if (amount <= 0) 1f else (credited / amount).toFloat().coerceIn(0f, 1f)
+    /**
+     * Principal repaid through this installment. Contributions cover interest and fees first, then
+     * principal (the conservative order most lenders use), so this never overstates progress.
+     */
+    val principalRepaid: Double get() = when {
+        confirmed -> principalPart
+        else -> (credited.cents() - interestPart.cents()).coerceIn(0, principalPart.cents()).pesos()
+    }
+}
 
 fun Debt.schedule(): List<Installment> {
     val n = max(1, termMonths)
     val out = ArrayList<Installment>(n)
+    fun inst(i: Int, amount: Double, prin: Double, interest: Double) = Installment(i, addMonths(firstDueEpochDay, i), amount, prin, interest, false)
     when (rateType) {
         RateType.NONE -> {
             val each = principal / n
-            for (i in 0 until n) out += Installment(i, addMonths(firstDueEpochDay, i), each, each, 0.0, i in paid)
+            for (i in 0 until n) out += inst(i, each, each, 0.0)
         }
         RateType.FLAT_MONTHLY -> {
             val p = principal / n
             val interest = principal * ratePct / 100.0
-            for (i in 0 until n) out += Installment(i, addMonths(firstDueEpochDay, i), p + interest, p, interest, i in paid)
+            for (i in 0 until n) out += inst(i, p + interest, p, interest)
         }
         RateType.ANNUAL_AMORTIZED -> {
             val r = ratePct / 100.0 / 12.0
@@ -96,21 +126,35 @@ fun Debt.schedule(): List<Installment> {
                 val interest = bal * r
                 val prin = if (i == n - 1) bal else pmt - interest
                 bal -= prin
-                out += Installment(i, addMonths(firstDueEpochDay, i), prin + interest, prin, interest, i in paid)
+                out += inst(i, prin + interest, prin, interest)
             }
         }
     }
     if (fees > 0 && out.isNotEmpty()) {
         val f = out[0]; out[0] = f.copy(amount = f.amount + fees, interestPart = f.interestPart + fees)
     }
+    // Coverage: lender-confirmed, or fully covered by Bitz-tracked contributions (compared in centavos).
+    for (k in out.indices) {
+        val i = out[k]
+        val amt = i.amount.cents()
+        val cr = (credited[i.index] ?: 0L).coerceIn(0, amt)
+        val confirmed = i.index in paid
+        out[k] = i.copy(confirmed = confirmed, credited = cr.pesos(), paid = confirmed || cr >= amt)
+    }
     return out
 }
 
 fun Debt.totalCost(): Double = schedule().sumOf { it.amount }
-fun Debt.remaining(): Double = schedule().filter { !it.paid }.sumOf { it.amount }
-fun Debt.paidAmount(): Double = schedule().filter { it.paid }.sumOf { it.amount }
+/** Still owed on the lender's schedule (principal, interest and fees), after every contribution. */
+fun Debt.remaining(): Double = schedule().sumOf { it.leftCents }.pesos()
+/** Covered so far: lender-confirmed installments plus Bitz-tracked contributions. */
+fun Debt.paidAmount(): Double = (totalCost().cents() - remaining().cents()).pesos()
 fun Debt.nextDue(): Installment? = schedule().firstOrNull { !it.paid }
-fun Debt.isCleared(): Boolean = paid.size >= max(1, termMonths)
+fun Debt.isCleared(): Boolean = schedule().all { it.paid }
+/** Principal repaid so far (see [Installment.principalRepaid]). */
+fun Debt.principalRepaid(): Double = schedule().sumOf { it.principalRepaid.cents() }.pesos()
+/** Principal still outstanding. */
+fun Debt.outstandingPrincipal(): Double = (principal.cents() - principalRepaid().cents()).coerceAtLeast(0).pesos()
 
 /** Effective monthly cost-of-money, used to rank debts for the avalanche plan. */
 fun Debt.effectiveMonthlyRatePct(): Double = when (rateType) {
@@ -157,7 +201,7 @@ fun AppData.upcoming(withinDays: Int = 30, includeOverdue: Boolean = true): List
         for (i in sched) if (!i.paid && i.dueEpochDay <= end && (includeOverdue || i.dueEpochDay >= t))
             list += DueItem(
                 DueKind.DEBT, d.id, d.name,
-                "Installment ${i.index + 1} of ${sched.size}", i.amount, i.dueEpochDay, d.label, i.index,
+                "Installment ${i.index + 1} of ${sched.size}" + if (i.credited > 0) " · rest of it" else "", i.left, i.dueEpochDay, d.label, i.index,
             )
     }
     return list.sortedBy { it.epochDay }
@@ -190,12 +234,13 @@ fun AppData.recordingGap(now: Long = today()): Int? {
 
 fun AppData.spentThisMonth(category: String? = null): Double {
     val s = monthStart(); val e = monthEnd()
-    return txns.filter { it.type == TxnType.OUT && it.epochDay in s..e && (category == null || it.category == category) && (category != null || it.category !in notSpending) }
+    val reversed = reversedTxnIds()
+    return txns.filter { it.id !in reversed && it.type == TxnType.OUT && it.epochDay in s..e && (category == null || it.category == category) && (category != null || it.category !in notSpending) }
         .sumOf { it.amount }
 }
 fun AppData.earnedThisMonth(): Double {
     val s = monthStart(); val e = monthEnd()
-    return txns.filter { it.type == TxnType.IN && it.epochDay in s..e }.sumOf { it.amount }
+    return txns.filter { it.isIncome && it.epochDay in s..e }.sumOf { it.amount }
 }
 
 // ---------- goals ----------

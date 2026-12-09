@@ -311,9 +311,13 @@ class CheckOffAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         Repo.init(context)
         val c = Repo.data.value.checkOffs(today()).firstOrNull { it.key == parameters[KeyKey] } ?: return
-        val ok = c.amount <= Repo.data.value.jar.balance + 0.005 && Repo.checkOff(c) != null
+        // Validated and saved before it says so.
+        val r = Repo.checkOff(c)
         Repo.saveNow()
-        val msg = if (ok) (if (c.kind == CheckOff.Kind.GOAL) "Saved to ${c.name}." else "Marked ${c.name} paid.") + " Undo it on Home." else "Open Bitz to change the amount."
+        val msg = when (r) {
+            is CheckResult.Done -> (if (c.kind == CheckOff.Kind.GOAL) "Saved to ${c.name}." else "Recorded ${c.name} from your jar.") + " You can reverse it in Bitz."
+            is CheckResult.Failed -> r.message
+        }
         kotlinx.coroutines.withContext(Dispatchers.Main) { android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show() }
         QuickWidget().update(context, glanceId)
     }

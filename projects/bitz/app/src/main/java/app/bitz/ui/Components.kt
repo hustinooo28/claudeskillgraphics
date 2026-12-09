@@ -17,6 +17,9 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.ui.semantics.stateDescription
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.foundation.border
 import androidx.compose.ui.semantics.contentDescription
@@ -391,6 +394,72 @@ fun MorphButton(
         }
     }
     LaunchedEffect(done) { if (done) { delay(560); onDone() } }
+}
+
+/**
+ * The button for money operations. While the operation is checked and saved it shows a spinner and
+ * can't be tapped again; the check appears only once it's saved. If it's rejected or can't be saved,
+ * the reason shows under it and nothing looks done: never a false success.
+ * [run] returns null when saved, or the reason it wasn't.
+ */
+@Composable
+fun SubmitButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    sound: Feel.Kind = Feel.Kind.COIN,
+    onDone: () -> Unit,
+    run: () -> String?,
+) {
+    // 0 ready, 1 saving, 2 saved
+    var state by remember { mutableIntStateOf(0) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val feel = rememberFeel()
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val full = maxWidth
+            val w by animateDpAsState(if (state == 2) 56.dp else full, Motion.bouncy(), label = "submitW")
+            val on = enabled || state != 0
+            Box(
+                Modifier.width(w).height(56.dp)
+                    .pressable(enabled = enabled && state == 0, scaleTo = 0.95f, feedback = {}) {
+                        state = 1; error = null
+                        scope.launch {
+                            val e = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching(run).getOrElse { "Something went wrong, so nothing was recorded. Try again." } }
+                            if (e == null) { state = 2; feel.play(sound) } else { state = 0; error = e; feel.error() }
+                        }
+                    }
+                    .lift(CircleShape, if (on) 12.dp else 0.dp, glow = Palette.Orange)
+                    .clip(CircleShape).then(if (on) Modifier.background(Palette.Gradient) else Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)))
+                    .semantics { stateDescription = when (state) { 1 -> "Saving"; 2 -> "Saved"; else -> "" } },
+                contentAlignment = Alignment.Center,
+            ) {
+                AnimatedContent(state, transitionSpec = {
+                    (scaleIn(Motion.bouncy(), initialScale = 0.4f) + fadeIn(tween(120))) togetherWith fadeOut(tween(90))
+                }, label = "submitContent") { st ->
+                    when (st) {
+                        1 -> CircularProgressIndicator(color = Color.White, strokeWidth = 2.5.dp, modifier = Modifier.size(22.dp))
+                        2 -> Icon(Icons.Outlined.Check, "Saved", tint = Color.White, modifier = Modifier.size(26.dp))
+                        else -> Text(text, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
+                    }
+                }
+            }
+        }
+        error?.let { ErrorNote(it, Modifier.padding(top = 10.dp)) }
+    }
+    LaunchedEffect(state) { if (state == 2) { delay(560); onDone() } }
+}
+
+/** A clear error: icon + words, in the warning colour. */
+@Composable
+fun ErrorNote(text: String, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(extra.negative.copy(alpha = 0.1f)).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.ErrorOutline, null, tint = extra.negative, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = extra.negative)
+    }
 }
 
 @Composable

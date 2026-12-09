@@ -32,6 +32,7 @@ import app.bitz.data.upcoming
 import app.bitz.data.nextIncome
 import app.bitz.data.checkOffs
 import app.bitz.data.isForToday
+import app.bitz.data.isIncome
 import java.time.Duration
 import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
@@ -198,7 +199,7 @@ class MorningWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         val freq = d.profile?.incomes?.firstOrNull { it.label == inc?.label }?.freq
         // Daily and school-day income would mean a nudge every morning: too many. Those are left out.
         val rare = freq != null && freq != app.bitz.data.Freq.DAILY && freq != app.bitz.data.Freq.SCHOOL_DAYS
-        val alreadyIn = d.txns.any { it.type == app.bitz.data.TxnType.IN && it.epochDay == now }
+        val alreadyIn = d.txns.any { it.isIncome && it.epochDay == now }
         if (inc != null && rare && !alreadyIn && d.settings.paydayOn && d.settings.onboarded && Reminders.allowed(ctx) && prefs.getLong("payday-last", -1) != now) {
             val cur = d.settings.currency
             val n = NotificationCompat.Builder(ctx, Reminders.ALERTS)
@@ -277,9 +278,11 @@ class NotifAction : android.content.BroadcastReceiver() {
             }
             PAID -> {
                 val ref = intent.getStringExtra("ref") ?: return
-                if (intent.getStringExtra("kind") == app.bitz.data.DueKind.BILL.name) Repo.payBill(ref, true)
-                else Repo.payInstallment(ref, intent.getIntExtra("index", -1), true)
-                "Marked paid. It's out of your jar."
+                if (intent.getStringExtra("kind") == app.bitz.data.DueKind.BILL.name) { Repo.payBill(ref, true); "Marked paid. It's out of your jar." }
+                else when (val r = Repo.payInstallment(ref, intent.getIntExtra("index", -1), true)) {
+                    is app.bitz.data.RepayResult.Rejected -> r.message
+                    else -> "Recorded. It's out of your jar and credited to the installment."
+                }
             }
             else -> return
         }

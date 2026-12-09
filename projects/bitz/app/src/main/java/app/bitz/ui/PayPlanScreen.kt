@@ -59,10 +59,14 @@ fun PayPlanScreen(data: AppData) {
     // The amount is typed and shown per day / per payday; stored per week.
     var each by remember { mutableStateOf(every.of(saved?.weekly ?: first?.weekly ?: presets.balanced).plain()) }
     var tune by remember { mutableStateOf(false) }
+    var payDay by remember { mutableIntStateOf(saved?.payDay ?: DEFAULT_PAY_DAY) }
     var weeks by remember { mutableStateOf(false) }
     val w = every.weekly(each.toAmount())
     val sim = remember(dues, w, strategy) { simulatePayPlan(dues, w, strategy, now) }
-    val isSaved = saved != null && kotlin.math.abs(saved.weekly - w) < 0.01 && saved.strategy == strategy && saved.useJar == useJar
+    val isSaved = saved != null && kotlin.math.abs(saved.weekly - w) < 0.01 && saved.strategy == strategy && saved.useJar == useJar && saved.payDay == payDay
+    // The plan is never more than your income can carry after living costs, bills and the buffer.
+    val overCap = room != null && w > room.cap + 0.5
+    val day = weekdayName(payDay)
     val openLoans = data.debts.filter { !it.isCleared() }
     val per = { v: Double -> "${money(every.of(v), cur, false)} ${every.each}" }
     fun ask(i: Int = frame) {
@@ -84,8 +88,9 @@ fun PayPlanScreen(data: AppData) {
         // The answer: what to set aside and when you're done.
         item {
             HeroCard(Modifier.rise(0)) {
-                Text("Set aside ${every.every}", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
-                MoneyText(every.of(w), cur, MaterialTheme.typography.displayLarge, Color.White, decimals = false, modifier = Modifier.padding(top = 4.dp))
+                Text("Pay every $day", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
+                MoneyText(w, cur, MaterialTheme.typography.displayLarge, Color.White, decimals = false, modifier = Modifier.padding(top = 4.dp))
+                if (every != PayEvery.WEEK) Text("About ${per(w)}", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
                 if (payNow.isNotEmpty())
                     Text("+ ${money(payNow.sumOf { it.amount }, cur, false)} from your jar now", style = MaterialTheme.typography.titleSmall, color = Color.White)
                 Text(
@@ -163,6 +168,15 @@ fun PayPlanScreen(data: AppData) {
             }
         }
 
+        if (overCap) item {
+            ErrorNote("That's more than your income can carry. After daily needs, bills and a ${((data.settings.bufferPct) * 100).toInt()}% buffer, " +
+                "the most is ${money(room!!.cap, cur, false)} a week. Bitz never asks for more than that.", Modifier.padding(top = 12.dp))
+        }
+        if (room != null && room.cap <= 0.5) item {
+            ErrorNote("Your income doesn't leave room for a weekly plan right now. Pay what's due as it comes, and talk to your lender early about a payment arrangement.",
+                Modifier.padding(top = 12.dp))
+        }
+
         if (sim.lateCount > 0) item {
             BCard(Modifier.padding(top = 12.dp), color = extra.tint) {
                 Text("${sim.lateCount} due date${if (sim.lateCount == 1) "" else "s"} would be missed", style = MaterialTheme.typography.titleSmall, color = extra.negative)
@@ -185,7 +199,7 @@ fun PayPlanScreen(data: AppData) {
             if (isSaved) {
                 BCard(color = MaterialTheme.colorScheme.surfaceContainer) {
                     Text("You're set", style = MaterialTheme.typography.titleSmall)
-                    Text("Set aside ${per(w)}. It's in This week, and Bitz reminds you before each payment.",
+                    Text("Pay ${money(w, cur, false)} every $day. On that day it's on your \"Did you do these?\" list: one tap takes it from your jar and credits your loans.",
                         style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 }
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -195,8 +209,11 @@ fun PayPlanScreen(data: AppData) {
                         }.padding(10.dp))
                 }
             } else {
-                PrimaryButton(if (saved != null) "Update my plan to ${per(w)}" else "Use this plan", Modifier.fillMaxWidth(), enabled = w > 0 || dues.isEmpty()) {
-                    Repo.setPayPlan(PayPlan(w, strategy, frames.getOrNull(frame)?.first?.let { addMonths(now, it) }, useJar))
+                FieldLabel("Pay day")
+                ChoiceRow((1..7).toList(), payDay, { weekdayName(it).take(3) }) { payDay = it; feel.select() }
+                Spacer(Modifier.height(12.dp))
+                PrimaryButton(if (saved != null) "Update to ${money(w, cur, false)} every $day" else "Use this plan", Modifier.fillMaxWidth(), enabled = (w > 0 || dues.isEmpty()) && !overCap) {
+                    Repo.setPayPlan(PayPlan(w, strategy, frames.getOrNull(frame)?.first?.let { addMonths(now, it) }, useJar, payDay, saved?.since))
                     feel.success(); ui.toast("Plan saved. It's in This week now.")
                 }
             }
@@ -243,17 +260,17 @@ fun PayPlanScreen(data: AppData) {
 
         item {
             Spacer(Modifier.height(8.dp))
-            Disclosure("Week by week", "Which payment comes out of which week", weeks) { weeks = !weeks }
+            Disclosure("Week by week", "Where each pay day's payment goes", weeks) { weeks = !weeks }
             AnimatedVisibility(weeks, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                 Column {
-                    val shown = sim.weeks.filter { it.payments.isNotEmpty() || it.late.isNotEmpty() || it.week < 2 }.take(14)
+                    val shown = sim.weeks.take(14)
                     ListCard {
                         shown.forEachIndexed { i, wk ->
                             if (i > 0) Hairline()
                             WeekRow(wk, cur)
                         }
                     }
-                    if (sim.weeks.size > 0 && shown.size < sim.weeks.count { it.payments.isNotEmpty() || it.late.isNotEmpty() })
+                    if (shown.size < sim.weeks.size)
                         Text("…and more after that.", style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp))
                     Spacer(Modifier.height(12.dp))
                     Text("Paying early ends a loan sooner, but some lenders (most pay-later and add-on loans) still charge the full interest. " +
@@ -284,15 +301,15 @@ fun Disclosure(title: String, sub: String, open: Boolean, onToggle: () -> Unit) 
 private fun WeekRow(wk: PayWeek, cur: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
-            Text(if (wk.week == 0) "This week" else "Week of ${wk.start.pretty()}", style = MaterialTheme.typography.titleSmall)
-            if (wk.payments.isEmpty() && wk.late.isEmpty())
-                Text("Set aside ${money(wk.setAside, cur, false)} this week, nothing to pay", style = MaterialTheme.typography.bodySmall, color = extra.muted)
-            wk.payments.forEach { (d, early) ->
+            Text(if (wk.week == 0) "This week · ${wk.start.pretty()}" else wk.start.date().dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() } + " ${wk.start.pretty()}",
+                style = MaterialTheme.typography.titleSmall)
+            wk.credits.forEach { c ->
                 Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Pay ${d.name} #${d.index + 1}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f, fill = false))
-                    if (early) { Spacer(Modifier.width(6.dp)); Pill("early") }
+                    Text("${c.due.name} #${c.due.index + 1}" + if (c.completes) " · covered" else " · part", style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f, fill = false))
+                    if (c.early) { Spacer(Modifier.width(6.dp)); Pill("early") }
                     Spacer(Modifier.width(6.dp))
-                    Text(money(d.amount, cur, false), style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                    Text(money(c.cents.pesos(), cur, false), style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 }
             }
             wk.late.forEach { d ->
@@ -301,8 +318,8 @@ private fun WeekRow(wk: PayWeek, cur: String) {
             }
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text(money(wk.fund, cur, false), style = MaterialTheme.typography.titleSmall)
-            Text("in fund", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            Text(money(wk.paid, cur, false), style = MaterialTheme.typography.titleSmall)
+            Text("paid", style = MaterialTheme.typography.bodySmall, color = extra.muted)
         }
     }
 }

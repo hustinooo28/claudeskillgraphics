@@ -91,12 +91,12 @@ fun BitzyScreen(data: AppData) {
                 "Started \"${a.name}\". It's in Goals with its own jar."
             }
             is Bitzy.Action.Pay -> {
-                when (a.item.kind) {
-                    DueKind.BILL -> Repo.payBill(a.item.refId, true)
-                    DueKind.DEBT -> Repo.payInstallment(a.item.refId, a.item.installmentIndex, true)
+                val failed = when (a.item.kind) {
+                    DueKind.BILL -> { Repo.payBill(a.item.refId, true); null }
+                    DueKind.DEBT -> (Repo.payInstallment(a.item.refId, a.item.installmentIndex, true) as? RepayResult.Rejected)?.message
                 }
-                feel.coin()
-                "Paid ${a.item.title}. One less thing to worry about."
+                if (failed != null) { feel.error(); "I couldn't record that: $failed" }
+                else { feel.coin(); "Paid ${a.item.title}. One less thing to worry about." }
             }
             is Bitzy.Action.UsePayPlan -> {
                 Repo.setPayPlan(a.plan)
@@ -150,12 +150,15 @@ fun BitzyScreen(data: AppData) {
                         CheckOff.Kind.GOAL -> ui.sheet(Sheet.Contribute(c.refId, amount = c.amount))
                         CheckOff.Kind.LOAN -> ui.sheet(Sheet.Pay(DueItem(DueKind.DEBT, c.refId, c.name, "", c.amount, c.day ?: today(), installmentIndex = c.index)))
                         CheckOff.Kind.BILL -> ui.sheet(Sheet.Pay(DueItem(DueKind.BILL, c.refId, c.name, "", c.amount, c.day ?: today())))
+                        CheckOff.Kind.PLAN -> ui.go(app.bitz.Route.Debts)
                     }
                     "Your jar has ${money(live.jar.balance, cur, false)}, so I opened it for you to change the amount."
-                } else if (Repo.checkOff(c) == null) "That one's already done."
-                else {
-                    if (c.kind == CheckOff.Kind.GOAL) { feel.play(Feel.Kind.SAVE); "Saved ${money(c.amount, cur, false)} to ${c.name}." }
-                    else { feel.coin(); "Marked ${c.name} paid. ${money(c.amount, cur, false)} out of your jar." }
+                } else when (val r = Repo.checkOff(c)) {
+                    is CheckResult.Failed -> { feel.error(); r.message }
+                    is CheckResult.Done -> {
+                        if (c.kind == CheckOff.Kind.GOAL) { feel.play(Feel.Kind.SAVE); "Saved ${money(c.amount, cur, false)} to ${c.name}." }
+                        else { feel.coin(); "Recorded: ${money(c.amount, cur, false)} to ${c.name}, out of your jar." }
+                    }
                 }
             }
             is Bitzy.Action.Open -> {
