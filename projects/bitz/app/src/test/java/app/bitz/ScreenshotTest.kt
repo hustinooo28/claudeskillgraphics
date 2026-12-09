@@ -98,6 +98,7 @@ class ScreenshotTest {
     @Test fun homeCart() = shot("01f-home-cart") { HomeScreen(sample, stagePage = 1) }
     @Test fun homeCartEmpty() = shot("01g-home-cart-empty") { HomeScreen(sample.copy(cart = emptyList()), stagePage = 1) }
     @Test fun addToCart() = shot("40-add-to-cart-receipt") { app.bitz.data.Repo.setForPreview(sample); col { AddToCartForm(sample) } }
+    @Test fun addToCartReview() = shot("40b-add-to-cart-confirm") { app.bitz.data.Repo.setForPreview(sample); col { AddToCartForm(sample, "Burger", "120", startReview = true) } }
     @Config(qualifiers = "w393dp-h1300dp-xxhdpi")
     @Test fun daySheet() = shot("41-calendar-day") { col { DayForm(Sheet.Day(t), sample) } }
     @Test fun cartItemSheet() = shot("42-cart-item") { col { CartItemForm(Sheet.CartItem("c2"), sample) } }

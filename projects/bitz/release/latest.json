@@ -1,6 +1,6 @@
 {
-  "version": "1.9.2",
+  "version": "1.9.3",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "b33f4efc42f0625fa63ab33952fc1c8a7ab40aef7032e0101d07ea1466685df7",
-  "notes": "Dark mode's orange is now deeper and dimmer, so it's easy on the eyes at night. Also in 1.9.1: the + button is back (tap for Quick add, hold to log a spend), share receipts to Messenger or Instagram, calmer screens with less text, and dots instead of the Jar/Cart switch."
+  "sha256": "c12368a852782a044c71e3616e51055d5a8a6f075680658229d2269c20833e3e",
+  "notes": "Add to cart in two steps: pick an emoji or upload a photo, type the name and price, check the receipt, then add. 250+ emoji to search. Bitzy now understands questions about your cart, streak, and each goal or loan by name. Cart items slide with the tilt instead of spinning, the Streak and This week cards are orange, and the debt and savings cards are much lighter on text."
 }

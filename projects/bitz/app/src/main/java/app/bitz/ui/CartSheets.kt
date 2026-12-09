@@ -216,13 +216,14 @@ private fun pesos(cents: Long, cur: String) = money(cents.pesos(), cur, true)
 // ---------- add to cart ----------
 
 /**
- * Add to cart, in a plain sheet: type "milk tea 120" and the name, price and picture fill
- * themselves in. Today and "from my jar" are the defaults, each one tap to change. Tap the picture
- * for the emoji library or a photo (its background is cut away on the phone). Taking it from the
- * jar logs one spend, saved first; then the receipt prints, crumples up and drops into the cart.
+ * Add to cart in two steps. First a plain sheet: the picture (an emoji, or upload a photo whose
+ * background is cut away on the phone), what it is, the price, and two chips for the day and
+ * whether it comes from the jar. Then the receipt, with the picture on it: nothing is saved until
+ * you confirm. Taking it from the jar logs one spend, saved first; then the receipt balls up and
+ * drops into the cart.
  */
 @Composable
-internal fun AddToCartForm(data: AppData) {
+internal fun AddToCartForm(data: AppData, startName: String = "", startPrice: String = "", startReview: Boolean = false) {
     val ui = LocalUi.current
     val ctx = LocalContext.current
     val close = LocalClose.current
@@ -232,20 +233,25 @@ internal fun AddToCartForm(data: AppData) {
     val now = today()
     val ws = weekStartOf(now)
     val id = rememberSaveable { newId() }
-    var entry by rememberSaveable { mutableStateOf("") }
+    var nameText by rememberSaveable { mutableStateOf(startName) }
+    var priceText by rememberSaveable { mutableStateOf(startPrice) }
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     var photo by rememberSaveable { mutableStateOf<String?>(null) }
     var day by rememberSaveable { mutableLongStateOf(now) }
     var spend by rememberSaveable { mutableStateOf(true) }
     var library by rememberSaveable { mutableStateOf(false) }
     var days by rememberSaveable { mutableStateOf(false) }
+    var review by rememberSaveable { mutableStateOf(startReview) }
     var busy by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(false) }
-    var printing by remember { mutableStateOf(false) }
     val crumple = remember { Animatable(0f) }
-    val (name, parsed) = remember(entry) { parseCartEntry(entry) }
+    // "milk tea 120" typed into the name with no price: the number becomes the price.
+    val split = remember(nameText) { parseCartEntry(nameText) }
+    val typed = priceText.toBigDecimalOrNull()?.takeIf { it.signum() > 0 && it.scale() <= 2 }
+    val price = typed ?: if (priceText.isBlank()) split.second else null
+    val name = (if (typed == null && priceText.isBlank() && split.second != null) split.first else nameText).trim()
     val emoji = picked ?: suggestEmoji(name)
-    val pc = parsed?.movePointRight(2)?.toLong() ?: 0L
+    val pc = price?.movePointRight(2)?.toLong() ?: 0L
     val after = data.jar.balance.cents() - pc
 
     // A picture picked but not kept (the sheet closed without adding): delete it.
@@ -265,56 +271,96 @@ internal fun AddToCartForm(data: AppData) {
             feel.select()
         }
     }
+    fun upload() = picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
 
-    val preview = CartItem(id = id, name = name.ifBlank { "Item" }, emoji = emoji, photo = photo, price = parsed?.toDouble(), epochDay = day)
+    val preview = CartItem(id = id, name = name.ifBlank { "Item" }, emoji = emoji, photo = photo, price = price?.toDouble(), epochDay = day)
 
-    // Saved: the receipt prints, balls up and is tossed into the cart.
-    if (printing) {
+    // Step 2: the receipt, picture and all. Confirm to put it in the cart.
+    if (review) {
         Receipt(crumple = crumple.value, seed = id.hashCode()) {
             ReceiptHeader("BITZ · CART", java.time.LocalDate.ofEpochDay(day).dayOfWeek.toString().take(3) + " · " + day.pretty())
             ReceiptRule()
+            Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) { CartSticker(preview, 120.dp) }
+            ReceiptRule()
             ReceiptLine(name.ifBlank { "Item" }, if (pc > 0) pesos(pc, cur) else "—", bold = true)
-            if (spend && pc > 0) ReceiptLine("Jar after", pesos(after, cur))
+            if (spend && pc > 0) {
+                ReceiptLine("From", data.jar.name)
+                ReceiptLine("Jar after", pesos(after, cur), color = if (after < 0) Palette.Burnt else PaperInk)
+            }
             Barcode(id, Modifier.padding(top = 12.dp))
+        }
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            GhostButton("Edit", Modifier.weight(0.4f)) { review = false }
+            SubmitButton(
+                "Add to cart", Modifier.weight(0.6f), enabled = !busy, sound = Feel.Kind.COIN,
+                onDone = {
+                    scope.launch {
+                        // The receipt balls up and is tossed into the cart.
+                        if (Motion.entrance) crumple.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+                        CartUi.added++
+                        close()
+                    }
+                },
+            ) {
+                val item = CartItem(id = id, name = name, emoji = emoji, photo = photo, price = price?.toDouble(), epochDay = day,
+                    minute = if (day == now) java.time.LocalTime.now().let { it.hour * 60 + it.minute } else null)
+                Repo.addToCart(item, spend).also { if (it == null) saved = true }
+            }
         }
         return
     }
 
+    // Step 1: the picture, name and price.
     FormTitle("Add to cart")
-    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(extra.panel)
-                .then(if (library) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp)) else Modifier)
+            Modifier.size(76.dp).clip(RoundedCornerShape(20.dp)).background(extra.panel)
                 .pressable(enabled = !busy, scaleTo = 0.92f) { library = !library }
                 .semantics { contentDescription = "Change the picture" },
             contentAlignment = Alignment.Center,
         ) {
             if (busy) CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, strokeWidth = 2.5.dp, modifier = Modifier.size(22.dp))
-            else CartSticker(preview, 54.dp)
+            else CartSticker(preview, 64.dp)
         }
-        Spacer(Modifier.width(12.dp))
-        SmartEntry(entry, { entry = it.take(60) }, Modifier.weight(1f))
+        Spacer(Modifier.width(10.dp))
+        // Upload first, then emoji: the best guess for the name leads.
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                .pressable(enabled = !busy, scaleTo = 0.85f) { if (photo != null) { CartPhotos.delete(ctx, photo); photo = null } else upload() }
+                .semantics { contentDescription = if (photo != null) "Remove the photo" else "Upload a photo" }, contentAlignment = Alignment.Center) {
+                Icon(if (photo != null) Icons.Outlined.Close else Icons.Outlined.AddAPhoto, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            }
+            val guess = suggestEmoji(name)
+            (listOf(guess) + cartEmojis.filter { it != guess }).take(12).forEach { e ->
+                val on = e == emoji && photo == null
+                Text(e, fontSize = 24.sp, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else Color.Transparent)
+                    .then(if (on) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp)) else Modifier)
+                    .pressable(scaleTo = 0.85f, feedback = { it.select() }) { picked = e; if (photo != null) { CartPhotos.delete(ctx, photo); photo = null } }
+                    .wrapContentSize(Alignment.Center))
+            }
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(extra.panel).pressable(scaleTo = 0.85f) { library = !library }
+                .semantics { contentDescription = "All emoji" }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Search, null, tint = extra.muted, modifier = Modifier.size(20.dp))
+            }
+        }
     }
-    Text(
-        when {
-            entry.isBlank() -> "Name, then price. Tap the picture to change it."
-            parsed == null -> if (spend) "Add the price at the end" else name
-            else -> "$name · ${pesos(pc, cur)}"
-        },
-        style = MaterialTheme.typography.bodySmall,
-        color = if (entry.isNotBlank() && parsed == null && spend) extra.warn else extra.muted,
-        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 76.dp, top = 6.dp),
-    )
     androidx.compose.animation.AnimatedVisibility(library) {
         EmojiLibrary(
             selected = emoji, hasPhoto = photo != null,
             onEmoji = { picked = it; if (photo != null) { CartPhotos.delete(ctx, photo); photo = null }; library = false },
-            onPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            onPhoto = { upload() },
             onRemovePhoto = { CartPhotos.delete(ctx, photo); photo = null },
         )
     }
+    Spacer(Modifier.height(14.dp))
+    SmartEntry(nameText, { nameText = it.take(40) })
+    Spacer(Modifier.height(10.dp))
+    Field(priceText, { priceText = it.take(10) }, "Price", number = true, prefix = cur)
     // Two quiet choices, each one tap: which day, and whether it comes out of the jar.
-    Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AppChip(if (day == now) "Today" else java.time.LocalDate.ofEpochDay(day).dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()),
             on = days, icon = Icons.Outlined.Event) { days = !days }
         AppChip(if (spend) "From ${data.jar.name}" else "Not from jar", on = spend, icon = if (spend) Icons.Outlined.Check else Icons.Outlined.Close,
@@ -339,48 +385,32 @@ internal fun AddToCartForm(data: AppData) {
             }
         }
     }
-    if (spend && pc > 0) Text(
-        if (after < 0) "More than what's in your jar (${pesos(data.jar.balance.cents(), cur)})" else "Jar after: ${pesos(after, cur)}",
-        style = MaterialTheme.typography.bodySmall, color = if (after < 0) extra.negative else extra.muted, modifier = Modifier.padding(top = 12.dp),
-    )
+    if (spend && priceText.isNotBlank() && typed == null) Text("That price doesn't look right.", style = MaterialTheme.typography.bodySmall,
+        color = extra.negative, modifier = Modifier.padding(top = 10.dp))
+    else if (spend && after < 0) Text("More than what's in your jar (${pesos(data.jar.balance.cents(), cur)}).", style = MaterialTheme.typography.bodySmall,
+        color = extra.negative, modifier = Modifier.padding(top = 10.dp))
     Spacer(Modifier.height(20.dp))
-    SubmitButton(
-        "Add to cart", enabled = name.isNotBlank() && !busy && (!spend || pc > 0), sound = Feel.Kind.COIN,
-        onDone = {
-            scope.launch {
-                if (Motion.entrance) {
-                    printing = true
-                    kotlinx.coroutines.delay(380)
-                    crumple.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
-                }
-                CartUi.added++
-                close()
-            }
-        },
-    ) {
-        val item = CartItem(id = id, name = name.trim(), emoji = emoji, photo = photo, price = parsed?.toDouble(), epochDay = day,
-            minute = if (day == now) java.time.LocalTime.now().let { it.hour * 60 + it.minute } else null)
-        Repo.addToCart(item, spend).also { if (it == null) saved = true }
+    PrimaryButton("Next", Modifier.fillMaxWidth(), enabled = name.isNotBlank() && !busy && (if (spend) pc > 0 else priceText.isBlank() || typed != null)) {
+        feel.select(); library = false; days = false; review = true
     }
 }
 
-/** The one line: "milk tea 120". Focused when the sheet opens; Done adds it. */
+/** What was bought. Focused when the sheet opens. */
 @Composable
 private fun SmartEntry(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     androidx.compose.material3.TextField(
         value = value, onValueChange = onChange, singleLine = true,
-        placeholder = { Text("milk tea 120", color = extra.muted.copy(alpha = 0.7f)) },
-        textStyle = MaterialTheme.typography.titleMedium,
+        label = { Text("What did you buy?") },
         keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
         shape = RoundedCornerShape(18.dp),
         colors = androidx.compose.material3.TextFieldDefaults.colors(
             focusedContainerColor = extra.panel, unfocusedContainerColor = extra.panel,
             focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-            cursorColor = MaterialTheme.colorScheme.primary,
+            focusedLabelColor = MaterialTheme.colorScheme.primary, cursorColor = MaterialTheme.colorScheme.primary,
         ),
-        modifier = modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Item and price" },
+        modifier = modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "What did you buy" },
     )
 }
 
