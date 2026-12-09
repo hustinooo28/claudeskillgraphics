@@ -56,7 +56,7 @@ class StreakArchiveTest {
         val d = AppData(schema = 3, txns = listOf(Txn(epochDay = now - 20, amount = 1.0, type = TxnType.OUT, category = "Food")))
         assertEquals(now - 20, d.archiveStart(now))
         val old = AppData(schema = 3, txns = listOf(Txn(epochDay = now - 900, amount = 1.0, type = TxnType.OUT, category = "Food")))
-        assertTrue(old.archiveStart(now) >= now - 370)
+        assertEquals(java.time.LocalDate.ofEpochDay(now).minusMonths(12).withDayOfMonth(1).toEpochDay(), old.archiveStart(now))
         assertTrue(d.streakArchive(now, now - 1).isEmpty())
     }
 

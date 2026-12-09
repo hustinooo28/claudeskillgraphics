@@ -174,7 +174,9 @@ fun StreakScreen(data: AppData) {
             OnWarm {
                 BCard(brush = WarmBrush, radius = 32.dp, padding = 20.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        StreakFlame(cur, Modifier.size(96.dp), lit = Streaks.doneToday(data, now) || cur == 0)
+                        Box(Modifier.size(96.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.9f)), contentAlignment = Alignment.Center) {
+                            StreakFlame(cur, Modifier.size(76.dp), lit = Streaks.doneToday(data, now) || cur == 0)
+                        }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(if (cur == 0) "No streak yet" else "$cur-day streak", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
