@@ -75,15 +75,20 @@ fun BitzyScreen(data: AppData) {
         val cur = data.settings.currency
         val done: String = when (a) {
             is Bitzy.Action.AddTxn -> {
-                Repo.addTxn(Txn(epochDay = today(), amount = a.amount, type = a.type, category = a.category, note = a.note))
-                feel.play(if (a.type == TxnType.IN) Feel.Kind.INCOME else Feel.Kind.COIN)
-                if (a.type == TxnType.IN) "Added ${money(a.amount, cur, false)}. Listen to those coins!" else "Done. ${money(a.amount, cur, false)} out of your jar."
+                // The chat line's id: tapping the button twice records it once.
+                val err = Repo.addTxn(Txn(id = "bitzy-${line.id}", epochDay = today(), amount = a.amount, type = a.type, category = a.category, note = a.note, minute = nowMinute()))
+                if (err != null) { feel.error(); "I couldn't record that: $err" }
+                else { feel.play(if (a.type == TxnType.IN) Feel.Kind.INCOME else Feel.Kind.COIN)
+                if (a.type == TxnType.IN) "Added ${money(a.amount, cur, false)}. Listen to those coins!" else "Done. ${money(a.amount, cur, false)} out of your jar." }
             }
             is Bitzy.Action.Save -> {
                 val g = data.goals.find { it.id == a.goalId }
-                Repo.contribute(a.goalId, a.amount, true)
-                feel.play(if (g?.milestoneMessage(g.saved, g.saved + a.amount) != null) Feel.Kind.SUCCESS else Feel.Kind.SAVE)
-                "Saved ${money(a.amount, cur, false)} to ${a.goalName}. ${dailyMotivation()}"
+                val err = Repo.contribute(a.goalId, a.amount, true)
+                if (err != null) { feel.error(); "I couldn't save that: $err" }
+                else {
+                    feel.play(if (g?.milestoneMessage(g.saved, g.saved + a.amount) != null) Feel.Kind.SUCCESS else Feel.Kind.SAVE)
+                    "Saved ${money(a.amount, cur, false)} to ${a.goalName}. ${dailyMotivation()}"
+                }
             }
             is Bitzy.Action.NewGoal -> {
                 Repo.upsertGoal(Goal(name = a.name, target = a.target, deadlineEpochDay = a.deadline))
@@ -92,7 +97,7 @@ fun BitzyScreen(data: AppData) {
             }
             is Bitzy.Action.Pay -> {
                 val failed = when (a.item.kind) {
-                    DueKind.BILL -> { Repo.payBill(a.item.refId, true); null }
+                    DueKind.BILL -> Repo.payBill(a.item.refId, true)
                     DueKind.DEBT -> (Repo.payInstallment(a.item.refId, a.item.installmentIndex, true) as? RepayResult.Rejected)?.message
                 }
                 if (failed != null) { feel.error(); "I couldn't record that: $failed" }

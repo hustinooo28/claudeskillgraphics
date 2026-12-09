@@ -161,10 +161,12 @@ internal fun TxnForm(s: Sheet.AddTxn, data: AppData) {
     val close = LocalClose.current
     val quick = e == null && type == TxnType.OUT
 
-    fun save() {
-        if (e != null) Repo.deleteTxn(e.id)
-        Repo.addTxn(Txn(id = e?.id ?: newId(), epochDay = day, amount = amt, type = type, category = category, note = note.trim(),
-            minute = e?.minute ?: if (day == today()) nowMinute() else null))
+    // One id per sheet: a double tap records the entry once.
+    val entryId = remember { e?.id ?: newId() }
+    fun save(): String? {
+        val t = Txn(id = entryId, epochDay = day, amount = amt, type = type, category = category, note = note.trim(),
+            minute = e?.minute ?: if (day == today()) nowMinute() else null)
+        (if (e != null) Repo.editTxn(e.id, t) else Repo.addTxn(t))?.let { return it }
         if (quick && repeat == Repeat.NONE) Repo.recordCapture(((System.currentTimeMillis() - opened) / 1000).toInt())
         if (e == null && repeat != Repeat.NONE) {
             val next = if (repeat == Repeat.WEEKLY) day + 7 else addMonths(day, 1)
@@ -179,6 +181,7 @@ internal fun TxnForm(s: Sheet.AddTxn, data: AppData) {
                 ui.toast("Saved, and added to your income.")
             }
         }
+        return null
     }
 
     // One purpose: the amount. The switch on top, a big number in the middle, one row of picks, details folded away.
@@ -251,8 +254,8 @@ internal fun TxnForm(s: Sheet.AddTxn, data: AppData) {
     FormActions(
         if (type == TxnType.IN) "Add to jar" else "Take out", amt > 0 && !tooMuch,
         sound = if (type == TxnType.IN) Feel.Kind.INCOME else Feel.Kind.COIN,
-        onSave = { save() },
-        onDelete = e?.let { { Repo.deleteTxn(it.id) } },
+        run = { save() },
+        onDelete = e?.let { { Repo.deleteTxn(it.id)?.let { err -> ui.toast(err) } } },
         onDone = {
             if (e == null && type == TxnType.IN && Repo.data.value.checkOffs().isNotEmpty()) added = amt else close()
         },
@@ -430,10 +433,12 @@ private fun ContributeForm(s: Sheet.Contribute, data: AppData) {
     val short = fromJar && !s.withdraw && amount.toAmount() > data.jar.balance + 0.005
     val milestone = if (s.withdraw) null else g.milestoneMessage(g.saved, g.saved + amount.toAmount())
     val sound = when { s.withdraw -> Feel.Kind.SELECT; milestone != null -> Feel.Kind.SUCCESS; else -> Feel.Kind.SAVE }
-    FormActions(if (s.withdraw) "Withdraw" else "Save it", amount.toAmount() > 0 && !short, sound = sound, onSave = {
+    FormActions(if (s.withdraw) "Withdraw" else "Save it", amount.toAmount() > 0 && !short, sound = sound, run = {
         val delta = if (s.withdraw) -amount.toAmount() else amount.toAmount()
-        Repo.contribute(g.id, delta, fromJar)
-        if (!s.withdraw) ui.toast(g.milestoneMessage(g.saved, g.saved + delta) ?: "Saved ${money(delta, "₱", false)}. ${dailyMotivation()}")
+        Repo.contribute(g.id, delta, fromJar) ?: run {
+            if (!s.withdraw) ui.toast(g.milestoneMessage(g.saved, g.saved + delta) ?: "Saved ${money(delta, "₱", false)}. ${dailyMotivation()}")
+            null
+        }
     })
 }
 
@@ -542,7 +547,7 @@ private fun PayForm(s: Sheet.Pay, data: AppData) {
     val short = fromJar && it.amount > data.jar.balance + 0.005
     FormActions("Pay ${money(it.amount, cur)}", !short, sound = Feel.Kind.COIN, run = {
         val err = when {
-            it.kind == DueKind.BILL -> { Repo.payBill(it.refId, fromJar); null }
+            it.kind == DueKind.BILL -> Repo.payBill(it.refId, fromJar)
             !fromJar -> { Repo.confirmInstallment(it.refId, it.installmentIndex, true); null }
             else -> (Repo.repay(RepayRequest(requestId, RepaymentKind.INSTALLMENT, it.amount.cents(), debtId = it.refId,
                 index = it.installmentIndex, expectedLeftCents = it.amount.cents())) as? RepayResult.Rejected)?.message

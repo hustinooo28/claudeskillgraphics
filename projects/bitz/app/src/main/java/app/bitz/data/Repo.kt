@@ -179,12 +179,20 @@ object Repo {
 
     // ---------- actions ----------
 
-    private fun AppData.toJar(delta: Double): AppData = copy(jar = jar.copy(balance = jar.balance + delta))
 
-    /** Money in adds coins to the jar; money out takes them away. */
-    fun addTxn(t: Txn) = update { d ->
-        d.copy(txns = listOf(t) + d.txns).toJar(if (t.type == TxnType.IN) t.amount else -t.amount)
-    }
+    /**
+     * Records a spend or money in: validated, saved, then shown. Returns why it wasn't recorded, or
+     * null when it was. The same entry twice (a double tap) is recorded once.
+     */
+    fun addTxn(t: Txn): String? = money { d -> d.applyAddTxn(t) }
+
+    /** Changes an entry in one step (never a delete without the re-add). */
+    fun editTxn(oldId: String, t: Txn): String? = money { d -> d.applyEditTxn(oldId, t) }
+
+    /** Runs a money change through [commit]; a failed write becomes a plain message and changes nothing. */
+    private fun money(block: (AppData) -> Pair<AppData?, String?>): String? = try {
+        commit(block)
+    } catch (e: Exception) { "Couldn't save it, so nothing changed. Try again." }
 
     /**
      * Puts something in this week's cart, optionally logged as a spend from the jar. Saved first,
@@ -205,18 +213,7 @@ object Repo {
     /** Deletes an everyday entry. Ledger entries (loan payments, reversals) and reversed entries can't be deleted, only reversed. */
     fun canDelete(t: Txn): Boolean = !t.isLedgerEntry && t.id !in data.value.reversedTxnIds()
 
-    fun deleteTxn(id: String) = update { d ->
-        val t = d.txns.find { it.id == id } ?: return@update d
-        if (t.isLedgerEntry || id in d.reversedTxnIds()) return@update d
-        // Spent from a set-aside: the money goes back there (or to the jar if the set-aside is gone).
-        t.ref?.takeIf { it.startsWith("aside:") }?.removePrefix("aside:")?.let { gid ->
-            val rest = d.copy(txns = d.txns.filter { it.id != id })
-            return@update if (rest.goals.any { it.id == gid })
-                rest.copy(goals = rest.goals.map { if (it.id == gid) it.copy(saved = it.saved + t.amount, history = it.history + Deposit(today(), t.amount)) else it })
-            else rest.toJar(t.amount)
-        }
-        d.copy(txns = d.txns.filter { it.id != id }).toJar(if (t.type == TxnType.IN) -t.amount else t.amount)
-    }
+    fun deleteTxn(id: String): String? = money { d -> d.applyDeleteTxn(id) }
 
     fun setJar(j: Jar) = update { d -> d.copy(jar = j) }
     fun setProfile(p: Profile) = update { d -> d.copy(profile = p) }
@@ -268,30 +265,15 @@ object Repo {
         d.copy(bills = if (d.bills.any { it.id == b.id }) d.bills.map { if (it.id == b.id) b else it } else d.bills + b)
     }
     fun deleteBill(id: String) = update { d -> d.copy(bills = d.bills.filter { it.id != id }) }
-    fun payBill(id: String, fromJar: Boolean) = update { d ->
-        val b = d.bills.find { it.id == id } ?: return@update d
-        var nd = d.copy(bills = d.bills.map { if (it.id == id) it.next() else it })
-        if (fromJar) {
-            val t = Txn(epochDay = today(), amount = b.amount, type = TxnType.OUT, category = b.category, note = b.name, ref = "bill:$id", minute = nowMinute())
-            nd = nd.copy(txns = listOf(t) + nd.txns).toJar(-b.amount)
-        }
-        nd
-    }
+    fun payBill(id: String, fromJar: Boolean, due: Long? = null): String? = money { d -> d.applyPayBill(id, fromJar, due = due) }
 
     fun upsertGoal(g: Goal) = update { d ->
         d.copy(goals = if (d.goals.any { it.id == g.id }) d.goals.map { if (it.id == g.id) g else it } else d.goals + g)
     }
-    fun useSetAside(goalId: String, amount: Double) = update { d -> d.useSetAside(goalId, amount, today()) ?: d }
+    fun useSetAside(goalId: String, amount: Double): String? = money { d -> (d.useSetAside(goalId, amount, today()) ?: return@money null to "Nothing to use there.") to null }
     fun deleteGoal(id: String) = update { d -> d.copy(goals = d.goals.filter { it.id != id }) }
     /** Positive = save, negative = withdraw. With [fromJar] the money moves out of / back into the main jar. */
-    fun contribute(goalId: String, amount: Double, fromJar: Boolean) = update { d ->
-        val g = d.goals.find { it.id == goalId } ?: return@update d
-        val real = if (amount < 0) -min(-amount, g.saved) else amount
-        val nd = d.copy(goals = d.goals.map {
-            if (it.id == goalId) it.copy(saved = it.saved + real, history = it.history + Deposit(today(), real)) else it
-        })
-        if (fromJar) nd.toJar(-real) else nd
-    }
+    fun contribute(goalId: String, amount: Double, fromJar: Boolean): String? = money { d -> d.applyContribute(goalId, amount, fromJar) }
 
     /**
      * Home's one-tap check-off. A loan or this week's plan payment goes through the ledger

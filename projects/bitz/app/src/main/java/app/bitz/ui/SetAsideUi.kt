@@ -68,9 +68,8 @@ fun UseSetAsideForm(s: Sheet.UseSetAside, data: AppData) {
     FormActions(
         "Record it", amt > 0 && amt <= g.saved + 0.005,
         sound = Feel.Kind.COIN,
-        onSave = {
-            Repo.useSetAside(g.id, amt)
-            ui.toast("Recorded ${money(amt, cur, false)} for ${g.name}.")
+        run = {
+            Repo.useSetAside(g.id, amt) ?: run { ui.toast("Recorded ${money(amt, cur, false)} for ${g.name}."); null }
         },
     )
 }

@@ -155,7 +155,7 @@ class DueWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, p
             .setAutoCancel(true)
             // The nearest one can be ticked off right here: it's recorded as paid from the jar, like ✓ on Home.
             .addAction(0, "I paid ${first.title}", Reminders.button(ctx, 21, NotifAction.PAID) {
-                putExtra("kind", first.kind.name); putExtra("ref", first.refId); putExtra("index", first.installmentIndex); putExtra("id", 1001)
+                putExtra("kind", first.kind.name); putExtra("ref", first.refId); putExtra("due", first.epochDay); putExtra("index", first.installmentIndex); putExtra("id", 1001)
             })
             .build()
         NotificationManagerCompat.from(ctx).notify(1001, n)
@@ -272,13 +272,14 @@ class NotifAction : android.content.BroadcastReceiver() {
             CHECK_IN -> if (Repo.checkIn()) "All done. Streak kept!" else "Something's still due today. Check it off in Bitz."
             ADD_INCOME -> {
                 val amt = intent.getDoubleExtra("amount", 0.0).takeIf { it > 0 } ?: return
-                Repo.addTxn(app.bitz.data.Txn(epochDay = today(), amount = amt, type = app.bitz.data.TxnType.IN,
-                    category = intent.getStringExtra("label") ?: "Income", minute = app.bitz.data.nowMinute()))
-                "Added ${money(amt, cur, false)} to your jar."
+                // One entry per payday: pressing the button again doesn't add it twice.
+                Repo.addTxn(app.bitz.data.Txn(id = "payday-${today()}-${intent.getStringExtra("label")}", epochDay = today(), amount = amt,
+                    type = app.bitz.data.TxnType.IN, category = intent.getStringExtra("label") ?: "Income", minute = app.bitz.data.nowMinute()))
+                    ?: "Added ${money(amt, cur, false)} to your jar."
             }
             PAID -> {
                 val ref = intent.getStringExtra("ref") ?: return
-                if (intent.getStringExtra("kind") == app.bitz.data.DueKind.BILL.name) { Repo.payBill(ref, true); "Marked paid. It's out of your jar." }
+                if (intent.getStringExtra("kind") == app.bitz.data.DueKind.BILL.name) { Repo.payBill(ref, true, intent.getLongExtra("due", -1).takeIf { it >= 0 }) ?: "Marked paid. It's out of your jar." }
                 else when (val r = Repo.payInstallment(ref, intent.getIntExtra("index", -1), true)) {
                     is app.bitz.data.RepayResult.Rejected -> r.message
                     else -> "Recorded. It's out of your jar and credited to the installment."

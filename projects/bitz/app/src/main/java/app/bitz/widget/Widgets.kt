@@ -298,8 +298,7 @@ class QuickSpendAction : ActionCallback {
         val msg = if (amount > d.jar.balance + 0.005) "Your jar only has ${money(d.jar.balance, cur, false)}." else {
             Repo.addTxn(Txn(epochDay = today(), amount = amount, type = TxnType.OUT, category = parameters[CategoryKey] ?: "Other",
                 note = parameters[NoteKey] ?: "", minute = nowMinute()))
-            Repo.saveNow()
-            "Saved ${money(amount, cur, false)}. Undo it from Activity in Bitz."
+                ?: "Saved ${money(amount, cur, false)}. Undo it from Activity in Bitz."
         }
         kotlinx.coroutines.withContext(Dispatchers.Main) { android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show() }
         QuickWidget().update(context, glanceId)
