@@ -2,12 +2,12 @@
 <resources>
     <string name="app_name">Bitz</string>
     <string name="capture_service_label">Bitz money capture</string>
-    <string name="widget_balance_name">Bitz · Safe to spend</string>
+    <string name="widget_balance_name">Bitz · Can still spend</string>
     <string name="widget_balance_desc">What you can spend until month end, and what\'s due next.</string>
     <string name="widget_quick_name">Bitz · Quick actions</string>
-    <string name="widget_quick_desc">Add funds, record your usual spends in one tap, keep your streak, ask Bitzy.</string>
-    <string name="shortcut_add">Add funds</string>
-    <string name="shortcut_out">Take out</string>
+    <string name="widget_quick_desc">Add money, record your usual spends in one tap, keep your streak, ask Bitzy.</string>
+    <string name="shortcut_add">Add money</string>
+    <string name="shortcut_out">Add expense</string>
     <string name="shortcut_bitzy">Ask Bitzy</string>
     <string name="widget_goal_name">Bitz · Goal</string>
     <string name="widget_goal_desc">Your top savings goal and saving streak.</string>

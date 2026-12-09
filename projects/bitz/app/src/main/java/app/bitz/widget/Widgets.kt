@@ -82,7 +82,7 @@ private fun BalanceContent(d: AppData) {
         GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_bg_orange)).padding(16.dp).clickable(open("home")),
     ) {
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Image(ImageProvider(R.drawable.bitz_coin), "Bitz", GlanceModifier.size(22.dp))
+            Image(ImageProvider(R.drawable.bitz_logo), "Bitz", GlanceModifier.size(22.dp))
             Spacer(GlanceModifier.width(6.dp))
             Text(d.jar.name, style = TextStyle(color = soft, fontSize = 12.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.defaultWeight())
         }
@@ -234,7 +234,7 @@ private fun QuickContent(d: AppData) {
     Column(GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.widget_bg_orange)).padding(horizontal = 12.dp, vertical = 10.dp)) {
         if (tall) {
             Row(GlanceModifier.fillMaxWidth().clickable(open("home")), verticalAlignment = Alignment.CenterVertically) {
-                Image(ImageProvider(R.drawable.bitz_coin), "Bitz", GlanceModifier.size(20.dp))
+                Image(ImageProvider(R.drawable.bitz_logo), "Bitz", GlanceModifier.size(20.dp))
                 Spacer(GlanceModifier.width(6.dp))
                 Text(
                     last?.let { "Saved ${it.note.ifBlank { it.category }} ${money(it.amount, cur, false)} ✓" }

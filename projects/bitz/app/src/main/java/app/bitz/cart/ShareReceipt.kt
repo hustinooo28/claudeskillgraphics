@@ -51,7 +51,7 @@ object ShareReceipt {
         c.drawBitmap(receipt, -receipt.width / 2f, -receipt.height / 2f, p)
         c.restore()
         // The coin and the name at the bottom.
-        val coin = BitmapFactory.decodeResource(ctx.resources, R.drawable.bitz_coin)
+        val coin = BitmapFactory.decodeResource(ctx.resources, R.drawable.bitz_logo)
         val cs = 92
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFFFFFFFF.toInt(); textSize = 52f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)

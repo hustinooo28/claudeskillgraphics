@@ -184,7 +184,7 @@ fun SettingsScreen(data: AppData) {
         item {
             SectionHeader("About")
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.bitz_coin), null, Modifier.size(48.dp))
+                Image(painterResource(R.drawable.bitz_logo), null, Modifier.size(48.dp))
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text("Bitz ${app.bitz.BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium)

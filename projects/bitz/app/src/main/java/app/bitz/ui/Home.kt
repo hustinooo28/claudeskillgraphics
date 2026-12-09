@@ -88,7 +88,7 @@ fun HomeScreen(data: AppData, stagePage: Int = 0, stackCard: Int = 0) {
     Page(list) {
         item {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.bitz_coin), null, Modifier.size(40.dp))
+                Image(painterResource(R.drawable.bitz_logo), null, Modifier.size(40.dp))
                 Spacer(Modifier.weight(1f))
                 Box(Modifier.coachTarget("bitzy")) { AskBitzyButton { ui.go(Route.Bitzy) } }
                 Spacer(Modifier.width(8.dp))
@@ -104,16 +104,18 @@ fun HomeScreen(data: AppData, stagePage: Int = 0, stackCard: Int = 0) {
                 style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 18.dp).rise(0),
             )
         }
-        // Money first, in plain words: what's in the jar and what can still be spent, then this week,
-        // what's owed and what's saved. Every figure comes from the records (see homeOverview).
-        item { GetStarted(data, Modifier.padding(top = 16.dp).rise(1)) }
-        item { JarCard(data, hidden, { hidden = !hidden }, Modifier.padding(top = 16.dp).rise(1).coachTarget("money")) }
+        // The coin jar and this week's cart (swipe between them) stay on top: they're what Bitz is.
+        item { JarHero(data, stagePage, Modifier.padding(top = 8.dp).rise(1)) }
+        // Right under them the money, in plain words: what's in the jar and what can still be spent, then
+        // this week, what's owed and what's saved. Every figure comes from the records (see homeOverview).
+        item { JarCard(data, hidden, { hidden = !hidden }, Modifier.padding(top = 14.dp).rise(1).coachTarget("money")) }
         item { WeekMoneyCard(data, Modifier.padding(top = 12.dp).rise(2)) }
+        item { GetStarted(data, Modifier.padding(top = 12.dp).rise(2)) }
         item { DebtProgressCard(data, Modifier.padding(top = 12.dp).rise(2)) }
         item { SavingsProgressCard(data, Modifier.padding(top = 12.dp).rise(3)) }
         item { CheckOffCard(data, Modifier.padding(top = 24.dp).rise(3)) }
-        // The jar and this week's cart, the streak and where the money goes: a swipe away.
-        item { JarHero(data, stagePage, stackCard, Modifier.padding(top = 20.dp).rise(3)) }
+        // The streak and where the week's money goes, in one swipeable stack.
+        item { HomeStack(data, stackCard, Modifier.padding(top = 24.dp).rise(3)) }
 
         val recent = data.txns.sortedWith(compareByDescending<Txn> { it.epochDay }.thenByDescending { it.minute ?: -1 }).take(3)
         item { SectionHeader("Recent", if (data.txns.isNotEmpty()) "See all" else null) { ui.go(Route.Activity) } }
@@ -137,14 +139,10 @@ fun HomeScreen(data: AppData, stagePage: Int = 0, stackCard: Int = 0) {
     }
 }
 
-/**
- * The top of Home: a swipeable stage (the jar, then this week's cart) with labels that follow your
- * finger, and under it a stack of cards you flick through: my jar, the streak, this week.
- * Two stacks keep Home short: everything is one swipe away instead of a screen further down.
- */
+/** The top of Home: a swipeable stage, the coin jar and then this week's cart, with dots that follow your finger. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun JarHero(data: AppData, startPage: Int, startCard: Int, modifier: Modifier = Modifier) {
+private fun JarHero(data: AppData, startPage: Int, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
     val feel = rememberFeel()
     val jar = data.jar
@@ -153,8 +151,6 @@ private fun JarHero(data: AppData, startPage: Int, startCard: Int, modifier: Mod
     val pages = listOf("Jar", if (inCart > 0) "Cart · $inCart" else "Cart")
     val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = startPage) { pages.size }
     val scope = rememberCoroutineScope()
-    // Something on the streak card needs you today: its label gets a dot.
-    val streakNeedsYou = remember(data) { Streaks.payPending(data) || Streaks.canCheckIn(data) }
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { if (it != 0) feel.select() } }
     // Something was just put in the cart: show the cart, so you see it drop in.
     var seenAdds by remember { mutableIntStateOf(CartUi.added) }
@@ -165,7 +161,9 @@ private fun JarHero(data: AppData, startPage: Int, startCard: Int, modifier: Mod
     Column(modifier.fillMaxWidth()) {
         val density = androidx.compose.ui.platform.LocalDensity.current
         androidx.compose.foundation.pager.HorizontalPager(
-            pager, Modifier.fillMaxWidth().padding(top = 6.dp).height(340.dp),
+            // 340 dp on most phones; a bit less on short screens so the money card still peeks in.
+            pager, Modifier.fillMaxWidth().padding(top = 6.dp)
+                .height(minOf(340.dp, androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.42f)),
             pageSpacing = 20.dp, beyondViewportPageCount = 1, verticalAlignment = Alignment.Top,
         ) { page ->
             // Fluid page change: the page leaving shrinks, fades and turns slightly away; the next one does the reverse.
@@ -197,9 +195,18 @@ private fun JarHero(data: AppData, startPage: Int, startCard: Int, modifier: Mod
         }
         // Where you are on the stage: dots that stretch and shrink with the swipe. Tap one to go there.
         PagerDots(pages, pager) { i -> scope.launch { pager.animateScrollToPage(i, animationSpec = Motion.soft()) } }
+    }
+}
+
+/** The streak and where the week's money goes: flick between them. */
+@Composable
+private fun HomeStack(data: AppData, startCard: Int, modifier: Modifier = Modifier) {
+    val ui = LocalUi.current
+    // Something on the streak card needs you today: its label gets a dot.
+    val streakNeedsYou = remember(data) { Streaks.payPending(data) || Streaks.canCheckIn(data) }
+    Column(modifier.fillMaxWidth()) {
         CardStack(
             listOf("Streak", "Where it goes"), startCard, dots = if (streakNeedsYou) setOf(0) else emptySet(),
-            modifier = Modifier.padding(top = 14.dp),
         ) { card ->
             when (card) {
                 0 -> OnWarm { StreakCalendar(data, brush = WarmBrush, radius = 36.dp) }

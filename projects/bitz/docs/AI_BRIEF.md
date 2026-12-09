@@ -57,7 +57,7 @@ It's native Kotlin + Jetpack Compose (minSdk 26), about 3 MB, offline-first. Dat
 - **Add to cart** (two steps): a plain sheet with picture (upload or emoji strip + searchable `emojiLibrary`), name, price (BigDecimal, ≤ 2 decimals; a number typed at the end of the name is used when the price is empty, via `parseCartEntry`), day and jar chips → **Next** shows the receipt with the sticker → **Add to cart** saves (`Repo.addToCart`) and crumples. Nothing is saved before the confirm.
 - **Bitzy engine** (assistant/Engine.kt): `parse` (period, asks, cart strength, goal/debt/item named via `mention` with one-typo tolerance) → `rank` (skills CART, CART_ITEM, STREAK, GOAL, LOAN) → answer only if score ≥ 1.4 and 0.3 ahead, else the older rules in Bitzy.kt run. Amount + doing word is never the engine's; "did I pay X" stays with the ledger rules. Topic `ENGINE_CART:<period>` keeps follow-ups on the cart. `closest()` feeds the "did you mean" chips.
 - Calendar day tap → `Sheet.Day`: `daySummary()` gives spent (OUT, not ledger, not reversed), saved (positive goal deposits) and loans (active repayments) for the day and its week, plus the week's cart. Today's sheet holds the streak check-in.
-- **"Did you do these?"**: late items, bills and installment shortfalls due within 3 days, this week's loan payment from the plan's pay day ("Required for streak"), and goal amounts on each goal's pay day. Loan payments go through the repayment ledger (validated, saved, then shown); undoing one records a reversal after a confirmation.
+- **"To do today"**: late items, bills and installment shortfalls due within 3 days, this week's loan payment from the plan's pay day ("Required for streak"), and goal amounts on each goal's pay day. Loan payments go through the repayment ledger (validated, saved, then shown); undoing one records a reversal after a confirmation.
 - **Your Debt Progress** and **Your Savings Goals** (plain cards with orange accents, under the jar, the jar card and the streak calendar): principal repaid vs principal of open loans, next installment, weekly repayment status, estimated debt-free date; saved vs target of non-archived savings goals, next contribution, closest to done, top three goals. Both are computed by `debtSummary()` and `goalSummary()`, the same functions the Loans and Goals tabs use.
 - A one-time "Get started" checklist, bills due later (only when there are some), and recent entries. Since 1.6.0 the check-up lives only on the Plan tab. (In 1.4.0 the week/month summary moved to the Your money screen and Safe to spend sits under the balance.)
 
@@ -142,3 +142,23 @@ It's native Kotlin + Jetpack Compose (minSdk 26), about 3 MB, offline-first. Dat
 4. **The single biggest risk** that would make users stop using Bitz after two weeks, and how to prevent it.
 
 Be specific to the Philippines: allowance and payday cycles (15th/30th), pay-later culture, sari-sari spending, load and data, padala and family obligations. Answer in plain English with short sentences. No hype.
+
+
+## 1.10.0: from the first user tests
+
+See USER_TESTING_AUDIT.md. In short:
+- Plain words everywhere: Money you can still spend (Can still spend), Add expense, Add money,
+  Debt left to pay, Where your money goes, To do today.
+- Labelled tabs (Home, Week, Goals, Loans), an "Add" label on +, and an "Ask Bitzy" button.
+  A one-time walkthrough (Coach.kt, `Settings.tipsSeen`).
+- Home: the coin jar and cart stage stays on top (it's what Bitz is). Under it come the money card,
+  Spending money this week plus the next payment (`WeekMoneyCard`), Debt left to pay (remaining and %
+  paid, from the ledger), Savings, To do today, and the Streak / Where your money goes stack.
+  All of it comes from `homeOverview()` (data/Overview.kt), which only reads existing functions.
+- Money entries (data/Entries.kt) go through `Repo.commit`: validated, written, then shown. Amounts
+  are in centavos, ids are deduplicated, edits are atomic, bill payments are keyed to their due date.
+- A check-off asks first, showing what it takes and what's left in the jar.
+- Notification text comes from data/Notices.kt (`dueNotice`, `savingsNotice`, `inQuietHours`), and the
+  workers only send it. Quiet hours are 9 pm to 8 am. The permission is asked at the end of setup, after
+  an explainer. Settings shows a banner when notifications are off.
+- New app icon (the coin face). `bitz_logo` is the brand mark; `bitz_coin` is still the jar's coin.
