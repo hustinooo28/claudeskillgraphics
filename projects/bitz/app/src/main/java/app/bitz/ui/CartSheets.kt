@@ -554,6 +554,15 @@ internal fun DayForm(s: Sheet.Day, data: AppData) {
     val kept = remember(data) { Streaks.activeDays(data) }.contains(s.day)
     val date = java.time.LocalDate.ofEpochDay(s.day)
     val shot = rememberGraphicsLayer()
+    // That week's whole basket, with everything that went in it. Tap an item to see it.
+    if (sum.items.isNotEmpty()) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("That week's cart", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(pesos(data.cartTotalCents(sum.items), cur), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        }
+        CartBasket(data, sum.items, true, Modifier.fillMaxWidth().height(240.dp)) { ui.sheet(Sheet.CartItem(it.id)) }
+        Spacer(Modifier.height(16.dp))
+    }
     Receipt(seed = s.day.toInt(), capture = shot) {
         ReceiptHeader(
             date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()).uppercase() + " · " + s.day.pretty().uppercase(),

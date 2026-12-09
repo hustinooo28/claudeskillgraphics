@@ -123,7 +123,7 @@ private fun itemRadius(w: Float, h: Float, n: Int): Float =
     min(min(w, h) * 0.27f, sqrt(w * h * 0.5f / (max(1, n) * Math.PI.toFloat())))
 
 @Composable
-private fun CartBasket(data: AppData, items: List<CartItem>, active: Boolean, modifier: Modifier, onHold: (CartItem) -> Unit) {
+internal fun CartBasket(data: AppData, items: List<CartItem>, active: Boolean, modifier: Modifier, onHold: (CartItem) -> Unit) {
     val ctx = LocalContext.current
     val view = LocalView.current
     val haptic = LocalHapticFeedback.current

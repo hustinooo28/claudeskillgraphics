@@ -1,7 +1,6 @@
 package app.bitz
 
 import app.bitz.data.*
-import app.bitz.ui.shortPesos
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -60,12 +59,6 @@ class StreakArchiveTest {
         assertTrue(d.streakArchive(now, now - 1).isEmpty())
     }
 
-    @Test fun shortAmounts() {
-        assertEquals("₱250", shortPesos(25000))
-        assertEquals("₱1.2k", shortPesos(123400))
-        assertEquals("₱15k", shortPesos(1500000))
-        assertEquals("₱2k", shortPesos(200000))
-    }
 }
 
 class StreakWeekTest {

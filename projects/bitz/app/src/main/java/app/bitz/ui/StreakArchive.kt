@@ -202,16 +202,6 @@ fun StreakScreen(data: AppData) {
         item {
             Column(Modifier.padding(top = 16.dp)) { TodayStreakAction(data, feel, ui, close) }
         }
-        item {
-            Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Flames.stages.drop(1).forEach { f ->
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        StreakFlame(f.days, Modifier.size(30.dp), lit = best >= f.days)
-                        Text("${f.days}", style = MaterialTheme.typography.labelSmall, color = if (best >= f.days) MaterialTheme.colorScheme.onSurface else extra.muted)
-                    }
-                }
-            }
-        }
         months.forEach { m ->
             item(key = m.toString()) { MonthArchive(m, days, now, data.settings.currency) { d -> feel.select(); ui.sheet(Sheet.Day(d)) } }
         }
@@ -306,7 +296,7 @@ private fun MonthArchive(month: LocalDate, days: Map<Long, ArchiveDay>, now: Lon
             Row(Modifier.fillMaxWidth().padding(bottom = 5.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 for (c in 0 until 7) {
                     val i = r * 7 + c - lead
-                    val m = Modifier.weight(1f).aspectRatio(0.74f)
+                    val m = Modifier.weight(1f).aspectRatio(0.86f)
                     if (i < 0 || i >= len) Spacer(m)
                     else DayCard(first + i, days[first + i], now, cur, m) { onDay(first + i) }
                 }
@@ -315,52 +305,33 @@ private fun MonthArchive(month: LocalDate, days: Map<Long, ArchiveDay>, now: Lon
     }
 }
 
-/** A day in the archive: a little card with the date, and the day's cart picture or what it spent. */
+/**
+ * A day in the archive: just the date, orange when the streak was kept. No preview: tap it to see
+ * that day and its week's basket.
+ */
 @Composable
 private fun DayCard(day: Long, info: ArchiveDay?, now: Long, cur: String, modifier: Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(10.dp)
     val dom = LocalDate.ofEpochDay(day).dayOfMonth
     if (day > now) {
-        Box(modifier.clip(shape).background(extra.panel.copy(alpha = 0.35f)).padding(5.dp)) {
-            Text("$dom", style = MaterialTheme.typography.labelSmall, color = extra.muted.copy(alpha = 0.6f))
+        Box(modifier.clip(shape).background(extra.panel.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) {
+            Text("$dom", style = MaterialTheme.typography.labelMedium, color = extra.muted.copy(alpha = 0.6f))
         }
         return
     }
     val kept = info?.kept == true
-    val fg = if (kept) Color.White else MaterialTheme.colorScheme.onSurface
     Box(
         modifier.pressable(scaleTo = 0.9f, feedback = {}) { onClick() }.clip(shape)
-            .then(if (kept) Modifier.background(Palette.Gradient) else Modifier.background(if (info?.empty != false) extra.panel.copy(alpha = 0.6f) else extra.panel))
+            .then(if (kept) Modifier.background(Palette.Gradient) else Modifier.background(extra.panel))
             .then(when {
                 day == now -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
                 info?.excused == true -> Modifier.border(1.5.dp, extra.warn, shape)
                 else -> Modifier
             })
-            .semantics(mergeDescendants = true) {
-                contentDescription = day.pretty() + (if (kept) ", streak kept" else "") +
-                    (info?.takeIf { it.entries > 0 }?.let { ", spent ${it.spentCents / 100}" } ?: "")
-            },
+            .semantics(mergeDescendants = true) { contentDescription = day.pretty() + if (kept) ", streak kept" else "" },
+        contentAlignment = Alignment.Center,
     ) {
-        Text("$dom", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = if (info?.empty != false && !kept) extra.muted else fg,
-            modifier = Modifier.padding(start = 5.dp, top = 3.dp))
-        Box(Modifier.fillMaxSize().padding(top = 12.dp, bottom = 3.dp), contentAlignment = Alignment.Center) {
-            when {
-                info?.cartItem != null -> CartSticker(info.cartItem, 30.dp)
-                (info?.spentCents ?: 0) > 0 -> Text(shortPesos(info!!.spentCents, cur), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = fg, maxLines = 1)
-                kept -> StreakFlame(3, Modifier.size(18.dp))
-            }
-        }
-        if (info != null && info.cartCount > 1) Text("+${info.cartCount - 1}", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = fg,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 2.dp))
-    }
-}
-
-/** ₱250, ₱1.2k, ₱15k: short enough for a day square. */
-fun shortPesos(cents: Long, cur: String = "₱"): String {
-    val p = cents / 100
-    return when {
-        p >= 100_000 -> "$cur${p / 1000}k"
-        p >= 1_000 -> cur + "%.1f".format(Locale.US, p / 1000.0).removeSuffix(".0") + "k"
-        else -> "$cur$p"
+        Text("$dom", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+            color = if (kept) Color.White else MaterialTheme.colorScheme.onSurface)
     }
 }
