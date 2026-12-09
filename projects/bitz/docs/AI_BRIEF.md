@@ -14,7 +14,7 @@ The idea: **your money is a glass jar.** You add money when it comes in and take
 
 It's native Kotlin + Jetpack Compose (minSdk 26), about 3 MB, offline-first. Data is encrypted on the phone with AES-256-GCM via the Android Keystore. There's no account, no server, no ads, no analytics. The only network call is an update check against a JSON file on GitHub.
 
-## Where we are (version 1.4.0)
+## Where we are (version 1.4.1)
 
 **New in 1.4.0** (the rest of this section describes what 1.3.x already had):
 - **Safe to spend** under the balance: jar − payments due before the next income (late ones included) − what's left of essential budgets for those days − this week's goal and set-aside amounts. Expected income is never counted; estimated paydays are labelled; stale records trigger a warning. Home, Plan, Analysis, the widget, the check-up and Bitzy all use this one number.
@@ -23,7 +23,7 @@ It's native Kotlin + Jetpack Compose (minSdk 26), about 3 MB, offline-first. Dat
 - **Set aside** for irregular costs (padala, fees, medicine, birthdays), with "Use it".
 - **Loans tab:** left to pay, repaid, next payment, debt-free date, Record payment; "Pay extra?" preview that never invents interest savings.
 - **Bitzy** answers delayed allowance, padala, skip saving, what to cut, small purchases, extra loan payments, "before the 15th" and next month.
-- Optional evening recap, on-device stats in Settings. The coin flip is gone; streaks live only on the Coins screen.
+- Optional evening recap, on-device stats in Settings. The launch coin flip stays; streaks live only on the Coins screen.
 
 
 **The main flow:** open the app → add funds → pay and save. Right after "Add to jar", the same sheet shows what's due and this week's goal amounts, already ticked (as much as the jar covers, payments first). "Pay and save ₱X" does them all in one tap; "Not now" keeps the money in the jar.

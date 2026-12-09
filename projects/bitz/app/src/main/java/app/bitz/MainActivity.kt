@@ -81,9 +81,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState != null) Launch.ready = true
         splash.setOnExitAnimationListener { p -> playSplashExit(p) }
-        // Opens straight to Home: the entrance runs as soon as the splash is gone.
+        // The coin toss runs once per cold start; a recreated activity (rotation, theme) skips it.
+        var flipping by mutableStateOf(savedInstanceState == null && !Launch.ready)
         // Safety net: never leave the entrance waiting.
-        window.decorView.postDelayed({ Launch.ready = true }, 1200)
+        window.decorView.postDelayed({ Launch.ready = true; flipping = false }, 6000)
         enableEdgeToEdge()
         preferHighestRefreshRate()
         Repo.init(this); Feel.init(this)
@@ -102,6 +103,7 @@ class MainActivity : ComponentActivity() {
             BitzTheme(s.theme) {
                 Box(Modifier.fillMaxSize()) {
                     AppShell(data)
+                    if (flipping) LaunchFlip { flipping = false; Launch.ready = true }
                 }
             }
         }
@@ -112,9 +114,9 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra("bitz_open")?.let { DeepLink.pending = it }
     }
 
-    /** The system splash just fades and Home comes in underneath. */
+    /** The system splash just fades; the coin toss (same coin, same spot) takes over underneath. */
     private fun playSplashExit(p: SplashScreenViewProvider) {
-        p.view.animate().alpha(0f).setDuration(180).withEndAction { p.remove(); Launch.ready = true }.start()
+        p.view.animate().alpha(0f).setDuration(180).withEndAction { p.remove() }.start()
     }
 
     /** Ask for the fastest display mode (90/120/144 Hz) at the current resolution. */

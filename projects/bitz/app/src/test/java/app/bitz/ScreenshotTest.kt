@@ -92,6 +92,7 @@ class ScreenshotTest {
         }
         shot("08-bitzy") { BitzyScreen(sample) }
     }
+    @Test fun flip() = shot("10-coin-toss") { LaunchFlip {} }
     @Test fun settings() = shot("09-settings", dark = true) { SettingsScreen(sample) }
     @Test fun unlock() = shot("15-coin-unlocked") {
         Launch.ready = true

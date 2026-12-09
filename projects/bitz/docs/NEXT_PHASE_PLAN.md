@@ -88,7 +88,7 @@ The Summary card's forecast sentence and "Free / day" go away. The week/month nu
 
 **Goals tab:** a "Set aside" section (same jar cards, different label and wording) so goals and set-asides sit together without a new tab.
 
-**Removed:** the coin-flip launch (`ui/LaunchFlip.kt`, the call in `MainActivity`). The app opens straight to Home.
+**Kept (owner decision):** the coin-flip launch stays. It was planned for removal, but it is part of Bitz's character.
 
 **Moved:** the streak pill and coin rewards go to the Coins/personalization screen. Streaks never penalize missed days, and spending doesn't count toward them (today any logged entry counts; change it to "recorded or checked in").
 

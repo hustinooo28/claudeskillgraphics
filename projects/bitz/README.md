@@ -24,9 +24,9 @@ Bitz is a private, manual budget planner for Android. Your money lives in a glas
 
 ## Install
 
-Version 1.4.0. **[Download Bitz (bitz.apk)](https://github.com/hustinooo28/claudeskillgraphics/raw/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk)**. It runs on Android 8.0 or newer.
+Version 1.4.1. **[Download Bitz (bitz.apk)](https://github.com/hustinooo28/claudeskillgraphics/raw/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk)**. It runs on Android 8.0 or newer.
 
-SHA-256: `037245ec1893dbb5837c4030ffc420a2c8e353994dc13257c742e23939d4a0f7` · signing certificate SHA-256: `d3c1753ad9b4bb0e61b2c0bff7ed7bf64f1bfed4104cf003c2ca0ef730631d5e`
+SHA-256: `9b6f7fb4b309cfb60837a572c62f35a1c00cfb2a61a7382382af247bb983553f` · signing certificate SHA-256: `d3c1753ad9b4bb0e61b2c0bff7ed7bf64f1bfed4104cf003c2ca0ef730631d5e`
 
 1. Open the link on your phone and download `bitz.apk`.
 2. Open the file. If Android asks, allow your browser or Files app to "install unknown apps".
@@ -79,7 +79,7 @@ Your data stays in place across updates.
 - **Repayment plan:** pick a weekly budget for your loans (or let Bitzy pick one that finishes by a date you choose), choose "highest interest first" or "smallest first", and see when each loan is done and every week's payments. Bitzy keeps its suggestion within your income minus living costs, bills and a 5% cushion. If even the installments due don't fit in that, it tells you so.
 - **Goals:** each goal has its own mini jar, a weekly amount and a target date.
 - **Bitzy:** an assistant that runs entirely on your phone. Ask "is there something I should pay?", "how much did I spend today?", "did I repay something?", "I paid SPayLater", "how much do I owe?", "how much have I saved?", "how much can I spend this week?", "why am I running out of money?", "will my money last until payday?", "how much should I save every month?", "can I afford a new phone?" "plan my loans in 6 months", "my allowance is delayed", "can I send padala this month?", "can I skip saving this week?", "which expenses should I reduce?", "are my small purchases adding up?", "what if I pay ₱500 extra on my loan?", "will I have enough before the 15th?" or "what about next month?" in English or Taglish. It records "pamasahe 20", "nagpaload 50" or "tindahan 35" in one line. It shrugs off small typos ("how much fid i spend").
-- **Quick launch:** Bitz opens straight to your jar.
+- **Launch coin flip:** heads — "Treat yourself a bitzy today"; tails — "A bitz for this day".
 - **Widgets and reminders:** a jar widget (balance and Safe to spend per day), a goal widget, and a heads-up before dues.
 
 ### About size and AI
