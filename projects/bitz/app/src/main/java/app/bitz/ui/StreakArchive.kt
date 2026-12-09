@@ -322,7 +322,7 @@ private fun DayCard(day: Long, info: ArchiveDay?, now: Long, cur: String, modifi
     val kept = info?.kept == true
     Box(
         modifier.pressable(scaleTo = 0.9f, feedback = {}) { onClick() }.clip(shape)
-            .then(if (kept) Modifier.background(Palette.Gradient) else Modifier.background(extra.panel))
+            .then(if (kept) Modifier.background(Palette.Gradient) else Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest))
             .then(when {
                 day == now -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape)
                 info?.excused == true -> Modifier.border(1.5.dp, extra.warn, shape)
