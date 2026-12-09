@@ -1,6 +1,6 @@
 {
-  "version": "1.11.0",
+  "version": "1.12.0",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "6100bfaf644b0483bb450aea0900d04b48e35d2b9dbc2304b4c44b55a3471ae0",
-  "notes": "One thing at a time. Recording money now has three short steps: how much (on Bitz's own keypad, so the phone keyboard never covers it), what it was for (tap an icon), then a receipt to check and save. Your usual entries go straight to the receipt. The + menu asks \"What happened?\" with two big buttons, I spent and I got money. Home shows your next setup step only, and today's to-dos before the rest. Your streak is now a flame in the top corner that grows the longer you go: tap it to see every month as day cards, with that day's cart and spending, and tap a day for its receipt. Fixed: the amount being cut off, and the old \"Take out\" label."
+  "sha256": "423cd37e6afff90a2bce4b5c7f55fa461fe1a483770f3e7ceb52f816a84a5f78",
+  "notes": "Updates now install inside Bitz: tap Update, watch it download, and confirm on Android's screen. No browser. Bitz checks every update is really Bitz before installing. A new streak screen: one big flame that grows with your streak, your day count, and this week's days with kept days joined together. Tap a day in the calendar to see that week's whole basket and its receipt. In your repayment plan, tap Choose my amount to set what you can pay each week on the keypad, and see right away when you'd be loan-free."
 }
