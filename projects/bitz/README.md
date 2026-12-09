@@ -24,9 +24,9 @@ Bitz is a private, manual budget planner for Android. Your money lives in a glas
 
 ## Install
 
-Version 1.3.2. **[Download Bitz (bitz.apk)](https://github.com/hustinooo28/claudeskillgraphics/raw/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk)**. It runs on Android 8.0 or newer.
+Version 1.4.0. **[Download Bitz (bitz.apk)](https://github.com/hustinooo28/claudeskillgraphics/raw/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk)**. It runs on Android 8.0 or newer.
 
-SHA-256: `a551e0c7a81edf23270469f5e0ff74447bedf67f8820c0ba695b03b874c7b906` · signing certificate SHA-256: `d3c1753ad9b4bb0e61b2c0bff7ed7bf64f1bfed4104cf003c2ca0ef730631d5e`
+SHA-256: `037245ec1893dbb5837c4030ffc420a2c8e353994dc13257c742e23939d4a0f7` · signing certificate SHA-256: `d3c1753ad9b4bb0e61b2c0bff7ed7bf64f1bfed4104cf003c2ca0ef730631d5e`
 
 1. Open the link on your phone and download `bitz.apk`.
 2. Open the file. If Android asks, allow your browser or Files app to "install unknown apps".
@@ -59,12 +59,17 @@ Your data stays in place across updates.
 - **The jar:** one glass jar for the money you have. You set what "full" is. Adding funds drops coins in, taking some out sends them flying. Tilt the phone and they slide; tap or shake the jar and they rattle, with haptics.
 - **Coins with real physics:** every coin is a 3D disc (face, rim and thickness) that can stand, lean or lie flat. They're rigid bodies with mass, spin, friction and a little bounce, settle into a stable pile, and the simulation sleeps when nothing moves to save battery.
 - **Your coins:** the gold ₱ coin, coins earned from streaks, and up to three photo coins made from your own pictures (cropped and compressed on the phone).
-- **Streaks:** log something, save to a goal or just check in each day. Streaks of 3, 7, 14, 21, 30, 60 and 100 days unlock new coin designs (star, heart, moon, leaf, sun, crown, bolt).
+- **Streaks (Coins screen):** log something, save to a goal or just check in each day. Streaks of 3, 7, 14, 21, 30, 60 and 100 days unlock new coin designs. Streaks and rewards stay on the Coins screen, away from your money screens.
 - **This week:** your goals, loans and bills turned into what to set aside this week, what's free to spend per day, and labels to filter by.
-- **The main flow: open → add funds → pay and save.** Right after you add money, the same sheet shows what's due and this week's goal amounts, already ticked (as much as your jar covers, payments first). One tap on "Pay and save" does them all; "Not now" leaves the money in the jar. Bitzy does the same after "got 500 allowance".
+- **The main flow: open → add funds → pay and save.** Right after you add money, "Your money is here." shows a suggested split: payments due soon (ticked to pay now), the rest kept reserved, what's kept for essentials, this week's goal and set-aside amounts (change any of them), and what stays available. "Confirm allocation" records it all; "Not now" leaves the money in the jar. Bitz only records what you did: it never pays anyone.
 - **"Did you do these?" on Home:** right under Add funds / Take out, Bitz asks about what's due this week and this week's goal amounts ("Did you pay SPayLater? ₱1,000"). Tap ✓ and it moves the money for you: the goal gets it, or the loan or bill is marked paid, and it comes out of your jar. Tap ✓ again to undo; tap the words to change the amount.
-- **Summary and check-up on Home:** money in, spent, saved, budget left, paid to loans and what's due in the next 7 days, for this week or this month. Below it, Bitzy's check-up lists the few things that matter most right now (a late payment, a budget at 80%, "you may run short before payday", a goal falling behind), each with one button that does it.
-- **Forecast:** "At your current pace, your jar may be at ₱9,085 before payday (Dec 15)." Bitz estimates your next income from your pay schedule and adds up your daily pace and the bills due before then.
+- **Check-up on Home:** below "Did you do these?", Bitzy's check-up shows the one thing that matters most right now (a late payment, running short before payday, spending faster than is safe, records not up to date), with one button that does it. The full summary (money in, spent, saved, budget left) is on the Your money screen.
+- **Safe to spend:** one number under your balance: your jar minus payments due before your next income (late ones included), what's left of your essential budgets (food, fare…) for those days, and this week's goal and set-aside amounts. Tap it for the full breakdown. Money you're expecting isn't counted until it's in your jar, estimated paydays are labelled, and if you haven't recorded spending for a couple of days it says the number may be high.
+- **Quick capture:** ₱10/20/50/100 buttons, your frequent spends ("Jeep 26", "Kape 45") and "Same as last" fill the form in one tap; categories you use most come first; "Save and add another" lets you catch up on missed entries.
+- **Set aside:** for costs that don't come every week (padala, school fees, medicine, birthdays, yearly subscriptions). Pick a date and whether it comes back; Safe to spend holds back what's still missing when the date is before your next income. "Use it" records the spend without taking money from the jar twice.
+- **Loans companion:** the Loans tab shows what's left, what you've repaid, the next payment, and your debt-free date if you pay on schedule, with one Record payment button. Each loan has a "Pay extra?" preview; interest savings are only shown when they're certain, because lenders' early-payment rules differ.
+- **Evening recap (optional, off by default):** around 8 pm, what you recorded today and what's safe to spend.
+- **Your stats:** days recorded, entries, payments and saves this month, and how long adding a spend takes, worked out on your phone and never sent anywhere.
 - **Your money (analysis):** this week or month against the same days last time, by category; your habits (busiest day, biggest category, small buys that add up); things that repeat that aren't bills yet (one tap turns them into a bill); and spending that stood out.
 - **Budgets:** daily, weekly or monthly limits per category, with optional rollover of what's left. Bitz suggests a limit from your recent spending.
 - **Activity:** search notes, categories and amounts across all months; filter money in or taken out. An entry can repeat weekly or monthly; a repeating expense becomes a bill and repeating income becomes part of your pay.
@@ -73,9 +78,9 @@ Your data stays in place across updates.
 - **Smart goals:** when you add a goal, Bitzy works out what's free after your living costs, bills and loan payments, and suggests an easy, steady or fastest pace with a finish date. If a loan costs a lot of interest it suggests the easy pace until the loan is paid, then moves that money to the goal.
 - **Repayment plan:** pick a weekly budget for your loans (or let Bitzy pick one that finishes by a date you choose), choose "highest interest first" or "smallest first", and see when each loan is done and every week's payments. Bitzy keeps its suggestion within your income minus living costs, bills and a 5% cushion. If even the installments due don't fit in that, it tells you so.
 - **Goals:** each goal has its own mini jar, a weekly amount and a target date.
-- **Bitzy:** an assistant that runs entirely on your phone. Ask "is there something I should pay?", "how much did I spend today?", "did I repay something?", "I paid SPayLater", "how much do I owe?", "how much have I saved?", "how much can I spend this week?", "why am I running out of money?", "will my money last until payday?", "how much should I save every month?", "can I afford a new phone?" or "plan my loans in 6 months" in English or Taglish. It shrugs off small typos ("how much fid i spend").
-- **Launch coin flip:** heads — "Treat yourself a bitzy today"; tails — "A bitz for this day".
-- **Widgets and reminders:** a jar widget (balance, how full, free per day), a goal widget, and a heads-up before dues.
+- **Bitzy:** an assistant that runs entirely on your phone. Ask "is there something I should pay?", "how much did I spend today?", "did I repay something?", "I paid SPayLater", "how much do I owe?", "how much have I saved?", "how much can I spend this week?", "why am I running out of money?", "will my money last until payday?", "how much should I save every month?", "can I afford a new phone?" "plan my loans in 6 months", "my allowance is delayed", "can I send padala this month?", "can I skip saving this week?", "which expenses should I reduce?", "are my small purchases adding up?", "what if I pay ₱500 extra on my loan?", "will I have enough before the 15th?" or "what about next month?" in English or Taglish. It records "pamasahe 20", "nagpaload 50" or "tindahan 35" in one line. It shrugs off small typos ("how much fid i spend").
+- **Quick launch:** Bitz opens straight to your jar.
+- **Widgets and reminders:** a jar widget (balance and Safe to spend per day), a goal widget, and a heads-up before dues.
 
 ### About size and AI
 

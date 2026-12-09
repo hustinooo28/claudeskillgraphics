@@ -283,3 +283,10 @@ Status: ✅ built in v1.0 · 🟡 partial · ⏳ to do · 🖥 only needed with 
 - If a correctly built version is flagged, submit an appeal through Google's Play Protect appeals form for developers. 🔎 Find the current form in the Play Protect help centre and Play Console Help.
 - Google is rolling out Android developer verification for sideloaded apps. 🔎 Check whether and when it applies to your region and register the signing key if needed.
 
+
+
+## Added in 1.4.0
+
+- **Your stats** (Settings) and capture timing are worked out from your records on the phone and stored inside the same encrypted file. They are never sent anywhere.
+- **Evening recap** is off by default. When on, it's a local notification built on the phone; nothing leaves the device.
+- **Bitz records, it doesn't pay.** Recording a payment or an allocation changes only your own records. Bitz never moves real money.

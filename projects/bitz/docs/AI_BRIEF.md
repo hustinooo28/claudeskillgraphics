@@ -14,14 +14,24 @@ The idea: **your money is a glass jar.** You add money when it comes in and take
 
 It's native Kotlin + Jetpack Compose (minSdk 26), about 3 MB, offline-first. Data is encrypted on the phone with AES-256-GCM via the Android Keystore. There's no account, no server, no ads, no analytics. The only network call is an update check against a JSON file on GitHub.
 
-## Where we are (version 1.3.1)
+## Where we are (version 1.4.0)
+
+**New in 1.4.0** (the rest of this section describes what 1.3.x already had):
+- **Safe to spend** under the balance: jar − payments due before the next income (late ones included) − what's left of essential budgets for those days − this week's goal and set-aside amounts. Expected income is never counted; estimated paydays are labelled; stale records trigger a warning. Home, Plan, Analysis, the widget, the check-up and Bitzy all use this one number.
+- **Payday split** after Add funds: "Your money is here." with payments (due soon ticked, later ones reserved), essentials, editable goal/set-aside amounts and what stays available. "Confirm allocation" records it.
+- **Quick capture:** ₱10/20/50/100, frequent spends, "Same as last", most-used categories first, "Save and add another".
+- **Set aside** for irregular costs (padala, fees, medicine, birthdays), with "Use it".
+- **Loans tab:** left to pay, repaid, next payment, debt-free date, Record payment; "Pay extra?" preview that never invents interest savings.
+- **Bitzy** answers delayed allowance, padala, skip saving, what to cut, small purchases, extra loan payments, "before the 15th" and next month.
+- Optional evening recap, on-device stats in Settings. The coin flip is gone; streaks live only on the Coins screen.
+
 
 **The main flow:** open the app → add funds → pay and save. Right after "Add to jar", the same sheet shows what's due and this week's goal amounts, already ticked (as much as the jar covers, payments first). "Pay and save ₱X" does them all in one tap; "Not now" keeps the money in the jar.
 
 **Home**
 - Jar balance and the jar itself, then **Add funds** and **Take out** buttons.
 - **"Did you do these?"**: a list of what's due this week and this week's goal amounts, e.g. "Did you pay SPayLater? ₱1,000 · due in 3 days" and "Did you save for Phone? ₱500". Tapping ✓ moves the money: the goal gets it, or the installment or bill is marked paid, and the amount leaves the jar. Tap ✓ again to undo; tap the words to change the amount.
-- A one-time "Get started" checklist, a week/month summary (money in, spent, saved, budget left, paid to loans, due in 7 days, a forecast sentence), one top tip from the check-up, bills due later, and recent entries.
+- A one-time "Get started" checklist, one top tip from the check-up, bills due later, and recent entries. (In 1.4.0 the week/month summary moved to the Your money screen and Safe to spend sits under the balance.)
 
 **Plan tab**
 - This week's plan: what to save, what to pay, spend per day.

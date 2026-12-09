@@ -81,10 +81,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState != null) Launch.ready = true
         splash.setOnExitAnimationListener { p -> playSplashExit(p) }
-        // The coin toss runs once per cold start; a recreated activity (rotation, theme) skips it.
-        var flipping by mutableStateOf(savedInstanceState == null && !Launch.ready)
+        // Opens straight to Home: the entrance runs as soon as the splash is gone.
         // Safety net: never leave the entrance waiting.
-        window.decorView.postDelayed({ Launch.ready = true; flipping = false }, 6000)
+        window.decorView.postDelayed({ Launch.ready = true }, 1200)
         enableEdgeToEdge()
         preferHighestRefreshRate()
         Repo.init(this); Feel.init(this)
@@ -103,7 +102,6 @@ class MainActivity : ComponentActivity() {
             BitzTheme(s.theme) {
                 Box(Modifier.fillMaxSize()) {
                     AppShell(data)
-                    if (flipping) LaunchFlip { flipping = false; Launch.ready = true }
                 }
             }
         }
@@ -114,9 +112,9 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra("bitz_open")?.let { DeepLink.pending = it }
     }
 
-    /** The system splash just fades; the coin toss (same coin, same spot) takes over underneath. */
+    /** The system splash just fades and Home comes in underneath. */
     private fun playSplashExit(p: SplashScreenViewProvider) {
-        p.view.animate().alpha(0f).setDuration(180).withEndAction { p.remove() }.start()
+        p.view.animate().alpha(0f).setDuration(180).withEndAction { p.remove(); Launch.ready = true }.start()
     }
 
     /** Ask for the fastest display mode (90/120/144 Hz) at the current resolution. */
@@ -291,7 +289,8 @@ fun AppShell(data: AppData, startWithMenu: Boolean = false) {
             }
         }
         sheet?.let { s -> SheetHost(s, data) { sheet = null } }
-        if (Launch.ready && data.settings.freshUnlocks.isNotEmpty()) UnlockCelebration(data)
+        // Cosmetic rewards stay out of the money screens: celebrated only on the Coins screen.
+        if (Launch.ready && current == Route.Coins && data.settings.freshUnlocks.isNotEmpty()) UnlockCelebration(data)
     }
 }
 

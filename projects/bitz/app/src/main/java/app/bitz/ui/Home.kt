@@ -70,7 +70,6 @@ fun HomeScreen(data: AppData) {
                 (when { h < 12 -> "Good morning"; h < 18 -> "Good afternoon"; else -> "Good evening" }) + (name?.let { ", $it" } ?: ""),
                 style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 18.dp).rise(0),
             )
-            StreakPill(data, Modifier.padding(top = 8.dp).rise(0))
         }
         // The jar: what you actually have.
         item {
@@ -81,14 +80,9 @@ fun HomeScreen(data: AppData) {
                     if (hidden) Text("••••••", style = MaterialTheme.typography.displayLarge)
                     else MoneyText(jar.balance, cur, MaterialTheme.typography.displayLarge, decimals = false)
                 }
-                Text(
-                    when {
-                        jar.balance <= 0 -> "Empty · tap Add funds to drop in your first coins"
-                        fill >= 1f -> "Full! ${money(jar.balance - jar.full, cur, false)} over"
-                        else -> "${(fill * 100).toInt()}% full · full at ${money(jar.full, cur, false)}"
-                    },
-                    style = MaterialTheme.typography.bodySmall, color = extra.muted,
-                )
+                if (jar.balance <= 0 && data.txns.isEmpty()) Text("Empty · tap Add funds to drop in your first coins",
+                    style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                else SafeLine(data, Modifier.padding(top = 2.dp))
                 // Visible without scrolling: how many things are waiting below, one tap to get there.
                 if (todo.isNotEmpty()) {
                     val late = todo.count { it.late }
@@ -126,7 +120,6 @@ fun HomeScreen(data: AppData) {
         }
         item { CheckOffCard(data, Modifier.padding(top = 24.dp).rise(2)) }
         item { GetStarted(data, Modifier.padding(top = 20.dp).rise(2)) }
-        item { SummaryCard(data, Modifier.padding(top = 20.dp).rise(2)) }
         // One tip at a time on Home; the full check-up and the weekly plan live on the Plan tab.
         item { CheckUp(data, Modifier.padding(top = 22.dp).rise(3), limit = 1) { ui.go(Route.Plan) } }
 

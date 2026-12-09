@@ -1,6 +1,6 @@
 {
-  "version": "1.3.2",
+  "version": "1.4.0",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "a551e0c7a81edf23270469f5e0ff74447bedf67f8820c0ba695b03b874c7b906",
-  "notes": "Pay and save is now always visible: a pill under your balance shows how many things are waiting, and the list under Add funds always shows your next loan payment and each goal's weekly amount."
+  "sha256": "037245ec1893dbb5837c4030ffc420a2c8e353994dc13257c742e23939d4a0f7",
+  "notes": "Safe to spend: one honest number under your balance, after what's due before payday, your essentials and this week's saving. Faster spending entry, Set aside for padala and fees, a payday split, a clearer Loans tab, an optional evening recap, and Bitzy answers more everyday questions."
 }

@@ -30,18 +30,30 @@ fun DebtsScreen(data: AppData) {
             })
         }
         item {
+            val sum = remember(data) { data.debtSummary() }
+            val white = androidx.compose.ui.graphics.Color.White
             HeroCard {
-                Text("Total you owe", style = MaterialTheme.typography.bodyMedium, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f))
-                MoneyText(data.totalDebt(), cur, MaterialTheme.typography.displayLarge, androidx.compose.ui.graphics.Color.White, decimals = false,
-                    modifier = Modifier.padding(top = 4.dp))
-                Text(if (open.isEmpty() && thisMonth == 0.0) "No loans yet. Add one and Bitz plans the rest."
-                    else "${money(thisMonth, cur, false)} due before ${monthEnd().pretty()}", style = MaterialTheme.typography.bodySmall,
-                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f))
-                Spacer(Modifier.height(20.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HeroPill("Add a loan", Icons.Outlined.Add, solid = true) { ui.sheet(Sheet.EditDebt()) }
-                    if (open.isNotEmpty()) HeroPill("Repayment plan", Icons.Outlined.Insights) { ui.go(Route.Planner) }
+                Text("Left to pay", style = MaterialTheme.typography.bodyMedium, color = white.copy(alpha = 0.85f))
+                MoneyText(sum.remaining, cur, MaterialTheme.typography.displayLarge, white, decimals = false, modifier = Modifier.padding(top = 4.dp))
+                if (sum.openLoans == 0) Text(if (thisMonth == 0.0) "No loans yet. Add one and Bitz plans the rest."
+                    else "${money(thisMonth, cur, false)} in bills before ${monthEnd().pretty()}", style = MaterialTheme.typography.bodySmall, color = white.copy(alpha = 0.8f))
+                else {
+                    Text("${money(sum.repaid, cur, false)} repaid · ${(sum.progress * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = white.copy(alpha = 0.85f))
+                    Spacer(Modifier.height(10.dp))
+                    Bar(sum.progress, color = white, height = 6.dp)
+                    sum.next?.let { n ->
+                        Text((if (n.epochDay < today()) "Late: " else "Next: ") + "${n.title} ${money(n.amount, cur, false)} · ${n.epochDay.relative()}",
+                            style = MaterialTheme.typography.bodyMedium, color = white, modifier = Modifier.padding(top = 12.dp))
+                    }
+                    sum.debtFreeDay?.let {
+                        Text("Debt-free by ${it.pretty()} if you pay on schedule", style = MaterialTheme.typography.bodySmall, color = white.copy(alpha = 0.8f))
+                    }
                 }
+                Spacer(Modifier.height(18.dp))
+                // One action here; the repayment plan has its own card right below.
+                val n = sum.next
+                if (n != null) HeroPill("Record payment", Icons.Outlined.Check, solid = true) { ui.sheet(Sheet.Pay(n)) }
+                else HeroPill("Add a loan", Icons.Outlined.Add, solid = true) { ui.sheet(Sheet.EditDebt()) }
             }
         }
         // The way to a repayment plan stays in view until there is one; then the plan itself does.
@@ -129,6 +141,7 @@ fun DebtDetailScreen(data: AppData, id: String) {
                 }
             }
         }
+        if (!d.isCleared()) item { ExtraPaymentCard(d, cur) }
         item { SectionHeader("Payment schedule") }
         item {
             ListCard {
@@ -189,3 +202,32 @@ fun PayPlanCard(data: AppData, modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** "What if I pay extra?" Ends sooner; interest saving only shown when it's certain. */
+@Composable
+private fun ExtraPaymentCard(d: Debt, cur: String) {
+    val unpaid = d.schedule().filter { !it.paid }
+    val options = listOf(500.0, 1000.0, 2000.0, 5000.0).filter { it < d.remaining() + unpaid.lastOrNull()?.amount.orZero() }.ifEmpty { listOf(d.remaining()) }
+    var pick by remember(d.id) { mutableStateOf(options.first()) }
+    val p = remember(d, pick) { d.extraPaymentPreview(pick) }
+    SectionHeader("Pay extra?")
+    BCard {
+        ChoiceRow(options, pick, { money(it, cur, false) }) { pick = it }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            when {
+                p.installmentsSooner == 0 -> "${money(pick, cur, false)} is less than one installment, so the end date stays ${p.oldDoneDay?.pretty() ?: "the same"}. It still lowers what's left."
+                p.newDoneDay == null -> "That clears ${d.name} completely."
+                else -> "You'd finish ${p.installmentsSooner} installment${if (p.installmentsSooner > 1) "s" else ""} sooner: ${p.newDoneDay.pretty()} instead of ${p.oldDoneDay?.pretty()}."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+            if (p.interestSaved != null) "No interest on this one, so paying early saves time, not money."
+            else "Estimate. Whether paying early lowers the interest depends on ${d.name}'s own rules. Check with them before paying ahead.",
+            style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp),
+        )
+    }
+}
+
+private fun Double?.orZero() = this ?: 0.0

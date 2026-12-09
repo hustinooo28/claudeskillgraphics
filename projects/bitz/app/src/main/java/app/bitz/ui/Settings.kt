@@ -109,6 +109,7 @@ fun SettingsScreen(data: AppData) {
             BCard {
                 ToggleRow("Money alerts", "Bitzy warns you before you overspend a budget or run short before payday.", s.alertsOn) { v -> Repo.settings { it.copy(alertsOn = v) } }
                 ToggleRow("Payment reminders", "A heads-up before loans and bills are due.", s.remindersOn) { v -> Repo.settings { it.copy(remindersOn = v) } }
+                ToggleRow("Evening recap", "Around 8 pm: what you recorded today and what's safe to spend. Off by default.", s.recapOn) { v -> Repo.settings { it.copy(recapOn = v) } }
                 if (s.remindersOn) {
                     FieldLabel("Remind me before it's due")
                     ChoiceRow(listOf(1, 2, 3, 5, 7), s.remindDaysBefore, { if (it == 7) "1 week" else "$it day${if (it > 1) "s" else ""}" }) { v ->
@@ -117,6 +118,24 @@ fun SettingsScreen(data: AppData) {
                     Spacer(Modifier.height(8.dp))
                 }
             }
+        }
+        item {
+            // Stays on this phone: how recording and planning are going, from the user's own records.
+            val mt = remember(data) { data.metrics() }
+            SectionHeader("Your stats")
+            ListCard {
+                ListRow("Days recorded", "Out of the last 30", "${mt.daysRecorded}")
+                Hairline()
+                ListRow("Entries this month", "Spending and income", "${mt.entriesThisMonth}")
+                Hairline()
+                ListRow("Paid and saved this month", "Payments recorded · goal deposits", "${mt.paymentsThisMonth} · ${mt.savesThisMonth}")
+                if (mt.captureSecs != null) {
+                    Hairline()
+                    ListRow("Time to add a spend", "Typical, from opening to saving", "${mt.captureSecs}s")
+                }
+            }
+            Text("Worked out on this phone. Never sent anywhere.", style = MaterialTheme.typography.bodySmall, color = extra.muted,
+                modifier = Modifier.padding(top = 8.dp))
         }
         item {
             SectionHeader("Privacy")

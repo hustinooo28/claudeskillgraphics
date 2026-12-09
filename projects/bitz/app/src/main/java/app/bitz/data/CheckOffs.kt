@@ -35,6 +35,38 @@ data class CheckUndo(
     val fromJar: Double,
 )
 
+/**
+ * What ticking [c] does, as a pure change: the goal or set-aside gets [amount], or the installment
+ * or bill is marked paid and logged as a linked payment; either way it leaves the jar.
+ * Null when there's nothing to do (already paid, gone).
+ */
+fun AppData.applyCheckOff(c: CheckOff, amount: Double = c.amount, now: Long = today()): Pair<AppData, CheckUndo>? {
+    fun AppData.fromJar(v: Double) = copy(jar = jar.copy(balance = jar.balance - v))
+    return when (c.kind) {
+        CheckOff.Kind.GOAL -> {
+            val g = goals.find { it.id == c.refId } ?: return null
+            if (amount <= 0) return null
+            copy(goals = goals.map { if (it.id == g.id) it.copy(saved = it.saved + amount, history = it.history + Deposit(now, amount)) else it })
+                .fromJar(amount) to CheckUndo(goal = g, fromJar = amount)
+        }
+        CheckOff.Kind.LOAN -> {
+            val debt = debts.find { it.id == c.refId } ?: return null
+            val sched = debt.schedule()
+            val inst = sched.getOrNull(c.index)?.takeIf { !it.paid } ?: return null
+            val t = Txn(epochDay = now, amount = inst.amount, type = TxnType.OUT, category = "Loan payment",
+                note = "${debt.name} · ${c.index + 1}/${sched.size}", ref = "loan:${debt.id}:${c.index}", minute = nowMinute())
+            copy(debts = debts.map { if (it.id == debt.id) it.copy(paid = (it.paid + c.index).distinct()) else it }, txns = listOf(t) + txns)
+                .fromJar(inst.amount) to CheckUndo(debt = debt, txnId = t.id, fromJar = inst.amount)
+        }
+        CheckOff.Kind.BILL -> {
+            val b = bills.find { it.id == c.refId }?.takeIf { !it.done } ?: return null
+            val t = Txn(epochDay = now, amount = b.amount, type = TxnType.OUT, category = b.category, note = b.name, ref = "bill:${b.id}", minute = nowMinute())
+            copy(bills = bills.map { if (it.id == b.id) it.next() else it }, txns = listOf(t) + txns)
+                .fromJar(b.amount) to CheckUndo(bill = b, txnId = t.id, fromJar = b.amount)
+        }
+    }
+}
+
 /** Saved into [g] since Monday. */
 fun Goal.savedThisWeek(now: Long = today()): Double {
     val start = periodRange(BudgetPeriod.WEEK, now).first
@@ -54,7 +86,7 @@ fun AppData.checkOffs(now: Long = today()): List<CheckOff> {
         day < now -> "Late since ${day.pretty()}"
         day == now -> "Due today"
         day == now + 1 -> "Due tomorrow"
-        else -> "Due ${day.relative()} (${day.pretty()})"
+        else -> day.relative().let { r -> if (r == day.pretty()) "Due $r" else "Due $r (${day.pretty()})" }
     }
     fun ask(name: String, day: Long) = if (day <= soon) "Did you pay $name?" else "Paid $name already?"
     for (d in debts) {
@@ -72,27 +104,25 @@ fun AppData.checkOffs(now: Long = today()): List<CheckOff> {
     }
     val out = ArrayList(pays.sortedWith(compareByDescending<CheckOff> { it.late }.thenBy { it.day ?: Long.MAX_VALUE }))
 
+    // Goal and set-aside amounts come from the weekly plan, so Home, Plan and Bitzy agree.
     val week = periodRange(BudgetPeriod.WEEK, now).first
-    val planned = weeklyPlan(now).lines.filter { it.kind == PlanLine.Kind.GOAL }.associateBy { it.refId }
-    for (g in goals) {
-        if (g.saved >= g.target - 0.5) continue
+    for (line in weeklyPlan(now).lines) {
+        if (line.kind != PlanLine.Kind.GOAL) continue
+        val g = goals.find { it.id == line.refId } ?: continue
         val done = max(0.0, g.savedThisWeek(now))
-        val before = g.saved - done
-        // This week's amount is fixed from where the goal stood on Monday, so saving part of it
-        // doesn't shrink the rest. Without a date or an income to plan from, spread it over 12 weeks.
-        val dl = g.deadlineEpochDay
-        val raw = when {
-            dl != null && dl > week -> (g.target - before) / max(1.0, ceil((dl - week) / 7.0))
-            (planned[g.id]?.weekly ?: 0.0) >= 1 -> planned.getValue(g.id).weekly
-            else -> ceil((g.target - before) / 12.0 / 10.0) * 10.0
-        }
-        val target = ceil(raw)
+        val target = ceil(line.weekly)
         val left = minOf(target - done, g.target - g.saved)
         if (left < 1) continue
+        val verb = if (g.isSetAside) "set aside" else "save"
         out += CheckOff("goal:${g.id}:$week", CheckOff.Kind.GOAL, g.id, -1, g.name, ceil(left),
-            if (done >= 1) "Did you save the rest for ${g.name}?" else "Did you save for ${g.name}?",
+            if (done >= 1) "Did you $verb the rest for ${g.name}?" else "Did you $verb for ${g.name}?",
             if (done >= 1) "${money(done, settings.currency, false)} in this week · ${money(target, settings.currency, false)} is this week's amount"
-            else "This week's amount · ${money(g.target - g.saved, settings.currency, false)} to go", false)
+            else (if (g.isSetAside) g.deadlineEpochDay?.let { "Needed by ${it.pretty()} · " } ?: "" else "This week's amount · ") +
+                "${money(g.target - g.saved, settings.currency, false)} to go", false)
     }
     return out
 }
+
+/** What Safe to spend would be after recording [chosen] (check-off, amount) pairs. Nothing is saved. */
+fun AppData.previewAllocation(chosen: List<Pair<CheckOff, Double>>, now: Long = today()): SafeToSpend =
+    chosen.fold(this) { d, (c, amt) -> d.applyCheckOff(c, amt, now)?.first ?: d }.safeToSpend(now)

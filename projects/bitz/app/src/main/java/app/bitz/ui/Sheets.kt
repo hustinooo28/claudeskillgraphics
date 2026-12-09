@@ -27,6 +27,9 @@ sealed interface Sheet {
     data class Pay(val item: DueItem) : Sheet
     data object EditProfile : Sheet
     data object EditJar : Sheet
+    data object SafeToSpend : Sheet
+    data class EditSetAside(val goal: Goal? = null) : Sheet
+    data class UseSetAside(val goalId: String) : Sheet
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,10 +56,13 @@ fun SheetHost(sheet: Sheet, data: AppData, dismiss: () -> Unit) {
                 is Sheet.EditBill -> BillForm(sheet, data)
                 is Sheet.EditGoal -> if (sheet.goal == null) GoalWizard(sheet, data) else GoalForm(sheet, data)
                 is Sheet.Contribute -> ContributeForm(sheet, data)
+                is Sheet.EditSetAside -> SetAsideForm(sheet, data)
+                is Sheet.UseSetAside -> UseSetAsideForm(sheet, data)
                 is Sheet.EditBudget -> BudgetForm(sheet, data)
                 is Sheet.Pay -> PayForm(sheet, data)
                 Sheet.EditProfile -> ProfileForm(data)
                 Sheet.EditJar -> JarForm(data)
+                Sheet.SafeToSpend -> SafeToSpendSheet(data)
             }
         }
       }
@@ -104,13 +110,15 @@ fun JarSwitch(data: AppData, amount: Double, on: Boolean, title: String, onChang
 }
 
 @Composable
-private fun TxnForm(s: Sheet.AddTxn, data: AppData) {
+internal fun TxnForm(s: Sheet.AddTxn, data: AppData) {
     val e = s.edit
     var type by remember { mutableStateOf(e?.type ?: s.type) }
     var amount by remember { mutableStateOf((e?.amount ?: s.amount).plain()) }
     val incomeLabels = data.profile?.incomes?.map { it.label }.orEmpty()
-    val cats = if (type == TxnType.OUT) Categories.expense else (incomeLabels + Categories.income).distinct()
-    var category by remember { mutableStateOf(e?.category ?: if (s.type == TxnType.OUT) "Food" else cats.first()) }
+    // Spending categories the user picks most come first.
+    val outCats = remember { data.categoriesByUse(Categories.expense) }
+    val cats = if (type == TxnType.OUT) outCats else (incomeLabels + Categories.income).distinct()
+    var category by remember { mutableStateOf(e?.category ?: if (s.type == TxnType.OUT) outCats.first() else cats.first()) }
     if (category !in cats) category = cats.first()
     var note by remember { mutableStateOf(e?.note ?: s.note) }
     var day by remember { mutableStateOf(e?.epochDay ?: today()) }
@@ -123,15 +131,56 @@ private fun TxnForm(s: Sheet.AddTxn, data: AppData) {
     val tooMuch = type == TxnType.OUT && amt > available + 0.005
     // After adding funds, the same sheet goes straight on to paying and saving with it.
     var added by remember { mutableStateOf<Double?>(null) }
+    var opened by remember { mutableStateOf(System.currentTimeMillis()) }
+    var count by remember { mutableStateOf(0) }
     added?.let { PutToWork(it); return }
     val close = LocalClose.current
+    val quick = e == null && type == TxnType.OUT
+
+    fun save() {
+        if (e != null) Repo.deleteTxn(e.id)
+        Repo.addTxn(Txn(id = e?.id ?: newId(), epochDay = day, amount = amt, type = type, category = category, note = note.trim(),
+            minute = e?.minute ?: if (day == today()) nowMinute() else null))
+        if (quick && repeat == Repeat.NONE) Repo.recordCapture(((System.currentTimeMillis() - opened) / 1000).toInt())
+        if (e == null && repeat != Repeat.NONE) {
+            val next = if (repeat == Repeat.WEEKLY) day + 7 else addMonths(day, 1)
+            if (type == TxnType.OUT) {
+                Repo.upsertBill(Bill(name = note.trim().ifBlank { category }, amount = amt, dueEpochDay = next, repeat = repeat, category = category))
+                ui.toast("Saved. Next one is planned for ${next.pretty()}.")
+            } else {
+                val p = data.profile ?: Profile()
+                val freq = if (repeat == Repeat.WEEKLY) Freq.WEEKLY else Freq.MONTHLY
+                if (p.incomes.none { it.label.equals(category, true) && it.freq == freq })
+                    Repo.setProfile(p.copy(incomes = p.incomes + Income(label = category, amount = amt, freq = freq)))
+                ui.toast("Saved, and added to your income.")
+            }
+        }
+    }
 
     FormTitle(if (e != null) "Edit entry" else if (type == TxnType.OUT) "Take out" else "Add funds",
-        if (type == TxnType.OUT) "Coins leave your jar." else "Coins drop into your jar.")
+        if (count > 0) "$count added. Next one?" else if (type == TxnType.OUT) "Coins leave your jar." else "Coins drop into your jar.")
     Segmented(listOf(TxnType.IN, TxnType.OUT), type, { if (it == TxnType.OUT) "Take out" else "Add funds" }) { type = it }
+    if (quick) {
+        // One tap fills the whole form with something recorded before.
+        val templates = remember(data.txns.size) { data.templates() }
+        val last = remember(data.txns.size) { data.lastSpend() }
+        val fills = buildList {
+            last?.let { add(Template(it.category, it.amount, it.note) to "Same as last") }
+            templates.filter { t -> last == null || !(t.category == last.category && t.amount == last.amount && t.note.equals(last.note.trim(), true)) }
+                .forEach { add(it to it.label) }
+        }
+        if (fills.isNotEmpty()) {
+            FieldLabel("Quick add")
+            ChoiceRow(fills, null, { it.second }) { (t, _) -> amount = t.amount.plain(); category = t.category; note = t.note }
+        }
+    }
     Spacer(Modifier.height(12.dp))
     Field(amount, { amount = it }, "Amount", number = true, prefix = cur,
         supporting = if (tooMuch) "Your jar only has ${money(available, cur)}" else "In your jar: ${money(data.jar.balance, cur)}")
+    if (quick) {
+        Spacer(Modifier.height(8.dp))
+        ChoiceRow(quickAmounts, quickAmounts.firstOrNull { it == amt }, { money(it, cur, false) }) { amount = it.plain() }
+    }
     FieldLabel(if (type == TxnType.OUT) "What for" else "From")
     ChoiceRow(cats, category, { it }) { category = it }
     Spacer(Modifier.height(12.dp))
@@ -149,28 +198,24 @@ private fun TxnForm(s: Sheet.AddTxn, data: AppData) {
     FormActions(
         if (type == TxnType.IN) "Add to jar" else "Take out", amt > 0 && !tooMuch,
         sound = if (type == TxnType.IN) Feel.Kind.INCOME else Feel.Kind.COIN,
-        onSave = {
-            if (e != null) Repo.deleteTxn(e.id)
-            Repo.addTxn(Txn(id = e?.id ?: newId(), epochDay = day, amount = amt, type = type, category = category, note = note.trim()))
-            if (e == null && repeat != Repeat.NONE) {
-                val next = if (repeat == Repeat.WEEKLY) day + 7 else addMonths(day, 1)
-                if (type == TxnType.OUT) {
-                    Repo.upsertBill(Bill(name = note.trim().ifBlank { category }, amount = amt, dueEpochDay = next, repeat = repeat, category = category))
-                    ui.toast("Saved. Next one is planned for ${next.pretty()}.")
-                } else {
-                    val p = data.profile ?: Profile()
-                    val freq = if (repeat == Repeat.WEEKLY) Freq.WEEKLY else Freq.MONTHLY
-                    if (p.incomes.none { it.label.equals(category, true) && it.freq == freq })
-                        Repo.setProfile(p.copy(incomes = p.incomes + Income(label = category, amount = amt, freq = freq)))
-                    ui.toast("Saved, and added to your income.")
-                }
-            }
-        },
+        onSave = { save() },
         onDelete = e?.let { { Repo.deleteTxn(it.id) } },
         onDone = {
             if (e == null && type == TxnType.IN && Repo.data.value.checkOffs().isNotEmpty()) added = amt else close()
         },
     )
+    if (quick && amt > 0 && !tooMuch) {
+        // Catching up on missed entries: save and keep the sheet open for the next one.
+        val feel = rememberFeel()
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Text(
+            "Save and add another", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(top = 12.dp).pressable(feedback = { it.tap() }) {
+                save(); feel.coin(); count++
+                ui.toast("Saved ${money(amt, cur, false)} for $category")
+                amount = ""; note = ""; repeat = Repeat.NONE; opened = System.currentTimeMillis()
+            }.padding(8.dp),
+        ) }
+    }
 }
 
 @Composable

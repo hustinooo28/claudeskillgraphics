@@ -46,6 +46,7 @@ fun AnalysisScreen(data: AppData) {
 
     Page {
         item { ScreenTitle("Your money", "What Bitzy sees in your entries", onBack = ui.back) }
+        item { SummaryCard(data, Modifier.padding(bottom = 16.dp)) }
 
         // Where the jar is heading.
         item {
@@ -200,7 +201,7 @@ fun ForecastChart(f: Forecast, modifier: Modifier = Modifier, line: Color = Colo
  * plus where the jar is heading. Tapping it opens the full picture.
  */
 @Composable
-fun SummaryCard(data: AppData, modifier: Modifier = Modifier) {
+fun SummaryCard(data: AppData, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     val ui = LocalUi.current
     val cur = data.settings.currency
     var month by remember { mutableStateOf(false) }
@@ -208,9 +209,8 @@ fun SummaryCard(data: AppData, modifier: Modifier = Modifier) {
     val budgets = remember(data, month) {
         data.budgets.filter { it.period == (if (month) BudgetPeriod.MONTH else BudgetPeriod.WEEK) }.map { data.budgetStatus(it) }
     }
-    val f = remember(data) { data.forecast() }
-    val plan = remember(data) { data.weeklyPlan() }
-    BCard(modifier, onClick = { ui.go(app.bitz.Route.Analysis) }, padding = 18.dp) {
+    val sts = remember(data) { data.safeToSpend() }
+    BCard(modifier, onClick = onClick, padding = 18.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Summary", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             Segmented(listOf(false, true), month, { if (it) "Month" else "Week" }, Modifier.width(160.dp)) { month = it }
@@ -224,19 +224,9 @@ fun SummaryCard(data: AppData, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(12.dp))
         Row {
             if (budgets.isNotEmpty()) Stat("Budget left", budgets.sumOf { it.left }, cur, Modifier.weight(1f))
-            else Stat("Free / day", plan.perDay, cur, Modifier.weight(1f))
+            else Stat("Safe / day", sts.perDay, cur, Modifier.weight(1f))
             Stat("Paid to loans", s.paid, cur, Modifier.weight(1f))
             Stat("Due in 7 days", data.upcoming(7).sumOf { it.amount }, cur, Modifier.weight(1f), if (data.upcoming(7).sumOf { it.amount } > data.jar.balance) extra.negative else Color.Unspecified)
-        }
-        if (f != null) {
-            Spacer(Modifier.height(14.dp))
-            Hairline()
-            Spacer(Modifier.height(12.dp))
-            Text(
-                (if (f.runsShort) "⚠ " else "") + "At your current pace, your jar may be at ${money(f.end, cur, false)} " +
-                    (f.untilWhat?.let { "before $it (${f.until.pretty()})." } ?: "by ${f.until.pretty()}."),
-                style = MaterialTheme.typography.bodySmall, color = if (f.runsShort) extra.negative else extra.muted,
-            )
         }
     }
 }

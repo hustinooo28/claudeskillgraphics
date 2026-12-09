@@ -16,6 +16,8 @@ sealed interface Do {
     data object SeeSpending : Do
     data object SeeBudgets : Do
     data object SeeAnalysis : Do
+    data object SeeSafe : Do
+    data object AddSpending : Do
     data class AddBill(val name: String, val amount: Double, val category: String, val due: Long, val everyDays: Int = 30) : Do
 }
 
@@ -34,7 +36,7 @@ private fun nice(v: Double): Double = when {
 /** Money spent this week (Monday to [now]), not counting savings or loan payments. */
 fun AppData.spentThisWeek(now: Long = today()): Double {
     val monday = LocalDate.ofEpochDay(now).with(DayOfWeek.MONDAY).toEpochDay()
-    return txns.filter { it.type == TxnType.OUT && it.epochDay in monday..now && it.category !in notSpending }.sumOf { it.amount }
+    return txns.filter { it.epochDay in monday..now && isEveryday(it) }.sumOf { it.amount }
 }
 
 /**
@@ -55,13 +57,18 @@ fun AppData.insights(now: Long = today()): List<Insight> {
             "${m(d.amount)} was due ${d.epochDay.pretty()}. Paying soon avoids late fees and keeps your record clean.", "Pay now", Do.Pay(d))
     }
 
-    // 2. The jar can't cover this week's dues.
-    val week = upcoming(7)
-    val dueWeek = week.sumOf { it.amount }
-    if (dueWeek > 0 && jar.balance + 0.005 < dueWeek) {
-        out += Insight("short", 90, Tone.URGENT, "Your jar is ${m(dueWeek - jar.balance)} short",
-            "${week.size} payment${if (week.size == 1) "" else "s"} due in the next 7 days add up to ${m(dueWeek)}, and your jar has ${m(jar.balance)}. " +
-                "Add money you have outside the jar, or hold off on extras until they're paid.", "Add funds", Do.AddFunds)
+    // 2. Safe to spend: the jar can't cover what's due before the next income.
+    val sts = safeToSpend(now)
+    if (sts.short > 0) {
+        out += Insight("short", 90, Tone.URGENT, "You're ${m(sts.short)} short before ${sts.untilText.removePrefix("until ").removePrefix("about ")}",
+            "${m(sts.reservedPayments)} is due" + (if (sts.reservedEssentials > 0) " and ${m(sts.reservedEssentials)} is set aside for essentials" else "") +
+                ", and your jar has ${m(jar.balance)}. Add money you have outside the jar, or pay the most urgent first.", "Add funds", Do.AddFunds)
+    }
+    // Records out of date: say so before anyone trusts the numbers.
+    if (sts.gap != null && sts.gap >= 2 && txns.isNotEmpty()) {
+        out += Insight("stale", 72, Tone.WARN, "Your spending may not be up to date",
+            "Your recorded spending is ${m(sts.spentToday)} today, but you haven't updated your expenses for ${sts.gap} days. " +
+                "Your actual available spending money may be lower.", "Add what you spent", Do.AddSpending)
     }
 
     // 3. No income: nothing can be planned.
@@ -78,27 +85,20 @@ fun AppData.insights(now: Long = today()): List<Insight> {
             "Fix my plan", Do.RepaymentPlan)
     }
 
-    // 5. This week's spending pace.
-    if (plan.health != Health.NO_INCOME && plan.free > 0) {
-        val spent = spentThisWeek(now)
-        val dayOfWeek = LocalDate.ofEpochDay(now).dayOfWeek.value // 1 = Monday
-        val daysLeft = 8 - dayOfWeek
+    // 5. Spending pace against what's safe until the next income.
+    val usual = dailySpending(now)
+    if (sts.short <= 0 && usual != null && sts.jar > 0) {
         when {
-            spent > plan.free + 0.5 -> out += Insight("week-over", 80, Tone.WARN, "This week's spending money is used up",
-                "You've spent ${m(spent)} of the ${m(plan.free)} free this week. Sticking to needs until Monday keeps your goals and payments on track.",
-                "See spending", Do.SeeSpending)
-            dayOfWeek >= 3 && spent / dayOfWeek * 7 > plan.free * 1.15 -> {
-                val perDay = (plan.free - spent) / daysLeft
-                out += Insight("week-fast", 75, Tone.WARN, "Spending is running fast",
-                    "${m(spent)} spent so far, ${m(plan.free)} free for the week. About ${m(perDay)} a day for the next $daysLeft day${if (daysLeft == 1) "" else "s"} keeps you on plan.",
-                    "See spending", Do.SeeSpending)
-            }
-            dayOfWeek >= 5 && plan.free - spent > max(100.0, plan.free * 0.25) -> {
-                val goal = goals.filter { it.saved < it.target }.minByOrNull { it.deadlineEpochDay ?: Long.MAX_VALUE }
+            usual > sts.perDay * 1.1 + 1 -> out += Insight("pace", 80, Tone.WARN, "You're spending faster than is safe",
+                "You usually spend about ${m(usual)} a day. To cover what's due ${sts.untilText}, keep it to about ${m(sts.perDay)} a day.",
+                "View breakdown", Do.SeeSafe)
+            LocalDate.ofEpochDay(now).dayOfWeek.value >= 5 && sts.perDay > usual * 1.5 && sts.safe > 300 -> {
+                val goal = goals.filter { it.saved < it.target && !it.isSetAside }.minByOrNull { it.deadlineEpochDay ?: Long.MAX_VALUE }
                 if (goal != null) {
-                    val move = nice((plan.free - spent) * 0.5).coerceAtMost(goal.target - goal.saved)
-                    out += Insight("leftover", 40, Tone.TIP, "${m(plan.free - spent)} is still free this week",
-                        "Nice pace. Move ${m(move)} to ${goal.name} now, before it quietly gets spent.", "Save ${m(move)}", Do.AddToGoal(goal.id, move))
+                    val move = nice((sts.safe - usual * sts.days) * 0.5).coerceAtMost(goal.target - goal.saved)
+                    if (move >= 50) out += Insight("leftover", 40, Tone.TIP, "You have room to spare",
+                        "At your usual pace you'll still have about ${m(sts.safe - usual * sts.days)} left ${sts.untilText}. Move ${m(move)} to ${goal.name} now, before it quietly gets spent.",
+                        "Save ${m(move)}", Do.AddToGoal(goal.id, move))
                 }
             }
         }
@@ -141,21 +141,10 @@ fun AppData.insights(now: Long = today()): List<Insight> {
             "${m(b.left)} left $per" + (if (b.daysLeft > 1) ", about ${m(b.perDayLeft)} a day for the next ${b.daysLeft} days." else "."), "See budgets", Do.SeeBudgets)
     }
 
-    // 11. Forecast: will the jar last until the next income?
-    forecast(now)?.let { f ->
-        val until = f.untilWhat?.let { "$it (${f.until.pretty()})" } ?: f.until.pretty()
-        when {
-            f.runsShort -> out += Insight("forecast-short", 88, Tone.URGENT, "You may run short before ${f.untilWhat ?: f.until.pretty()}",
-                "At your usual ${m(f.dailySpend)} a day" + (if (f.dues > 0) ", with ${m(f.dues)} due" else "") +
-                    ", your jar could hit zero around ${f.lowestDay.pretty()}. Cutting to ${m(max(0.0, (f.start - f.dues) / max(1, (f.until - now).toInt())))} a day gets you to $until.",
-                "See forecast", Do.SeeAnalysis)
-            f.end < max(300.0, f.start * 0.15) -> out += Insight("forecast-low", 68, Tone.WARN, "Money will be tight before ${f.untilWhat ?: f.until.pretty()}",
-                "At your current spending rate, your jar may be down to ${m(f.end)} by $until.", "See forecast", Do.SeeAnalysis)
-        }
-    }
-
     // 12. Payments coming up (when the jar covers them; if it doesn't, rule 2 already warned).
-    if (dueWeek > 0 && jar.balance + 0.005 >= dueWeek) {
+    val week = upcoming(7)
+    val dueWeek = week.sumOf { it.amount }
+    if (dueWeek > 0 && sts.short <= 0) {
         out += Insight("upcoming", 35, Tone.TIP, "${m(dueWeek)} in payments this week",
             week.take(3).joinToString(", ") { "${it.title} ${it.epochDay.relative()}" } + ". Your jar covers it, so keep that much in.", null, null)
     }
@@ -197,10 +186,10 @@ fun AppData.insights(now: Long = today()): List<Insight> {
     }
 
     // 10. Nothing to fix.
-    if (out.none { it.tone == Tone.URGENT || it.tone == Tone.WARN } && plan.health != Health.NO_INCOME) {
+    if (out.none { it.tone == Tone.URGENT || it.tone == Tone.WARN } && jar.balance > 0) {
         out += Insight("good", 10, Tone.GOOD, "You're on track",
-            "About ${m(plan.perDay)} a day is free this week" + (if (week.isNotEmpty()) " and your jar covers what's due." else ".") +
-                " Keep logging and Bitzy keeps the plan honest.", null, null)
+            "About ${m(sts.perDay)} a day is safe to spend ${sts.untilText}" + (if (week.isNotEmpty()) ", and your jar covers what's due." else ".") +
+                " Keep recording and the numbers stay honest.", null, null)
     }
     return out.sortedByDescending { it.priority }
 }

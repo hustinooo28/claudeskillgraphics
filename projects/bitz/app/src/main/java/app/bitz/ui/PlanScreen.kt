@@ -46,11 +46,17 @@ fun PlanScreen(data: AppData) {
                     HeroPill("Add income", solid = true) { ui.sheet(Sheet.EditProfile) }
                     return@HeroCard
                 }
-                Text("Free to spend this week", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
+                // The income plan: what this week's income should cover. What's safe to spend from the jar
+                // right now is one number, on Home and below; this is the plan behind it.
+                Text("Left from this week's income", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
                 MoneyText(kotlin.math.max(0.0, plan.free), cur, MaterialTheme.typography.displayLarge, Color.White, decimals = false,
                     modifier = Modifier.padding(top = 4.dp))
-                Text("about ${money(plan.perDay, cur, false)} a day, after saving and paying", style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.85f))
+                val sts = remember(data) { data.safeToSpend() }
+                Text(
+                    "after saving and paying · Safe to spend now: " +
+                        (if (sts.short > 0) "${money(sts.short, cur, false)} short" else "${money(sts.safe, cur, false)} (${money(sts.perDay, cur, false)}/day)") + " ›",
+                    style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier.pressable { ui.sheet(Sheet.SafeToSpend) }.padding(vertical = 2.dp))
                 Spacer(Modifier.height(18.dp))
                 // Where this week's income goes.
                 val inc = kotlin.math.max(plan.income, 1.0)

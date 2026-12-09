@@ -89,6 +89,14 @@ data class Txn(
     val category: String,
     val accountId: String? = null,
     val note: String = "",
+    /**
+     * What this entry paid or moved, if anything: "bill:<id>", "loan:<id>:<n>", "aside:<id>".
+     * Linked entries are planned payments, not everyday spending, so averages skip them
+     * (otherwise a bill would be counted once as spending and again as a due).
+     */
+    val ref: String? = null,
+    /** Minute of the day it was recorded (0–1439), when known. */
+    val minute: Int? = null,
 )
 
 @Serializable
@@ -158,6 +166,14 @@ data class Bill(
 @Serializable
 data class Deposit(val epochDay: Long, val amount: Double)
 
+/**
+ * A goal is something you're saving up to keep. A set-aside is money for something that's
+ * coming and will be spent: padala, school fees, a birthday, an annual subscription.
+ * Both are jars: money moved in has left the main jar, so it's never counted twice.
+ */
+@Serializable
+enum class GoalKind { SAVINGS, SET_ASIDE }
+
 @Serializable
 data class Goal(
     val id: String = newId(),
@@ -170,7 +186,12 @@ data class Goal(
     val createdEpochDay: Long = java.time.LocalDate.now().toEpochDay(),
     /** Every add (+) or withdrawal (−), for streaks and milestones. */
     val history: List<Deposit> = emptyList(),
+    val kind: GoalKind = GoalKind.SAVINGS,
+    /** For a set-aside that comes back (monthly padala, yearly fees): after it's used, the date moves on. */
+    val repeat: Repeat = Repeat.NONE,
 )
+
+val Goal.isSetAside: Boolean get() = kind == GoalKind.SET_ASIDE
 
 @Serializable
 data class Settings(
@@ -207,6 +228,8 @@ data class Settings(
     val noLoans: Boolean = false,
     /** Bitzy's heads-ups (budget at 80 %, may run short before payday…) as notifications. */
     val alertsOn: Boolean = true,
+    /** Optional evening recap of today's spending. Off unless the user turns it on. */
+    val recapOn: Boolean = false,
 )
 
 @Serializable
@@ -227,10 +250,30 @@ data class AppData(
     val audit: List<Audit> = emptyList(),
     /** Only read when upgrading from 1.0.x (wallet balances become the jar). */
     val accounts: List<Account> = emptyList(),
+    /** On-device usage numbers (never sent anywhere). */
+    val stats: LocalStats = LocalStats(),
+)
+
+/**
+ * The few things that can't be worked out from the records themselves. Kept on the phone,
+ * shown only to the user in Settings, never sent.
+ */
+@Serializable
+data class LocalStats(
+    /** Seconds from opening "Take out" to saving, last 50. */
+    val captureSecs: List<Int> = emptyList(),
+    /** Safe-to-spend forecasts to check later: what we expected the jar to hold on a day. */
+    val forecastChecks: List<ForecastCheck> = emptyList(),
 )
 
 @Serializable
+data class ForecastCheck(val madeOn: Long, val forDay: Long, val expected: Double, val actual: Double? = null)
+
+@Serializable
 data class Audit(val at: Long, val event: String)
+
+/** Spending you can't skip. Budgets in these categories are kept aside in Safe to spend. */
+val essentialCategories = setOf("Food", "Groceries", "Transport", "Load & data", "Rent", "Health", "Family", "Education")
 
 object Categories {
     val expense = listOf(

@@ -1,6 +1,6 @@
 # Bitz: next development phase — codebase review and plan
 
-Status: review only, nothing below is built yet. Based on the code as of 1.3.2.
+Status: built and released in 1.4.0 (steps 0–6). The review below was written against 1.3.2.
 
 The three questions Bitz must answer:
 

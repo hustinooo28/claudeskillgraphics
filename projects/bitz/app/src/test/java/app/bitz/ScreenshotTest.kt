@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import app.bitz.data.*
 import app.bitz.ui.*
 import com.github.takahirom.roborazzi.captureRoboImage
+import androidx.compose.foundation.verticalScroll
 import org.junit.Test
 import androidx.glance.appwidget.compose
 import androidx.compose.foundation.layout.padding
@@ -92,7 +93,6 @@ class ScreenshotTest {
         shot("08-bitzy") { BitzyScreen(sample) }
     }
     @Test fun settings() = shot("09-settings", dark = true) { SettingsScreen(sample) }
-    @Test fun flip() = shot("10-coin-toss") { LaunchFlip {} }
     @Test fun unlock() = shot("15-coin-unlocked") {
         Launch.ready = true
         AppShell(sample.copy(settings = sample.settings.copy(freshUnlocks = listOf("moon"))))
@@ -181,6 +181,34 @@ class ScreenshotTest {
     }
     @Test fun homeEmptyCheckOffs() = shot("26-home-nothing-yet") {
         androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(20.dp)) { CheckOffCard(AppData()) }
+    }
+    private val padala = Goal(name = "Padala", target = 3000.0, saved = 1200.0, deadlineEpochDay = t + 12, kind = GoalKind.SET_ASIDE, repeat = Repeat.MONTHLY)
+    @Composable private fun col(content: @Composable () -> Unit) = androidx.compose.foundation.layout.Column(
+        androidx.compose.ui.Modifier.padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) { content() }
+    @Test fun safeToSpend() = shot("27-safe-to-spend") { col { SafeToSpendSheet(sample) } }
+    @Test fun quickCapture() = shot("28-quick-capture") {
+        val d = sample.copy(txns = sample.txns + listOf(
+            Txn(epochDay = t - 1, amount = 26.0, type = TxnType.OUT, category = "Transport", note = "Jeep"),
+            Txn(epochDay = t - 2, amount = 26.0, type = TxnType.OUT, category = "Transport", note = "Jeep"),
+            Txn(epochDay = t - 1, amount = 45.0, type = TxnType.OUT, category = "Food", note = "Kape"),
+            Txn(epochDay = t - 4, amount = 45.0, type = TxnType.OUT, category = "Food", note = "Kape")))
+        app.bitz.data.Repo.setForPreview(d)
+        col { TxnForm(Sheet.AddTxn(TxnType.OUT), d) }
+    }
+    @Test fun setAside() = shot("29-goals-set-aside") { GoalsScreen(sample.copy(goals = sample.goals + padala)) }
+    @Test fun paydaySplit() = shot("30-payday-split") {
+        app.bitz.data.Repo.setForPreview(sample.copy(goals = sample.goals + padala))
+        col { PutToWork(14000.0) }
+    }
+    @Test fun bitzyQuestions() = shot("31-bitzy-everyday-questions") {
+        col {
+            val d = sample.copy(goals = sample.goals + padala)
+            listOf("my salary is delayed", "can i send padala this month?", "what if i pay 1500 extra on my phone?", "will i have enough before the 15th?").forEach { q ->
+                val r = app.bitz.assistant.Bitzy.reply(q, d)
+                androidx.compose.material3.Text("Q: $q", style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
+                androidx.compose.material3.Text(r.text + "\n", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+            }
+        }
     }
     @Test fun analysis() = shot("19-your-money") { AnalysisScreen(sample) }
     @Test fun budgets() = shot("20-budgets") { BudgetsScreen(sample) }

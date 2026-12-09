@@ -86,11 +86,14 @@ fun AppData.weeklyPlan(now: Long = today()): WeeklyPlan {
     val open = goals.filter { it.saved < it.target }
     val dated = open.filter { it.deadlineEpochDay != null }
     val flex = open.filter { it.deadlineEpochDay == null }
+    val weekStart = periodRange(BudgetPeriod.WEEK, now).first
     for (g in dated) {
         val dl = g.deadlineEpochDay!!
         val left = g.target - g.saved
-        val w = if (dl <= now) left else left / weeksUntil(dl, now)
-        lines += PlanLine(PlanLine.Kind.GOAL, g.id, g.name, g.label.ifBlank { "Savings" }, w,
+        // Fixed from where the goal stood on Monday, so saving part of it doesn't shrink the rest.
+        val before = g.saved - max(0.0, g.savedThisWeek(now))
+        val w = if (dl <= now) left else (g.target - before) / max(1.0, ceil((dl - weekStart) / 7.0))
+        lines += PlanLine(PlanLine.Kind.GOAL, g.id, g.name, g.label.ifBlank { if (g.isSetAside) "Set aside" else "Savings" }, w,
             "${money(left, "₱", false)} to go · by ${dl.pretty()}", dl)
     }
     val saveBudget = income * kind.savePct
@@ -99,9 +102,10 @@ fun AppData.weeklyPlan(now: Long = today()): WeeklyPlan {
         val pool = max(saveBudget - datedTotal, if (income > 0) income * 0.05 else 0.0)
         val each = pool / flex.size
         for (g in flex) {
-            val w = min(each, g.target - g.saved)
+            // Without an income to plan from, spread what's left over 12 weeks.
+            val w = if (income > 0) min(each, g.target - g.saved) else min(ceil((g.target - g.saved) / 12.0 / 10.0) * 10.0, g.target - g.saved)
             val weeks = if (w > 0) ceil((g.target - g.saved) / w).toInt() else 0
-            lines += PlanLine(PlanLine.Kind.GOAL, g.id, g.name, g.label.ifBlank { "Savings" }, w,
+            lines += PlanLine(PlanLine.Kind.GOAL, g.id, g.name, g.label.ifBlank { if (g.isSetAside) "Set aside" else "Savings" }, w,
                 if (w > 0) "No date · done in about $weeks week${if (weeks == 1) "" else "s"} at this pace" else "No date set")
         }
     } else if (open.isEmpty() && income > 0) {
@@ -128,7 +132,7 @@ fun AppData.recentWeeklySpending(now: Long = today()): Double? {
     val from = now - 27
     val first = txns.minOfOrNull { it.epochDay } ?: return null
     if (now - first < 6) return null
-    val total = txns.filter { it.type == TxnType.OUT && it.epochDay in from..now && it.category !in notSpending }.sumOf { it.amount }
+    val total = txns.filter { it.epochDay in from..now && isEveryday(it) }.sumOf { it.amount }
     val days = min(28L, now - first + 1)
     return total / days * 7.0
 }
@@ -153,7 +157,8 @@ private fun tipFor(
         Health.TIGHT -> "Doable, but there isn't much room. Skip new pay-later purchases until the next due date passes."
         Health.GOOD -> when {
             spending != null && spending > free -> "You've been spending about ${m(spending)} a week. After your plan, ${m(free)} is free, so trim ${m(spending - free)} a week."
-            else -> "You can spend about ${m(free / 7)} a day and still hit every target this week."
+            // How much is safe to spend each day comes from Safe to spend, never from here, so the two can't disagree.
+            else -> "Everything in this plan fits your income."
         }
     }
 }

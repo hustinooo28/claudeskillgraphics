@@ -111,8 +111,18 @@ object Repo {
         d.copy(txns = listOf(t) + d.txns).toJar(if (t.type == TxnType.IN) t.amount else -t.amount)
     }
 
+    /** How long recording a spend took; kept on this device only. */
+    fun recordCapture(secs: Int) = update { d -> d.copy(stats = d.stats.withCapture(secs)) }
+
     fun deleteTxn(id: String) = update { d ->
         val t = d.txns.find { it.id == id } ?: return@update d
+        // Spent from a set-aside: the money goes back there (or to the jar if the set-aside is gone).
+        t.ref?.takeIf { it.startsWith("aside:") }?.removePrefix("aside:")?.let { gid ->
+            val rest = d.copy(txns = d.txns.filter { it.id != id })
+            return@update if (rest.goals.any { it.id == gid })
+                rest.copy(goals = rest.goals.map { if (it.id == gid) it.copy(saved = it.saved + t.amount, history = it.history + Deposit(today(), t.amount)) else it })
+            else rest.toJar(t.amount)
+        }
         d.copy(txns = d.txns.filter { it.id != id }).toJar(if (t.type == TxnType.IN) -t.amount else t.amount)
     }
 
@@ -144,7 +154,7 @@ object Repo {
         var nd = d.copy(debts = d.debts.map { if (it.id == debtId) it.copy(paid = (it.paid + index).distinct()) else it })
         if (fromJar) {
             val t = Txn(epochDay = today(), amount = inst.amount, type = TxnType.OUT, category = "Loan payment",
-                note = "${debt.name} · ${index + 1}/${debt.schedule().size}")
+                note = "${debt.name} · ${index + 1}/${debt.schedule().size}", ref = "loan:$debtId:$index", minute = nowMinute())
             nd = nd.copy(txns = listOf(t) + nd.txns).toJar(-inst.amount)
         }
         nd
@@ -161,7 +171,7 @@ object Repo {
         val b = d.bills.find { it.id == id } ?: return@update d
         var nd = d.copy(bills = d.bills.map { if (it.id == id) it.next() else it })
         if (fromJar) {
-            val t = Txn(epochDay = today(), amount = b.amount, type = TxnType.OUT, category = b.category, note = b.name)
+            val t = Txn(epochDay = today(), amount = b.amount, type = TxnType.OUT, category = b.category, note = b.name, ref = "bill:$id", minute = nowMinute())
             nd = nd.copy(txns = listOf(t) + nd.txns).toJar(-b.amount)
         }
         nd
@@ -170,6 +180,7 @@ object Repo {
     fun upsertGoal(g: Goal) = update { d ->
         d.copy(goals = if (d.goals.any { it.id == g.id }) d.goals.map { if (it.id == g.id) g else it } else d.goals + g)
     }
+    fun useSetAside(goalId: String, amount: Double) = update { d -> d.useSetAside(goalId, amount, today()) ?: d }
     fun deleteGoal(id: String) = update { d -> d.copy(goals = d.goals.filter { it.id != id }) }
     /** Positive = save, negative = withdraw. With [fromJar] the money moves out of / back into the main jar. */
     fun contribute(goalId: String, amount: Double, fromJar: Boolean) = update { d ->
@@ -187,33 +198,13 @@ object Repo {
      */
     fun checkOff(c: CheckOff, amount: Double = c.amount): CheckUndo? {
         var undo: CheckUndo? = null
-        update { d ->
-            when (c.kind) {
-                CheckOff.Kind.GOAL -> {
-                    val g = d.goals.find { it.id == c.refId } ?: return@update d
-                    undo = CheckUndo(goal = g, fromJar = amount)
-                    d.copy(goals = d.goals.map { if (it.id == g.id) it.copy(saved = it.saved + amount, history = it.history + Deposit(today(), amount)) else it })
-                        .toJar(-amount)
-                }
-                CheckOff.Kind.LOAN -> {
-                    val debt = d.debts.find { it.id == c.refId } ?: return@update d
-                    val sched = debt.schedule()
-                    val inst = sched.getOrNull(c.index)?.takeIf { !it.paid } ?: return@update d
-                    val t = Txn(epochDay = today(), amount = inst.amount, type = TxnType.OUT, category = "Loan payment",
-                        note = "${debt.name} · ${c.index + 1}/${sched.size}")
-                    undo = CheckUndo(debt = debt, txnId = t.id, fromJar = inst.amount)
-                    d.copy(debts = d.debts.map { if (it.id == debt.id) it.copy(paid = (it.paid + c.index).distinct()) else it },
-                        txns = listOf(t) + d.txns).toJar(-inst.amount)
-                }
-                CheckOff.Kind.BILL -> {
-                    val b = d.bills.find { it.id == c.refId } ?: return@update d
-                    val t = Txn(epochDay = today(), amount = b.amount, type = TxnType.OUT, category = b.category, note = b.name)
-                    undo = CheckUndo(bill = b, txnId = t.id, fromJar = b.amount)
-                    d.copy(bills = d.bills.map { if (it.id == b.id) it.next() else it }, txns = listOf(t) + d.txns).toJar(-b.amount)
-                }
-            }
-        }
+        update { d -> d.applyCheckOff(c, amount, today())?.also { undo = it.second }?.first ?: d }
         return undo
+    }
+
+    /** Several check-offs as one change (the allocation step after adding funds). */
+    fun checkOffAll(items: List<Pair<CheckOff, Double>>) = update { d ->
+        items.fold(d) { acc, (c, amt) -> acc.applyCheckOff(c, amt, today())?.first ?: acc }
     }
 
     fun undoCheckOff(u: CheckUndo) = update { d ->
@@ -222,7 +213,7 @@ object Repo {
             debts = u.debt?.let { x -> d.debts.map { if (it.id == x.id) x else it } } ?: d.debts,
             bills = u.bill?.let { b -> d.bills.map { if (it.id == b.id) b else it } } ?: d.bills,
             txns = u.txnId?.let { id -> d.txns.filter { it.id != id } } ?: d.txns,
-        ).toJar(u.fromJar)
+        ).let { it.copy(jar = it.jar.copy(balance = it.jar.balance + u.fromJar)) }
     }
 
     fun setCoinSlot(index: Int, slot: CoinSlot) = settings { s ->

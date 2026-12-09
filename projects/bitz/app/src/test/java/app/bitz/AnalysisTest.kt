@@ -63,7 +63,8 @@ class AnalysisTest {
         val d = AppData(profile = salary, jar = Jar(balance = 1500.0), txns = heavy)
         val f = d.forecast(now)!!
         assertTrue(f.runsShort)
-        assertTrue(d.insights(now).first().id == "forecast-short" || d.insights(now).any { it.id == "forecast-short" })
+        // Check-up now speaks in Safe to spend terms: spending faster than is safe.
+        assertTrue(d.insights(now).map { it.id }.toString(), d.insights(now).any { it.id == "pace" })
         val calm = d.copy(jar = Jar(balance = 50000.0)).forecast(now)!!
         assertFalse(calm.runsShort)
     }

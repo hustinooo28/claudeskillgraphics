@@ -13,6 +13,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -25,7 +27,10 @@ import app.bitz.data.insights
 import app.bitz.data.money
 import app.bitz.data.relative
 import app.bitz.data.today
+import app.bitz.data.recap
 import app.bitz.data.upcoming
+import java.time.Duration
+import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
 
 object Reminders {
@@ -44,6 +49,45 @@ object Reminders {
         )
         val req = PeriodicWorkRequestBuilder<DueWorker>(12, TimeUnit.HOURS).build()
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("bitz-dues", ExistingPeriodicWorkPolicy.KEEP, req)
+        scheduleRecap(ctx, ExistingWorkPolicy.KEEP)
+    }
+
+    /** The evening recap runs once a day around 8 pm and checks the setting itself, so turning it off needs no rescheduling. */
+    fun scheduleRecap(ctx: Context, policy: ExistingWorkPolicy) {
+        val now = LocalDateTime.now()
+        var at = now.toLocalDate().atTime(20, 0)
+        if (!at.isAfter(now.plusMinutes(5))) at = at.plusDays(1)
+        val req = OneTimeWorkRequestBuilder<RecapWorker>().setInitialDelay(Duration.between(now, at).toMinutes(), TimeUnit.MINUTES).build()
+        WorkManager.getInstance(ctx).enqueueUniqueWork("bitz-recap", policy, req)
+    }
+}
+
+class RecapWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val ctx = applicationContext
+        Repo.init(ctx)
+        val d = Repo.data.value
+        val prefs = ctx.getSharedPreferences("reminders", Context.MODE_PRIVATE)
+        val allowed = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (d.settings.recapOn && allowed && d.settings.onboarded && prefs.getLong("recap-last", -1) != today()) {
+            val r = d.recap(today())
+            val pi = PendingIntent.getActivity(
+                ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val n = NotificationCompat.Builder(ctx, Reminders.ALERTS)
+                .setSmallIcon(R.drawable.ic_stat_bitz)
+                .setContentTitle(r.title)
+                .setContentText(r.body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(r.body))
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build()
+            NotificationManagerCompat.from(ctx).notify(1003, n)
+            prefs.edit().putLong("recap-last", today()).apply()
+        }
+        Reminders.scheduleRecap(ctx, ExistingWorkPolicy.APPEND_OR_REPLACE)
+        return Result.success()
     }
 }
 

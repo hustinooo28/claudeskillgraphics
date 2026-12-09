@@ -32,6 +32,8 @@ fun rememberInsightAction(): (Do) -> Unit {
                 Do.SeeSpending -> ui.go(Route.Activity)
                 Do.SeeBudgets -> ui.go(Route.Budgets)
                 Do.SeeAnalysis -> ui.go(Route.Analysis)
+                Do.SeeSafe -> ui.sheet(Sheet.SafeToSpend)
+                Do.AddSpending -> ui.sheet(Sheet.AddTxn(TxnType.OUT))
                 is Do.AddBill -> ui.sheet(Sheet.EditBill(prefill = Bill(name = d.name, amount = d.amount, dueEpochDay = d.due,
                     repeat = if (d.everyDays <= 9) Repeat.WEEKLY else Repeat.MONTHLY, category = d.category)))
             }

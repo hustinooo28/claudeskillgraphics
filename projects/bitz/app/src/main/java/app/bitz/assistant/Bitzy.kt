@@ -56,13 +56,25 @@ object Bitzy {
         return out.distinct()
     }
 
-    private enum class Intent { SPENT, PAID, TODO, MARK, OWE, SAVED, PAYPLAN, HOW_MUCH, WHY, WEEK, LAST, HELP, SPEND, INCOME, SAVE, AFFORD, TODAY, GOAL_WHEN, DUE, MONTH, JAR, TIPS, PLAN, THANKS, UNKNOWN }
+    private enum class Intent { SPENT, PAID, TODO, MARK, OWE, SAVED, PAYPLAN, HOW_MUCH, WHY, WEEK, LAST, HELP, SPEND, INCOME, SAVE, AFFORD, TODAY, GOAL_WHEN, DUE, MONTH, JAR, TIPS, PLAN, THANKS, UNKNOWN,
+        KEEP_FOR, DELAYED, PADALA, SKIP, REDUCE, SMALL, EXTRA, BEFORE, NEXT_MONTH }
 
     fun reply(input: String, data: AppData, now: Long = today()): Reply {
         val t = fixTypos(normalize(input))
-        val amount = amountIn(t)
+        // "before the 15th": a date, not an amount.
+        val dr = dayRef(t, now)
+        val amount = amountIn(dr?.let { t.replace(it.first, " ") } ?: t)
         val mark = if (amount == null || markWords(t)) payableFor(t, data, now) else null
-        return when (intentOf(t, amount, mark != null && markWords(t))) {
+        return when (intentOf(t, amount, mark != null && markWords(t), dr != null)) {
+            Intent.KEEP_FOR -> keepFor(t, data, now)
+            Intent.DELAYED -> delayed(data, now)
+            Intent.PADALA -> padala(amount, data, now)
+            Intent.SKIP -> skip(data, now)
+            Intent.REDUCE -> reduce(data, now)
+            Intent.SMALL -> small(data, now)
+            Intent.EXTRA -> extraOnLoan(t, amount!!, data, now)
+            Intent.BEFORE -> before(dr!!.second, amount, data, now)
+            Intent.NEXT_MONTH -> nextMonth(data, now)
             Intent.SPENT -> spent(t, data, now)
             Intent.PAID -> paid(t, data, now)
             Intent.TODO -> toDo(data, now)
@@ -113,8 +125,27 @@ object Bitzy {
         if (w.contains(' ')) t.contains(w) else Regex("\\b${Regex.escape(w)}\\b").containsMatchIn(t)
     }
 
-    private fun intentOf(t: String, amount: Double?, mark: Boolean): Intent = when {
+    private fun intentOf(t: String, amount: Double?, mark: Boolean, dated: Boolean): Intent = when {
         has(t, "thanks", "thank you", "salamat", "ty") -> Intent.THANKS
+        has(t, "next month", "susunod na buwan", "sa susunod na buwan") && !mark -> Intent.NEXT_MONTH
+        amount != null && has(t, "extra", "pay ahead", "advance", "dagdag", "additional") &&
+            !has(t, "save", "ipon", "goal", "income", "got", "received", "earned") -> Intent.EXTRA
+        has(t, "delayed", "delay", "late", "na-late", "nalate", "hindi pa dumating", "di pa dumating", "wala pa", "postponed", "moved") &&
+            has(t, "allowance", "salary", "sweldo", "sahod", "payday", "baon", "income", "pay", "padala", "sahod ko", "my pay") &&
+            !has(t, "bill", "bills", "loan", "installment", "pay my", "pay the") -> Intent.DELAYED
+        has(t, "skip", "pause", "hindi muna", "laktawan", "skip muna") && has(t, "save", "saving", "savings", "ipon", "mag-ipon", "goal", "goals") -> Intent.SKIP
+        has(t, "small purchases", "small spends", "small spending", "small expenses", "small things", "little things", "maliliit",
+            "maliit na gastos", "adding up", "add up", "tingi") -> Intent.SMALL
+        has(t, "reduce", "cut back", "cut down", "bawasan", "spend less", "lower my", "which expenses", "what expenses", "what should i cut",
+            "what can i cut", "where can i save", "where to cut") -> Intent.REDUCE
+        has(t, "padala", "magpadala", "send money", "remit", "remittance", "send to my", "send my") &&
+            has(t, "can i", "pwede", "kaya", "should i", "how much", "magkano", "enough", "afford") -> Intent.PADALA
+        has(t, "keep for", "set aside for", "reserve for", "budget for", "itabi para", "keep aside for", "how much should i keep",
+            "how much to keep", "how much do i keep", "magkano itatabi", "magkano ang itatabi", "should i keep") && categoryOf(t) != null -> Intent.KEEP_FOR
+        dated && !mark && !has(t, "goal", "reach") -> Intent.BEFORE
+        // "magkano pamasahe ko this week": how much went to one kind of spending.
+        amount == null && has(t, "how much", "magkano") && categoryOf(t) != null &&
+            !has(t, "keep", "budget", "should", "can i", "save", "reserve", "afford", "owe", "left") -> Intent.SPENT
         // Asking about the past comes before "how much can I spend": "how much did I spend today?"
         amount == null && has(t, "did i spend", "did i spent", "have i spent", "i spent", "i've spent", "ive spent", "spent so far",
             "much spent", "did i use", "nagastos", "gastos ko", "what did i buy", "my spending", "where did i spend", "did i waste",
@@ -144,6 +175,8 @@ object Bitzy {
         amount != null && has(t, "spent", "spend", "bought", "paid for", "gastos", "nagastos", "gumastos", "bumili", "binili", "nagbayad", "used", "lost") -> Intent.SPEND
         amount != null && has(t, "got", "received", "earned", "receive", "income", "allowance", "baon", "salary", "sweldo", "sahod", "kita", "paid me", "bigay", "binigyan", "padala", "sold", "benta") -> Intent.INCOME
         has(t, "save", "ipon", "mag-ipon", "itabi", "put", "add") && (amount != null || has(t, "goal")) && !has(t, "how") -> Intent.SAVE
+        // "pamasahe 20 today", "nagpaload 50 kanina": an amount with an everyday word is a spend, not a question.
+        amount != null && categoryOf(t) != null && !has(t, "can i", "should i", "pwede", "how much", "magkano") -> Intent.SPEND
         has(t, "spend today", "can i spend", "pwede gastusin", "budget today", "for today", "today", "ngayon") -> Intent.TODAY
         has(t, "when", "kailan", "reach", "finish", "matapos", "abot") && (has(t, "goal") || has(t, "reach", "finish")) -> Intent.GOAL_WHEN
         has(t, "repayment plan", "payment plan", "pay plan", "payoff", "pay off", "debt free", "debt-free", "optimize", "optimise",
@@ -161,16 +194,16 @@ object Bitzy {
 
     private val categoryWords = linkedMapOf(
         "Food" to listOf("lunch", "dinner", "breakfast", "food", "kain", "ulam", "merienda", "snack", "snacks", "coffee", "kape", "milk tea", "milktea", "jollibee", "mcdo", "chowking", "burger", "pizza", "rice", "drinks", "meal"),
-        "Transport" to listOf("grab", "jeep", "jeepney", "tricycle", "trike", "mrt", "lrt", "bus", "taxi", "angkas", "joyride", "fare", "pamasahe", "gas", "gasolina", "parking", "uber", "commute"),
-        "Load & data" to listOf("load", "data", "globe", "smart", "dito", "tnt", "promo"),
-        "Groceries" to listOf("grocery", "groceries", "palengke", "market", "puregold", "supermarket", "7-eleven", "711", "sari-sari"),
+        "Transport" to listOf("grab", "jeep", "jeepney", "tricycle", "trike", "mrt", "lrt", "bus", "taxi", "angkas", "joyride", "fare", "pamasahe", "pasahe", "sakay", "gas", "gasolina", "parking", "uber", "commute"),
+        "Load & data" to listOf("load", "nagpaload", "paload", "eload", "data", "globe", "smart", "dito", "tnt", "promo"),
+        "Groceries" to listOf("grocery", "groceries", "palengke", "market", "puregold", "supermarket", "7-eleven", "711", "sari-sari", "sari sari", "sarisari", "tindahan"),
         "Bills" to listOf("bill", "meralco", "electric", "kuryente", "water", "tubig", "internet", "wifi", "pldt", "converge"),
         "Rent" to listOf("rent", "upa", "boarding", "dorm"),
         "Education" to listOf("tuition", "school", "books", "book", "project", "printing", "print", "school supplies", "uniform"),
         "Shopping" to listOf("shopee", "lazada", "tiktok", "clothes", "damit", "shoes", "sapatos", "bag", "shirt", "online"),
         "Health" to listOf("medicine", "gamot", "doctor", "hospital", "clinic", "vitamins", "checkup", "dentist"),
         "Fun" to listOf("movie", "sine", "netflix", "spotify", "game", "games", "gala", "concert", "bar", "inuman", "date"),
-        "Family" to listOf("family", "pamilya", "nanay", "tatay", "mama", "papa", "kapatid", "lola", "lolo"),
+        "Family" to listOf("family", "pamilya", "nanay", "tatay", "mama", "papa", "kapatid", "lola", "lolo", "nagpadala", "pinadala"),
     )
 
     internal fun categoryOf(t: String): String? = categoryWords.entries.firstOrNull { (_, ws) -> ws.any { has(t, it) } }?.key
@@ -193,6 +226,7 @@ object Bitzy {
             "when", "why", "where", "running", "jar", "balance", "income", "plan", "payment", "payments", "installment",
             "debt", "utang", "ipon", "gastos", "nagastos", "bayaran", "need", "next", "tips", "help", "enough", "until",
             "thanks", "much", "already", "there", "pending", "unpaid", "reach", "summary", "forecast", "spare",
+            "keep", "skip", "extra", "reduce", "small", "delayed", "late", "padala", "magpadala", "send", "purchases", "adding", "before",
         ) + categoryWords.values.flatten().filter { ' ' !in it }).toSet()
     }
     /** Ordinary words that must never be "corrected" into one of the above (will → bill, day → pay). */
@@ -444,8 +478,12 @@ object Bitzy {
             "Your jar only has ${m(data.jar.balance, data)}, so I can't take out ${m(amount, data)}. If someone else paid, or the money came from outside your jar, add it as funds first.",
             chips = listOf("How much do I have?"),
         )
-        val todayLeft = data.weeklyPlan().perDay - spentOn(data, today()) - amount
-        val extraLine = if (data.profile != null && todayLeft < 0) " That puts you ${m(-todayLeft, data)} over today's comfortable spend." else ""
+        val sts = data.safeToSpend()
+        val extraLine = when {
+            sts.safe - amount < 0 && sts.safe >= 0 -> " That dips into money kept for what's due ${sts.untilText}."
+            sts.safe < 0 -> " Heads up: your jar is already short for what's due."
+            else -> ""
+        }
         return Reply(
             "Take ${m(amount, data)} out for $cat${if (note.isNotBlank()) " ($note)" else ""}? Your jar will have ${m(after, data)} left.$extraLine",
             Action.AddTxn(TxnType.OUT, amount, cat, note),
@@ -502,25 +540,22 @@ object Bitzy {
     private fun weekStart(now: Long): Long = now - (now.date().dayOfWeek.value - DayOfWeek.MONDAY.value)
 
     private fun today(data: AppData, now: Long): Reply {
-        val plan = data.weeklyPlan(now)
-        if (plan.health == Health.NO_INCOME) return Reply(
-            "I need to know what you earn first. Set up your income and I'll tell you a comfortable daily spend.",
-            Action.Open("profile", "Add income"),
+        val s = data.safeToSpend(now)
+        if (data.jar.balance <= 0 && data.txns.isEmpty()) return Reply(
+            "Your jar is empty, so there's nothing to spend yet. Add the money you have and I'll work out a safe daily amount.",
+            Action.Open("addfunds", "Add funds"),
         )
-        val spentWeek = data.txns.filter { it.type == TxnType.OUT && it.epochDay in weekStart(now)..now && it.category !in notSpending }.sumOf { it.amount }
-        val daysLeft = 7 - (now - weekStart(now)).toInt()
-        val left = max(0.0, plan.free - spentWeek)
-        val perDay = left / max(1, daysLeft)
-        val spentToday = spentOn(data, now)
+        val stale = if (s.stale && data.txns.isNotEmpty()) " Your spending isn't updated for a few days, so the real number may be lower." else ""
+        val reserved = if (s.reserved > 0) " after keeping ${m(s.reserved, data)} for what's due and your plans" else ""
         return Reply(
             when {
-                plan.free <= 0 -> "This week's plan already uses all your income, so try to keep today to needs only. Want tips to free up some room?"
-                left <= 0 -> "You've used this week's free money (${m(spentWeek, data)} spent). Stick to needs until Monday."
-                else -> "You can spend about ${m(perDay, data)} today" +
-                    (if (spentToday > 0) " (you've spent ${m(spentToday, data)} so far)" else "") +
-                    " and still hit every target. ${m(left, data)} is free for the rest of the week."
+                s.short > 0 -> "Nothing extra today. Your jar is ${m(s.short, data)} short for what's due ${s.untilText}, so stick to needs and add funds when you can."
+                else -> "You can spend about ${m(s.perDay, data)} a day ${s.untilText}$reserved." +
+                    (if (s.spentToday > 0) " You've spent ${m(s.spentToday, data)} today." else "") +
+                    " Safe to spend in total: ${m(s.safe, data)}." + stale
             },
-            chips = listOf("Tips to save more", "What's due this week?"),
+            Action.Open("safe", "See how it's worked out"),
+            chips = listOf("What's due this week?", "Tips to save more"),
         )
     }
 
@@ -597,27 +632,33 @@ object Bitzy {
 
     /** "How much can I spend this week?" */
     private fun week(data: AppData, now: Long): Reply {
-        val plan = data.weeklyPlan(now)
-        if (plan.health == Health.NO_INCOME) return Reply("Tell me what you earn first and I'll work out your week.", Action.Open("profile", "Add income"))
+        val s = data.safeToSpend(now)
         val spent = data.spentThisWeek(now)
-        val daysLeft = 8 - now.date().dayOfWeek.value
-        val left = plan.free - spent
+        val spentLine = if (spent > 0) " You've spent ${m(spent, data)} so far this week." else ""
         return Reply(
-            if (left <= 0) "This week's free money (${m(plan.free, data)}) is used up: you've spent ${m(spent, data)}. Needs only until Monday keeps your goals and payments safe."
-            else "You have ${m(left, data)} left to spend this week (${m(plan.free, data)} free, ${m(spent, data)} spent). That's about ${m(left / daysLeft, data)} a day for the next $daysLeft day${if (daysLeft == 1) "" else "s"}.",
+            if (s.short > 0) "You're ${m(s.short, data)} short for what's due ${s.untilText}.$spentLine Needs only until money comes in keeps your payments safe."
+            else "Safe to spend: ${m(s.safe, data)} ${s.untilText}, about ${m(s.perDay, data)} a day.$spentLine" +
+                (if (s.noIncome) " I don't know when money comes in next, so I've spread it over 7 days." else ""),
+            Action.Open("safe", "See how it's worked out"),
             chips = listOf("Why am I running out of money?", "What's due this week?"))
     }
 
-    /** "Will my money last until payday?" */
+    /** "Will my money last until payday?" Uses only money in the jar; expected income is never counted. */
     private fun last(data: AppData, now: Long): Reply {
-        val f = data.forecast(now) ?: return Reply("I need about a week of entries to see your usual spending. Keep logging and ask me again.")
-        val until = f.untilWhat?.let { "$it (${f.until.pretty()})" } ?: f.until.pretty()
+        val s = data.safeToSpend(now)
+        if (s.noIncome) return Reply("I don't know when money comes in next. Add your income and payday and I can check if your jar lasts.",
+            Action.Open("profile", "Add income"))
+        val usual = data.dailySpending(now)
+        val stale = if (s.stale) " Your spending isn't fully recorded, so treat this as a rough guess." else ""
+        val est = if (s.incomeEstimated) " The date is an estimate." else ""
         return Reply(
-            if (f.runsShort) "Not at this pace. You usually spend about ${m(f.dailySpend, data)} a day" + (if (f.dues > 0) " and ${m(f.dues, data)} is due" else "") +
-                ", so your jar could run out around ${f.lowestDay.pretty()}. Keeping to ${m(max(0.0, (f.start - f.dues) / max(1, (f.until - now).toInt())), data)} a day gets you to $until."
-            else "Yes. At about ${m(f.dailySpend, data)} a day" + (if (f.dues > 0) ", with ${m(f.dues, data)} due," else "") +
-                " your jar should be around ${m(f.end, data)} by $until.",
-            Action.Open("analysis", "See forecast"))
+            when {
+                s.short > 0 -> "Not yet. Your jar is ${m(s.short, data)} short for what's due ${s.untilText}, even before daily spending.$est"
+                usual == null -> "Probably. After what's due, ${m(s.safe, data)} is left ${s.untilText}, about ${m(s.perDay, data)} a day. I need about a week of entries to compare it with your usual spending.$est"
+                usual > s.perDay * 1.1 + 1 -> "Not at this pace. You usually spend about ${m(usual, data)} a day, but ${m(s.perDay, data)} a day is what's safe ${s.untilText}.$est$stale"
+                else -> "Yes. You usually spend about ${m(usual, data)} a day, and up to ${m(s.perDay, data)} a day is safe ${s.untilText}.$est$stale"
+            },
+            Action.Open("safe", "See how it's worked out"))
     }
 
     private fun goalWhen(t: String, data: AppData, now: Long): Reply {
@@ -710,7 +751,10 @@ object Bitzy {
         val p = data.weeklyPlan()
         if (p.health == Health.NO_INCOME) return Reply(p.tip, Action.Open("profile", "Add income"))
         val lines = p.lines.take(5).joinToString("\n") { "• ${it.title}: ${m(it.weekly, data)}" }
-        return Reply("This week, set aside ${m(p.committed, data)} of about ${m(p.income, data)}:\n$lines\n${p.tip}", Action.Open("plan", "Open plan"))
+        val sts = data.safeToSpend()
+        val safe = if (sts.short > 0) "Right now your jar is ${m(sts.short, data)} short for what's due ${sts.untilText}."
+            else "Safe to spend now: ${m(sts.safe, data)}, about ${m(sts.perDay, data)} a day ${sts.untilText}."
+        return Reply("This week, set aside ${m(p.committed, data)} of about ${m(p.income, data)}:\n$lines\n${p.tip} $safe", Action.Open("plan", "Open plan"))
     }
 
     private fun tips(data: AppData, now: Long): Reply {
@@ -732,22 +776,196 @@ object Bitzy {
         return Reply(tips.joinToString("\n") { "• $it" })
     }
 
+
+    // ---------- the questions people ask most ----------
+
+    /** "before the 15th", "by the 30th", "bago mag 15" → (matched text, that day). */
+    internal fun dayRef(t: String, now: Long): Pair<String, Long>? {
+        val mr = Regex("\\b(?:before|by|until|till|bago|hanggang)\\s+(?:the\\s+|ang\\s+|mag\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\b").find(t) ?: return null
+        val dom = mr.groupValues[1].toInt().takeIf { it in 1..31 } ?: return null
+        val d = now.date()
+        var target = d.withDayOfMonth(minOf(dom, d.lengthOfMonth()))
+        if (!target.isAfter(d)) { val n = d.plusMonths(1); target = n.withDayOfMonth(minOf(dom, n.lengthOfMonth())) }
+        return mr.value to target.toEpochDay()
+    }
+
+    /** "How much should I keep for groceries?" */
+    private fun keepFor(t: String, data: AppData, now: Long): Reply {
+        val cat = categoryOf(t) ?: return unknown(t, data, now)
+        val b = data.budgets.firstOrNull { it.category == cat }
+        val s = data.safeToSpend(now)
+        if (b != null) {
+            val st = data.budgetStatus(b, now)
+            val held = s.essentials.firstOrNull { it.name == cat }?.amount
+            return Reply("Your ${cat.lowercase()} budget is ${m(b.limit, data)} ${b.period.per}, and ${m(max(0.0, st.left), data)} of it is left." +
+                (if (held != null) " Bitz keeps ${m(held, data)} for it out of Safe to spend ${s.untilText}." else ""),
+                Action.Open("safe", "See Safe to spend"))
+        }
+        val usual = spentIn(data, now - 27, now, cat).sumOf { it.amount } / 4
+        return Reply(
+            if (usual > 0) "You usually spend about ${m(usual, data)} a week on ${cat.lowercase()}. Make that a budget and Bitz keeps it aside before showing what's safe to spend."
+            else "I don't see ${cat.lowercase()} spending yet. Add a weekly budget for it and Bitz keeps it aside before showing what's safe to spend.",
+            Action.Open("budget", "Add a budget"))
+    }
+
+    /** "My allowance is delayed": how far the jar stretches if money comes 3 or 7 days late. */
+    private fun delayed(data: AppData, now: Long): Reply {
+        val s = data.safeToSpend(now)
+        if (s.noIncome) return Reply("Add your income and when it comes, and I'll show how long your jar lasts if it's late.", Action.Open("profile", "Add income"))
+        val l3 = data.safeToSpend(now, s.until + 3); val l7 = data.safeToSpend(now, s.until + 7)
+        fun line(x: SafeToSpend) = if (x.short > 0) "you'd be ${m(x.short, data)} short" else "about ${m(x.perDay, data)} a day"
+        return Reply(
+            "Right now it's ${m(s.perDay, data)} a day. If it's 3 days late: ${line(l3)}. A week late: ${line(l7)}. " +
+                "That counts payments due in the meantime and only the money already in your jar." +
+                (if (s.reservedCommitments > 0) " If it gets tight, pausing this week's savings frees ${m(s.reservedCommitments, data)}." else ""),
+            Action.Open("safe", "See Safe to spend"), chips = listOf("Can I skip saving this week?", "What's due this week?"))
+    }
+
+    /** "Can I send padala this month?" */
+    private fun padala(amount: Double?, data: AppData, now: Long): Reply {
+        val s = data.safeToSpend(now)
+        val aside = data.goals.firstOrNull { it.isSetAside && normalize(it.name).contains("padala") }
+        if (aside != null) {
+            val need = amount ?: aside.target
+            val missing = max(0.0, need - aside.saved)
+            return Reply(
+                if (missing <= 0.005) "Yes. Your ${aside.name} set-aside has ${m(aside.saved, data)}, so it's ready. Tap Use it in Goals when you send it. Your jar stays the same."
+                else "Your ${aside.name} set-aside has ${m(aside.saved, data)} of ${m(need, data)}" + (aside.deadlineEpochDay?.let { ", needed ${it.relative()}" } ?: "") + ". " +
+                    (if (s.safe >= missing) "The ${m(missing, data)} still missing fits in Safe to spend (${m(s.safe, data)})."
+                    else "The ${m(missing, data)} still missing is more than is safe to spend now (${m(max(0.0, s.safe), data)})."),
+                Action.Open("goals", "Open Goals"))
+        }
+        return Reply(
+            when {
+                amount != null && s.safe >= amount -> "Yes. ${m(amount, data)} fits: Safe to spend is ${m(s.safe, data)} ${s.untilText}, after what's due. You'd have about ${m((s.safe - amount) / s.days, data)} a day left."
+                amount != null -> "Not without cutting into what's due. Safe to spend is ${m(max(0.0, s.safe), data)} ${s.untilText}."
+                else -> "Up to ${m(max(0.0, s.safe), data)} won't touch what's due ${s.untilText}."
+            } + " If you send padala regularly, a Padala set-aside keeps it ready.",
+            Action.Open("setaside", "Set aside for padala"))
+    }
+
+    /** "Can I skip saving this week?" Yes, with what it frees and what it costs. Set-asides needed before payday stay. */
+    private fun skip(data: AppData, now: Long): Reply {
+        val s = data.safeToSpend(now)
+        val needed = s.commitments.filter { r -> data.goals.any { g -> g.name == r.name && g.isSetAside && (g.deadlineEpochDay ?: Long.MAX_VALUE) <= s.until } }
+        val skippable = s.commitments - needed.toSet()
+        val free = skippable.sumOf { it.amount }
+        if (free <= 0) return Reply(
+            if (s.commitments.isEmpty()) "There's nothing left to save this week, so there's nothing to skip."
+            else "What's left is for set-asides needed before your next income, so I'd keep it.",
+            chips = listOf("How much can I spend this week?"))
+        return Reply(
+            "You can. Skipping frees ${m(free, data)}: Safe to spend goes from ${m(max(0.0, s.safe), data)} to ${m(max(0.0, s.safe + free), data)}. " +
+                "${skippable.joinToString { it.name }} would finish about a week later. Nothing to undo, just don't tick them this week." +
+                (if (needed.isNotEmpty()) " ${needed.joinToString { it.name }} is needed before your next income, so keep that one." else ""),
+            Action.Open("safe", "See Safe to spend"))
+    }
+
+    /** "Which expenses should I reduce?" Wants before needs, with the trend. */
+    private fun reduce(data: AppData, now: Long): Reply {
+        val recent = spentIn(data, now - 29, now).filter { data.isEveryday(it) }
+        if (recent.size < 5) return Reply("I need a few more weeks of spending to see what to cut. Keep logging and ask me again.")
+        val prev = spentIn(data, now - 59, now - 30).filter { data.isEveryday(it) }.groupBy { it.category }.mapValues { (_, v) -> v.sumOf { it.amount } }
+        val by = recent.groupBy { it.category }.mapValues { (_, v) -> v.sumOf { it.amount } }.entries.sortedByDescending { it.value }
+        val wants = by.filter { it.key !in essentialCategories }
+        val lines = wants.take(2).ifEmpty { by.take(2) }.map { e ->
+            val p = prev[e.key]
+            val trend = if (p != null && p > 0) ((e.value - p) / p * 100).toInt() else null
+            "• ${e.key}: ${m(e.value, data)} in 30 days" +
+                (trend?.let { if (it >= 10) ", up $it%" else if (it <= -10) ", down ${-it}%" else "" } ?: "") +
+                ". A fifth less frees ${m(e.value * 0.2 / 4.3, data)} a week."
+        }
+        return Reply(
+            (if (wants.isEmpty()) "Most of your spending is on needs. The biggest:\n" else "Start with these:\n") + lines.joinToString("\n") +
+                (if (wants.isNotEmpty()) "\nFood and fare are needs, so I left them out." else ""),
+            Action.Open("analysis", "See where it went"), chips = listOf("Are my small purchases adding up?"))
+    }
+
+    /** "Are my small purchases adding up?" Spends under ₱100 in 30 days. */
+    private fun small(data: AppData, now: Long): Reply {
+        val all = spentIn(data, now - 29, now).filter { data.isEveryday(it) }
+        val small = all.filter { it.amount < 100 }
+        if (small.isEmpty()) return Reply("No spends under ${m(100.0, data)} in the last 30 days, so nothing small is adding up.")
+        val total = small.sumOf { it.amount }
+        val share = total / all.sumOf { it.amount }.coerceAtLeast(1.0)
+        val top = small.groupBy { it.note.trim().lowercase().ifBlank { it.category.lowercase() } }.maxByOrNull { (_, v) -> v.sumOf { it.amount } }!!.value
+        val topName = top.first().note.trim().ifBlank { top.first().category }
+        return Reply(
+            (if (share >= 0.2) "Yes. " else "A little. ") + "${small.size} spends under ${m(100.0, data)} came to ${m(total, data)} in 30 days " +
+                "(${(share * 100).toInt()}% of your spending), about ${m(total / 4.3, data)} a week. The biggest: $topName, ${m(top.sumOf { it.amount }, data)} over ${top.size} time${if (top.size == 1) "" else "s"}.",
+            Action.Open("analysis", "See where it went"))
+    }
+
+    /** "What if I pay ₱500 extra on my loan?" The end date moves; interest only when it's certain. */
+    private fun extraOnLoan(t: String, amount: Double, data: AppData, now: Long): Reply {
+        val open = data.debts.filter { !it.isCleared() }
+        if (open.isEmpty()) return Reply("You don't have loans in Bitz. Add one and I'll show what paying extra does.", Action.Open("newloan", "Add a loan"))
+        val named = open.firstOrNull { x -> nameWords(x.name).any { has(t, it) } }
+        val d = named ?: open.maxByOrNull { it.effectiveMonthlyRatePct() }!!
+        val p = d.extraPaymentPreview(amount)
+        val s = data.safeToSpend(now)
+        val effect = when {
+            p.newDoneDay == null -> "${m(amount, data)} clears ${d.name} completely."
+            p.installmentsSooner == 0 -> "${m(amount, data)} is less than one ${d.name} installment, so it lowers what's left but the end date stays ${p.oldDoneDay?.pretty()}."
+            else -> "${m(amount, data)} extra on ${d.name} covers ${p.installmentsSooner} installment${if (p.installmentsSooner > 1) "s" else ""}, so you'd finish ${p.newDoneDay.pretty()} instead of ${p.oldDoneDay?.pretty()}."
+        }
+        val interest = if (p.interestSaved != null) " It has no interest, so it saves time, not money."
+            else " Whether it also lowers the interest depends on ${d.name}'s own rules for paying early, so this is an estimate. Check with them first."
+        val fit = if (s.safe >= amount) " It fits: Safe to spend is ${m(s.safe, data)}." else " Careful: Safe to spend is ${m(max(0.0, s.safe), data)}, so it would cut into what's due."
+        return Reply(effect + interest + fit + (if (named == null && open.size > 1) " (I picked ${d.name}, your costliest loan.)" else ""),
+            Action.Open("payplan", "Open repayment plan"))
+    }
+
+    /** "Will I have enough before the 15th?" / "Can I buy ₱500 shoes before the 30th?" */
+    private fun before(day: Long, amount: Double?, data: AppData, now: Long): Reply {
+        val s = data.safeToSpend(now, day)
+        val inc = data.nextIncome(now)
+        val incomeNote = if (inc != null && inc.day <= day) " Your ${inc.label.lowercase()} should come ${inc.day.relative()}, but I only count money already in your jar." else ""
+        val dues = if (s.reservedPayments > 0) " after ${m(s.reservedPayments, data)} due by then" else ""
+        return Reply(
+            when {
+                amount != null && s.safe >= amount -> "Yes. Until ${day.pretty()} you have ${m(s.safe, data)} safe to spend$dues, so ${m(amount, data)} leaves ${m(s.safe - amount, data)}."
+                amount != null -> "Not safely. Until ${day.pretty()} only ${m(max(0.0, s.safe), data)} is safe to spend$dues."
+                s.short > 0 -> "You're ${m(s.short, data)} short for what's due by ${day.pretty()}."
+                else -> "Yes. Until ${day.pretty()}: ${m(s.safe, data)} safe to spend$dues, about ${m(s.perDay, data)} a day."
+            } + incomeNote,
+            Action.Open("safe", "See Safe to spend"))
+    }
+
+    /** "What about next month?" Dues are known; income and spending are estimates and say so. */
+    private fun nextMonth(data: AppData, now: Long): Reply {
+        val ms = monthStart(addMonths(monthStart(now), 1)); val me = monthEnd(ms)
+        val days = (me - ms + 1).toInt()
+        val name = ms.date().month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)
+        val dues = data.duesBetween(ms, me)
+        val due = dues.sumOf { it.amount }
+        val income = (data.profile?.weeklyIncome() ?: 0.0) * days / 7
+        val goals = data.weeklyPlan(now).lines.filter { it.kind == PlanLine.Kind.GOAL }.sumOf { it.weekly } * days / 7
+        val living = (data.dailySpending(now) ?: 0.0) * days
+        val lines = mutableListOf<String>()
+        lines += "• Due: ${m(due, data)}" + (if (dues.isNotEmpty()) " (${dues.map { it.name }.distinct().take(3).joinToString()})" else "")
+        if (goals > 0) lines += "• Goals and set-asides: about ${m(goals, data)}"
+        if (living > 0) lines += "• Daily spending at your usual pace: about ${m(living, data)}"
+        val left = income - due - goals - living
+        val end = when {
+            income <= 0 -> "Add your income and I can tell you if it fits."
+            left >= 0 -> "Expected income is about ${m(income, data)}, which leaves around ${m(left, data)} spare. Income is an estimate until it's in your jar."
+            else -> "That's about ${m(-left, data)} more than the ${m(income, data)} you usually bring in. Moving a goal date or cutting a want would close the gap."
+        }
+        return Reply("$name, roughly:\n" + lines.joinToString("\n") + "\n" + end, Action.Open("plan", "Open plan"))
+    }
+
     private fun pick(seed: Long, vararg s: String) = s[(seed % s.size).toInt()]
 
     // ---------- proactive ----------
 
     /** One short, useful nudge for the home screen. */
     fun insight(data: AppData, now: Long = today()): String {
-        val late = data.upcoming(0).firstOrNull { it.epochDay < now }
-        if (late != null) return "${late.title} is late (${m(late.amount, data)}). Pay it soon to avoid extra fees."
-        val soon = data.upcoming(3).firstOrNull()
-        if (soon != null) return "${soon.title} is due ${soon.epochDay.relative()}: ${m(soon.amount, data)}." +
-            if (data.jar.balance >= soon.amount) " Your jar has it covered." else " Your jar is ${m(soon.amount - data.jar.balance, data)} short."
-        val plan = data.weeklyPlan(now)
-        if (plan.health == Health.NO_INCOME) return "Tell me what you earn and I'll plan what to save and pay each week."
-        if (plan.health == Health.OVER) return plan.tip
-        val close = data.goals.filter { it.target > 0 && it.saved < it.target && it.saved / it.target >= 0.85 }.maxByOrNull { it.saved / it.target }
-        if (close != null) return "${close.name} is ${(close.saved / close.target * 100).toInt()}% there. Just ${m(close.target - close.saved, data)} to go!"
-        return "You can spend about ${m(plan.perDay, data)} a day this week and still hit every target."
+        // The same top check-up item Home and Analysis show, so Bitzy never says something different.
+        val top = data.insights(now).firstOrNull()
+        if (top != null) return "${top.title}. ${top.body}".replace("..", ".")
+        if (data.profile == null) return "Tell me what you earn and I'll plan what to save and pay each week."
+        val s = data.safeToSpend(now)
+        return "You can spend about ${m(s.perDay, data)} a day ${s.untilText}."
     }
 }

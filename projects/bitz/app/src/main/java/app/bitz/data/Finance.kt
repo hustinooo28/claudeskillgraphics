@@ -33,6 +33,9 @@ fun Long.pretty(): String {
 }
 fun Long.monthLabel(): String = date().format(mFmt)
 
+/** Minute of the day right now, for timestamping entries. */
+fun nowMinute(): Int = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+
 fun Long.relative(): String {
     val n = this - today()
     return when {
@@ -166,6 +169,24 @@ fun AppData.totalDebt(): Double = debts.sumOf { it.remaining() }
 
 /** Categories that move money rather than spend it. */
 val notSpending = setOf("Savings", "Loan payment")
+
+/**
+ * Everyday spending: money out that wasn't a planned payment. Loan and bill payments are left
+ * out so they aren't counted twice (once in the spending average, again as an upcoming due).
+ * Entries from before 1.4 have no link, so a bill payment is recognised by its bill's name.
+ */
+fun AppData.isEveryday(t: Txn): Boolean = t.type == TxnType.OUT && t.category !in notSpending && t.ref == null &&
+    bills.none { it.name == t.note && it.category == t.category }
+
+/**
+ * Days since spending was last recorded (or "nothing spent today" was checked in).
+ * 0 = today. Null when nothing has ever been recorded.
+ */
+fun AppData.recordingGap(now: Long = today()): Int? {
+    val last = (txns.filter { it.type == TxnType.OUT && it.ref == null && it.epochDay <= now }.map { it.epochDay } +
+        settings.checkIns.filter { it <= now }).maxOrNull() ?: return null
+    return (now - last).toInt()
+}
 
 fun AppData.spentThisMonth(category: String? = null): Double {
     val s = monthStart(); val e = monthEnd()

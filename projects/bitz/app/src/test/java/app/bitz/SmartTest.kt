@@ -70,9 +70,10 @@ class SmartTest {
         assertTrue(withFund.none { it.id == "emergency" })
     }
 
-    @Test fun checkUpWarnsWhenTheWeeksMoneyIsGone() {
-        val spent = base.copy(txns = listOf(Txn(epochDay = now, amount = 9000.0, type = TxnType.OUT, category = "Shopping")))
-        assertTrue(spent.insights(now).any { it.id == "week-over" || it.id == "week-fast" })
+    @Test fun checkUpWarnsWhenSpendingIsFasterThanSafe() {
+        val heavy = (0..13).map { Txn(epochDay = now - it, amount = 900.0, type = TxnType.OUT, category = "Shopping") }
+        val spent = base.copy(jar = Jar(balance = 1000.0), txns = heavy)
+        assertTrue(spent.insights(now).map { it.id }.toString(), spent.insights(now).any { it.id == "pace" || it.id == "short" })
     }
 
     @Test fun bitzyAnswersHowMuchToSaveAroundLoans() {

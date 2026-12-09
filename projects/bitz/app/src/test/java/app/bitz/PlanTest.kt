@@ -34,7 +34,9 @@ class PlanTest {
     @Test fun datedGoalIsSplitOverWeeksLeft() {
         val g = Goal(name = "Laptop", target = 5000.0, saved = 1000.0, deadlineEpochDay = now + 28)
         val p = AppData(schema = 2, profile = student, goals = listOf(g)).weeklyPlan(now)
-        assertEquals(1000.0, p.lines.single { it.refId == g.id }.weekly, 0.01) // 4000 over 4 weeks
+        // 4000 over the calendar weeks left, counted from this Monday so the amount holds all week.
+        val weeks = kotlin.math.ceil((g.deadlineEpochDay!! - periodRange(BudgetPeriod.WEEK, now).first) / 7.0)
+        assertEquals(4000.0 / weeks, p.lines.single { it.refId == g.id }.weekly, 0.01)
     }
 
     @Test fun billSpreadUntilDueAndLateBillInFull() {

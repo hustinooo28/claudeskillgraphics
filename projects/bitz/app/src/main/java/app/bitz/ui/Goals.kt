@@ -28,7 +28,7 @@ import app.bitz.data.*
 fun GoalsScreen(data: AppData) {
     val ui = LocalUi.current
     val cur = data.settings.currency
-    val streak = data.savingStreakWeeks()
+    val (asides, savings) = data.goals.partition { it.isSetAside }
     val faces = rememberCoinFaces(data.settings)
     val weekly = remember(data) { data.weeklyPlan().lines.filter { it.kind == PlanLine.Kind.GOAL }.associate { it.refId to it.weekly } }
     Page {
@@ -38,25 +38,31 @@ fun GoalsScreen(data: AppData) {
             })
         }
         item {
-            val saved = data.goals.sumOf { it.saved }; val target = data.goals.sumOf { it.target }
+            val saved = savings.sumOf { it.saved }; val target = savings.sumOf { it.target }
             HeroCard(Modifier.rise(0)) {
                 Text("Saved across goals", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
                 MoneyText(saved, cur, MaterialTheme.typography.displayLarge, Color.White, decimals = false, modifier = Modifier.padding(top = 4.dp))
                 if (target > 0) Text("of ${money(target, cur, false)}", style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.8f))
-                Spacer(Modifier.height(18.dp))
-                StreakRow(streak)
+                val kept = asides.sumOf { it.saved }
+                if (kept > 0) Text("+ ${money(kept, cur, false)} set aside", style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.8f), modifier = Modifier.padding(top = 2.dp))
             }
             Text(dailyMotivation(), style = MaterialTheme.typography.bodyMedium, color = extra.muted,
                 modifier = Modifier.padding(top = 14.dp, start = 4.dp, end = 4.dp).rise(1))
         }
 
-        if (data.goals.isEmpty()) {
+        // Set-asides in use come first; until then the invitation sits at the end.
+        if (asides.isNotEmpty()) {
+            item { SectionHeader("Set aside", "New") { ui.sheet(Sheet.EditSetAside()) } }
+            item { SetAsideList(asides, cur) }
+        }
+        if (savings.isEmpty()) {
             item { SectionHeader("Start a challenge") }
             items(goalTemplates) { t -> TemplateRow(t, cur) { ui.sheet(Sheet.EditGoal(template = t)) } }
         } else {
             item { SectionHeader("Your goals", "New") { ui.sheet(Sheet.EditGoal()) } }
-            items(data.goals, key = { it.id }) { g -> GoalCard(g, cur, weekly[g.id], faces, Modifier.rise(2)) }
+            items(savings, key = { it.id }) { g -> GoalCard(g, cur, weekly[g.id], faces, Modifier.rise(2)) }
             item {
                 SectionHeader("Try a challenge")
                 ListCard {
@@ -66,6 +72,10 @@ fun GoalsScreen(data: AppData) {
                     }
                 }
             }
+        }
+        if (asides.isEmpty()) {
+            item { SectionHeader("Set aside") }
+            item { SetAsideList(asides, cur) }
         }
     }
 }

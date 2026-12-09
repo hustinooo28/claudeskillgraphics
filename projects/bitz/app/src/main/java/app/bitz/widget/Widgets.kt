@@ -73,7 +73,7 @@ private fun BalanceContent(d: AppData) {
     val size = LocalSize.current
     val cur = d.settings.currency
     val pct = if (d.jar.full > 0) (d.jar.balance / d.jar.full * 100).toInt().coerceAtLeast(0) else 0
-    val plan = d.weeklyPlan()
+    val sts = d.safeToSpend()
     val white = c(Color.White)
     val soft = c(Color.White.copy(alpha = 0.8f))
     Column(
@@ -91,7 +91,8 @@ private fun BalanceContent(d: AppData) {
             maxLines = 1,
         )
         Text(
-            if (plan.health == Health.NO_INCOME) "$pct% full" else "$pct% full · ${money(plan.perDay, cur, false)}/day free",
+            if (sts.short > 0) "${money(sts.short, cur, false)} short for what's due"
+            else "Safe to spend ${money(sts.safe, cur, false)} · ${money(sts.perDay, cur, false)}/day",
             style = TextStyle(color = soft, fontSize = 11.sp),
         )
         Spacer(GlanceModifier.defaultWeight())
