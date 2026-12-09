@@ -57,7 +57,7 @@ class ScreenshotTest {
             Goal(name = "Beach trip", target = 15000.0, saved = 11200.0, deadlineEpochDay = addMonths(t, 3), createdEpochDay = t - 60,
                 label = "Travel", history = listOf(Deposit(t - 7, 800.0))),
         ),
-        settings = Settings(onboarded = true, tutorialSeen = true, bestStreak = 9, unlocked = listOf("star", "heart"), designsOn = listOf("star", "heart")),
+        settings = Settings(onboarded = true, tutorialSeen = true, bestStreak = 9, checkIns = (1L..4L).map { t - it }, unlocked = listOf("star", "heart"), designsOn = listOf("star", "heart")),
     )
 
     private val ui = Ui(go = {}, back = {}, sheet = {}, toast = {})
@@ -147,6 +147,8 @@ class ScreenshotTest {
     @Test fun widgetBalance() = widgetShot("11-widget-jar", app.bitz.widget.BalanceWidget(), 300, 210)
     @Test fun widgetBalanceSmall() = widgetShot("12-widget-small", app.bitz.widget.BalanceWidget(), 150, 150)
     @Test fun widgetGoal() = widgetShot("13-widget-goal", app.bitz.widget.GoalWidget(), 150, 150)
+    @Test fun widgetQuick() = widgetShot("14b-widget-quick", app.bitz.widget.QuickWidget(), 340, 70)
+    @Test fun widgetQuickTall() = widgetShot("14c-widget-quick-tall", app.bitz.widget.QuickWidget(), 340, 180)
     @Test fun widgetGoalWide() = widgetShot("14-widget-goal-wide", app.bitz.widget.GoalWidget(), 300, 150)
 
     @Test fun welcome() = shot("00-welcome") { Welcome() }
@@ -203,6 +205,20 @@ class ScreenshotTest {
     private val padala = Goal(name = "Padala", target = 3000.0, saved = 1200.0, deadlineEpochDay = t + 12, kind = GoalKind.SET_ASIDE, repeat = Repeat.MONTHLY)
     @Composable private fun col(content: @Composable () -> Unit) = androidx.compose.foundation.layout.Column(
         androidx.compose.ui.Modifier.padding(20.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) { content() }
+    @Test fun addFunds() = shot("28b-add-funds") { app.bitz.data.Repo.setForPreview(sample); col { TxnForm(Sheet.AddTxn(TxnType.IN), sample) } }
+    @Test fun allowanceDays() = shot("34-allowance-days") {
+        col {
+            val list = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateListOf(Income(label = "Allowance", amount = 80.0, freq = Freq.DAILY, days = listOf(1, 2, 3, 5))) }
+            IncomeEditor(list, "₱", ProfileKind.STUDENT)
+        }
+    }
+    @Test fun moneyJourney() = shot("33-streak-one-coin-to-cash") {
+        col {
+            StreakCalendar(sample.copy(settings = sample.settings.copy(checkIns = (1L..9L).map { t - it })))
+            androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.padding(10.dp))
+            MoneyJourney(sample.copy(settings = sample.settings.copy(bestStreak = 35)))
+        }
+    }
     @Test fun safeToSpend() = shot("27-safe-to-spend") { col { SafeToSpendSheet(sample) } }
     @Test fun quickCapture() = shot("28-quick-capture") {
         val d = sample.copy(txns = sample.txns + listOf(

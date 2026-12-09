@@ -16,13 +16,13 @@ import app.bitz.data.*
 
 /** "Safe to spend ₱3,240 · about ₱460 a day until payday (Dec 15)". Under the balance on Home; tap for the breakdown. */
 @Composable
-fun SafeLine(data: AppData, modifier: Modifier = Modifier) {
+fun SafeLine(data: AppData, modifier: Modifier = Modifier, start: Boolean = false) {
     val ui = LocalUi.current
     val cur = data.settings.currency
     val s = remember(data) { data.safeToSpend() }
     Column(
-        modifier.pressable(scaleTo = 0.97f) { ui.sheet(Sheet.SafeToSpend) }.padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier.pressable(scaleTo = 0.97f) { ui.sheet(Sheet.SafeToSpend) }.padding(horizontal = if (start) 0.dp else 12.dp, vertical = 4.dp),
+        horizontalAlignment = if (start) Alignment.Start else Alignment.CenterHorizontally,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (s.short > 0) Text("${money(s.short, cur, false)} short for what's due", style = MaterialTheme.typography.titleSmall, color = extra.negative)
@@ -35,11 +35,11 @@ fun SafeLine(data: AppData, modifier: Modifier = Modifier) {
         Text(
             if (s.short > 0) s.untilText.replaceFirstChar { it.uppercase() } + " · tap to see what's due"
             else "About ${money(s.perDay, cur, false)} a day ${s.untilText}",
-            style = MaterialTheme.typography.bodySmall, color = extra.muted, textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodySmall, color = extra.muted, textAlign = if (start) TextAlign.Start else TextAlign.Center,
         )
         if (s.stale && data.txns.isNotEmpty()) Text(
             if (s.gap == null) "No spending recorded yet, so this may be high" else "Not updated for ${s.gap} days, so this may be high",
-            style = MaterialTheme.typography.bodySmall, color = extra.warn, textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodySmall, color = extra.warn, textAlign = if (start) TextAlign.Start else TextAlign.Center,
         )
     }
 }

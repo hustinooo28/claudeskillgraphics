@@ -111,7 +111,7 @@ fun PlanScreen(data: AppData) {
                 ListCard {
                     p.incomes.forEachIndexed { i, inc ->
                         if (i > 0) Hairline()
-                        ListRow(inc.label, inc.freq.label, money(inc.amount, cur, false), "≈ ${money(inc.amount * inc.freq.perWeek, cur, false)}/week") { ui.sheet(Sheet.EditProfile) }
+                        ListRow(inc.label, inc.freq.label, money(inc.amount, cur, false), "≈ ${money(inc.amount * inc.perWeek(), cur, false)}/week") { ui.sheet(Sheet.EditProfile) }
                     }
                 }
                 Text("${p.kind.label}: Bitz suggests saving ${(p.kind.savePct * 100).toInt()}% of what comes in.",

@@ -177,7 +177,7 @@ private fun Point(icon: ImageVector, title: String, body: String) {
 
 /** A month of income, or 1.5× what you have now, rounded up to a nice number (at least ₱1,000). */
 private fun suggestFull(balance: Double, incomes: List<Income>): Double {
-    val monthly = incomes.sumOf { it.amount * it.freq.perWeek } * 52 / 12
+    val monthly = incomes.sumOf { it.amount * it.perWeek() } * 52 / 12
     val base = max(monthly, balance * 1.5)
     val step = if (base < 10_000) 500.0 else 1000.0
     return max(1000.0, ceil(base / step) * step)

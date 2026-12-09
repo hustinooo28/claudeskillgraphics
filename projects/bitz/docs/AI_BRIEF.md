@@ -14,7 +14,19 @@ The idea: **your money is a glass jar.** You add money when it comes in and take
 
 It's native Kotlin + Jetpack Compose (minSdk 26), about 3 MB, offline-first. Data is encrypted on the phone with AES-256-GCM via the Android Keystore. There's no account, no server, no ads, no analytics. The only network call is an update check against a JSON file on GitHub.
 
-## Where we are (version 1.6.0)
+## Where we are (version 1.7.0)
+
+**1.7.0:**
+- **Home hero:** small jar on the left (palette button → Coins screen); on the right the jar name (pencil → EditJar sheet for name, lid and "full"), balance, "% of ₱full", `SafeLine(start = true)` and `StreakPanel`. "N to pay or save" sits under it.
+- **Streak stages "from one coin to cash"** (`Streaks.stages` / `stage()` / `nextStage()` in data/Streaks.kt; `MoneyStageArt`, `StreakPanel`, `MoneyJourney` in ui/Streak.kt): 1 coin, 3 coins, 5 stack, 7 ₱20, 14 ₱50, 21 ₱100, 30 ₱500, 60 ₱1,000, 100 cash bundle.
+- **Simpler Add funds** (TxnForm): "How much?" + one row of picks; from / note / date / repeat under a "More" disclosure. The payday split (PutToWork) opens as a short Bitzy suggestion with Do it / Change / Not now; Change shows the full editor.
+- **Bitzy actions** (`Bitzy.change`): `SetJar` (capacity: absolute, "bigger"/"smaller", "by 5k"; rename; lid), `SetPref` (dark/light, recap, reminders, alerts, streak and payday notifications, sounds, haptics, screenshots), Open("coins"), income statements. Always a confirm button or "yes"; nothing changes on its own.
+- **Notifications** (reminders/Reminders.kt): due heads-up with "I paid …" action; `MorningWorker` on payday morning (not for daily/school-day income) with "Add ₱X"; `StreakWorker` at 19:30 only with a streak and nothing logged. Actions run in the `NotifAction` receiver. Switches: `Settings.paydayOn`, `streakNudgeOn`.
+- **Widgets with quick actions** (widget/Widgets.kt): jar widget + Add / − Spend; goal widget + Save (opens `save:<goalId>`); new `QuickWidget` with + Add, − Spend, one-tap usual spends (`QuickSpendAction`, refused above the jar balance), "Nothing spent ✓" (`CheckInAction`), Bitzy; taller sizes add the next check-off with ✓ (`CheckOffAction` → `Repo.checkOff`). Static app shortcuts in res/xml/shortcuts.xml. `Repo.saveNow()` saves synchronously for these callbacks.
+
+- **Streak rule** (data/Streaks.kt): `activeDays` = days with a check-off (txn ref `loan:`/`bill:`, a goal deposit) or a check-in. `Repo.checkIn()` only works when nothing `isForToday` is left in `checkOffs()`. Non-allowance days are skipped (`counts`/`restDay`). Home shows `StreakCalendar` (month of dots); the Coins screen keeps `StreakCard`.
+- **Allowance days** (`Income.days`, `allowanceDays()`, `perWeek()`, `Profile.mainIncome()`, `AppData.allowanceDays()`): `nextIncome` jumps to the next allowance day; `PayEvery` is now a data class with `allowance(days)`; goals in `checkOffs` become "today's part" on allowance days only (key `goal:id:day:N`). `WeekdayPicker` in `IncomeEditor`. Bitzy's `StatedIncome.days`.
+- **Depth:** `Modifier.lift()` soft shadows on BCard, ListCard, RoundIcon and buttons (off in dark mode); primary buttons use `Palette.Gradient`; light background is #F3F2F0. The Home hero uses a custom `Layout` so the jar tile gets the measured height of the right column.
 
 **1.6.0:**
 - **Repayment plan per income rhythm** (`PayEvery` in data/PayPlan.kt): the plan is stored weekly but shown and typed per day / school day / week / payday / month, matching the main income. **Income only** or **Jar now + income** (`jarForLoans` = jar − bills due before the next income − daily needs until then; `payNowFrom` picks the earliest installments that fit). When income can't keep every due date the optimizer suggests the most that fits (at least 10% of income), never the impossible minimum, and says so. `PayPlan.useJar` makes `activePaySim` start the fund with that jar money.

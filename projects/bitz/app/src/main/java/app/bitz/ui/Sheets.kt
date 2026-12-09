@@ -12,6 +12,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.Repeat
 import kotlinx.coroutines.launch
 import app.bitz.LocalUi
 import app.bitz.data.*
@@ -157,43 +164,72 @@ internal fun TxnForm(s: Sheet.AddTxn, data: AppData) {
         }
     }
 
-    FormTitle(if (e != null) "Edit entry" else if (type == TxnType.OUT) "Take out" else "Add funds",
-        if (count > 0) "$count added. Next one?" else if (type == TxnType.OUT) "Coins leave your jar." else "Coins drop into your jar.")
-    Segmented(listOf(TxnType.IN, TxnType.OUT), type, { if (it == TxnType.OUT) "Take out" else "Add funds" }) { type = it }
-    if (quick) {
-        // One tap fills the whole form with something recorded before.
-        val templates = remember(data.txns.size) { data.templates() }
-        val last = remember(data.txns.size) { data.lastSpend() }
-        val fills = buildList {
-            last?.let { add(Template(it.category, it.amount, it.note) to "Same as last") }
-            templates.filter { t -> last == null || !(t.category == last.category && t.amount == last.amount && t.note.equals(last.note.trim(), true)) }
-                .forEach { add(it to it.label) }
-        }
-        if (fills.isNotEmpty()) {
-            FieldLabel("Quick add")
-            ChoiceRow(fills, null, { it.second }) { (t, _) -> amount = t.amount.plain(); category = t.category; note = t.note }
-        }
+    // One purpose: the amount. The switch on top, a big number in the middle, one row of picks, details folded away.
+    if (e != null) FormTitle("Edit entry")
+    else Segmented(listOf(TxnType.IN, TxnType.OUT), type, { if (it == TxnType.OUT) "Take out" else "Add funds" }) { type = it }
+    Spacer(Modifier.height(18.dp))
+    val left = available + (if (type == TxnType.IN) amt else -amt)
+    BigAmount(
+        amount, { amount = it }, cur,
+        note = when {
+            count > 0 && amt <= 0 -> "$count added. Next one?"
+            tooMuch -> "Your jar only has ${money(available, cur, false)}"
+            amt <= 0 -> if (type == TxnType.IN) "Coins drop into your jar" else "Your jar has ${money(available, cur, false)}"
+            else -> "Jar after: ${money(left, cur, false)}"
+        },
+        warn = tooMuch,
+    )
+    // One-tap picks: things recorded before (or your usual income), then round amounts.
+    data class Pick(val label: String, val amount: Double, val category: String? = null, val note: String? = null)
+    val picks = remember(type, data.txns.size) {
+        if (type == TxnType.IN) {
+            data.profile?.incomes.orEmpty().filter { it.amount > 0 }.map { Pick("${it.label} ${money(it.amount, cur, false)}", it.amount, it.label) } +
+                listOf(100.0, 500.0, 1000.0).map { Pick(money(it, cur, false), it) }
+        } else {
+            val last = data.lastSpend()
+            listOfNotNull(last?.let { Pick("Same as last", it.amount, it.category, it.note) }) +
+                data.templates().filter { t -> last == null || !(t.category == last.category && t.amount == last.amount && t.note.equals(last.note.trim(), true)) }
+                    .map { Pick(it.label, it.amount, it.category, it.note) } +
+                quickAmounts.map { Pick(money(it, cur, false), it) }
+        }.take(6)
     }
-    Spacer(Modifier.height(12.dp))
-    Field(amount, { amount = it }, "Amount", number = true, prefix = cur,
-        supporting = if (tooMuch) "Your jar only has ${money(available, cur)}" else "In your jar: ${money(data.jar.balance, cur)}")
-    if (quick) {
-        Spacer(Modifier.height(8.dp))
-        ChoiceRow(quickAmounts, quickAmounts.firstOrNull { it == amt }, { money(it, cur, false) }) { amount = it.plain() }
+    if (e == null && picks.isNotEmpty()) {
+        Spacer(Modifier.height(14.dp))
+        PickChips(picks, { it.label }) { p -> amount = p.amount.plain(); p.category?.let { category = it }; p.note?.let { note = it } }
     }
-    FieldLabel(if (type == TxnType.OUT) "What for" else "From")
-    ChoiceRow(cats, category, { it }) { category = it }
-    Spacer(Modifier.height(12.dp))
-    Field(note, { note = it }, "Note (optional)")
-    DateField("Date", day, { day = it ?: today() })
-    if (e == null) {
-        // Something regular? Spending becomes a bill (planned and reminded), income becomes an income source.
-        FieldLabel("Does it repeat?")
-        ChoiceRow(listOf(Repeat.NONE, Repeat.WEEKLY, Repeat.MONTHLY), repeat, { if (it == Repeat.NONE) "Just once" else it.label }) { repeat = it }
-        if (repeat != Repeat.NONE) Text(
-            if (type == TxnType.OUT) "Bitz adds it to your bills, plans for it each ${if (repeat == Repeat.WEEKLY) "week" else "month"} and reminds you before it's due."
-            else "Bitz adds it to your income, so weekly plans and forecasts count on it.",
-            style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp))
+    if (type == TxnType.OUT) {
+        FieldLabel("What for")
+        ChoiceRow(cats, category, { it }) { category = it }
+    }
+    var more by remember { mutableStateOf(e != null) }
+    DetailChips(
+        listOfNotNull(
+            if (type == TxnType.IN) Icons.Outlined.Payments to category else null,
+            Icons.Outlined.CalendarToday to (if (day == today()) "Today" else day.pretty()),
+            Icons.Outlined.EditNote to note.trim().ifBlank { "Add a note" },
+            if (e == null) Icons.Outlined.Repeat to (if (repeat == Repeat.NONE) "Once" else repeat.label) else null,
+        ),
+        more,
+    ) { more = !more }
+    androidx.compose.animation.AnimatedVisibility(more) {
+        Column {
+            if (type == TxnType.IN) {
+                FieldLabel("From")
+                ChoiceRow(cats, category, { it }) { category = it }
+                Spacer(Modifier.height(12.dp))
+            }
+            Field(note, { note = it }, "Note (optional)")
+            DateField("Date", day, { day = it ?: today() })
+            if (e == null) {
+                // Something regular? Spending becomes a bill (planned and reminded), income becomes an income source.
+                FieldLabel("Does it repeat?")
+                ChoiceRow(listOf(Repeat.NONE, Repeat.WEEKLY, Repeat.MONTHLY), repeat, { if (it == Repeat.NONE) "Just once" else it.label }) { repeat = it }
+                if (repeat != Repeat.NONE) Text(
+                    if (type == TxnType.OUT) "Bitz adds it to your bills, plans for it each ${if (repeat == Repeat.WEEKLY) "week" else "month"} and reminds you before it's due."
+                    else "Bitz adds it to your income, so weekly plans and forecasts count on it.",
+                    style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp))
+            }
+        }
     }
     FormActions(
         if (type == TxnType.IN) "Add to jar" else "Take out", amt > 0 && !tooMuch,
@@ -499,7 +535,20 @@ fun IncomeEditor(incomes: MutableList<Income>, cur: String, kind: ProfileKind) {
                 Field(inc.amount.plain(), { v -> incomes[i] = inc.copy(amount = v.toAmount()) }, "Amount", number = true, prefix = cur, modifier = Modifier.weight(1f))
             }
             Spacer(Modifier.height(6.dp))
-            ChoiceRow(Freq.values().toList(), inc.freq, { it.label }) { f -> incomes[i] = inc.copy(freq = f) }
+            ChoiceRow(Freq.values().toList(), inc.freq, { it.label }) { f -> incomes[i] = inc.copy(freq = f, days = emptyList()) }
+            // Daily or school-day allowance: which days does it actually come? Plans, Safe to spend and streaks follow these days.
+            if (inc.freq == Freq.DAILY || inc.freq == Freq.SCHOOL_DAYS) {
+                FieldLabel("Which days does it come?")
+                WeekdayPicker(inc.allowanceDays()) { on ->
+                    incomes[i] = when {
+                        on.size == 7 -> inc.copy(freq = Freq.DAILY, days = emptyList())
+                        on == (1..5).toSet() -> inc.copy(freq = Freq.SCHOOL_DAYS, days = emptyList())
+                        else -> inc.copy(freq = Freq.DAILY, days = on.sorted())
+                    }
+                }
+                Text("${money(inc.amount, cur, false)} × ${inc.allowanceDays().size} day${if (inc.allowanceDays().size == 1) "" else "s"} = ${money(inc.amount * inc.perWeek(), cur, false)} a week",
+                    style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp))
+            }
             if (incomes.size > 1) Text("Remove", style = MaterialTheme.typography.labelMedium, color = extra.muted,
                 modifier = Modifier.padding(top = 6.dp).pressable { incomes.removeAt(i) }.padding(4.dp))
         }
@@ -507,9 +556,29 @@ fun IncomeEditor(incomes: MutableList<Income>, cur: String, kind: ProfileKind) {
     GhostButton("Add another source", Modifier.fillMaxWidth()) {
         incomes += Income(label = if (incomes.isEmpty()) kind.incomeLabel else "", amount = 0.0, freq = Freq.MONTHLY)
     }
-    val weekly = incomes.sumOf { it.amount * it.freq.perWeek }
+    val weekly = incomes.sumOf { it.amount * it.perWeek() }
     if (weekly > 0) Text("About ${money(weekly, cur, false)} a week · ${money(weekly * 52 / 12, cur, false)} a month",
         style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 8.dp))
+}
+
+/** Seven round toggles, Monday first. At least one day stays on. */
+@Composable
+fun WeekdayPicker(on: Set<Int>, onChange: (Set<Int>) -> Unit) {
+    val names = listOf("M", "T", "W", "T", "F", "S", "S")
+    val full = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        (1..7).forEach { d ->
+            val sel = d in on
+            Box(
+                Modifier.size(38.dp).pressable(scaleTo = 0.88f, feedback = { it.select() }) {
+                    val next = if (sel) on - d else on + d
+                    if (next.isNotEmpty()) onChange(next)
+                }.clip(CircleShape).background(if (sel) MaterialTheme.colorScheme.primary else extra.panel)
+                    .semantics { contentDescription = full[d - 1] + if (sel) ", on" else ", off" },
+                contentAlignment = Alignment.Center,
+            ) { Text(names[d - 1], style = MaterialTheme.typography.labelLarge, color = if (sel) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface) }
+        }
+    }
 }
 
 @Composable

@@ -55,6 +55,9 @@ object Repo {
         appCtx?.let { app.bitz.widget.Widgets.refresh(it) }
     }
 
+    /** Writes the current data right away (for notification buttons, which may not live long enough for the background save). */
+    fun saveNow() = save(_data.value)
+
     @Synchronized private fun save(d: AppData) {
         val tmp = File(file.parentFile, "bitz.dat.tmp")
         tmp.writeBytes(Vault.encrypt(json.encodeToString(AppData.serializer(), d).encodeToByteArray()))
@@ -131,7 +134,12 @@ object Repo {
     fun setPayPlan(p: PayPlan?) = update { d -> d.copy(payPlan = p) }
 
     /** "Nothing spent today": keeps the streak going on a no-spend day. */
-    fun checkIn(day: Long = today()) = settings { s -> if (day in s.checkIns) s else s.copy(checkIns = (s.checkIns + day).sorted().takeLast(120)) }
+    /** "All done today": only once "Did you do these?" is clear. False if there's still something to do. */
+    fun checkIn(day: Long = today()): Boolean {
+        if (data.value.checkOffs(day).any { it.isForToday(day) }) return false
+        settings { s -> if (day in s.checkIns) s else s.copy(checkIns = (s.checkIns + day).sorted().takeLast(120)) }
+        return true
+    }
     fun celebrated() = settings { it.copy(freshUnlocks = emptyList()) }
     fun setDesign(id: String, on: Boolean) = settings { s ->
         if (id !in s.unlocked) s else s.copy(designsOn = if (on) (s.designsOn + id).distinct() else s.designsOn - id)

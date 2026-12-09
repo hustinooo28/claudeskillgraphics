@@ -180,8 +180,8 @@ fun AppData.nextIncome(now: Long = today()): NextIncome? {
     return incomes.mapNotNull { inc ->
         val logged = txns.filter { it.type == TxnType.IN && it.epochDay <= now && (it.category == inc.label || incomes.size == 1) }.maxOfOrNull { it.epochDay }
         val day: Long = when (inc.freq) {
-            Freq.DAILY -> now + 1
-            Freq.SCHOOL_DAYS -> (now + 1).let { d -> if (d.date().dayOfWeek.value >= 6) d + (8 - d.date().dayOfWeek.value) else d }
+            // The next of the days you said your allowance comes.
+            Freq.DAILY, Freq.SCHOOL_DAYS -> inc.allowanceDays().let { on -> (now + 1..now + 7).first { it.date().dayOfWeek.value in on } }
             Freq.SEMI_MONTHLY -> {
                 val d = now.date()
                 if (d.dayOfMonth < 15) d.withDayOfMonth(15).toEpochDay()

@@ -146,4 +146,30 @@ class IncomePlanTest {
         assertEquals(Bitzy.Mood.HAPPY, Bitzy.reply("thanks", student, now).mood)
         assertEquals(Bitzy.Mood.WORRIED, Bitzy.reply("plan my loans in 6 months", student, now).mood)
     }
+
+    // ---------- doing things ----------
+
+    @Test fun bitzyChangesTheJar() {
+        val big = Bitzy.reply("increase my jar capacity to 20000", student, now)
+        assertEquals(20000.0, (big.action as Bitzy.Action.SetJar).full!!, 0.0)
+        val bigger = Bitzy.reply("make my jar bigger", student, now).action as Bitzy.Action.SetJar
+        assertTrue(bigger.full!! > student.jar.full)
+        val by = Bitzy.reply("increase jar limit by 5k", student, now).action as Bitzy.Action.SetJar
+        assertEquals(student.jar.full + 5000, by.full!!, 0.0)
+        assertEquals("Ipon", (Bitzy.reply("rename my jar to ipon", student, now).action as Bitzy.Action.SetJar).name)
+        assertEquals(LidStyle.WOOD, (Bitzy.reply("use the wood lid", student, now).action as Bitzy.Action.SetJar).lid)
+        // A question about the jar is still a question.
+        assertNull(Bitzy.reply("how much is in my jar", student, now).action as? Bitzy.Action.SetJar)
+    }
+
+    @Test fun bitzyChangesSettings() {
+        val r = Bitzy.reply("turn on the evening recap", student, now).action as Bitzy.Action.SetPref
+        assertEquals("recap", r.key); assertTrue(r.on)
+        val off = Bitzy.reply("stop payment reminders", student, now).action as Bitzy.Action.SetPref
+        assertEquals("reminders", off.key); assertFalse(off.on)
+        assertEquals(2, (Bitzy.reply("dark mode please", student, now).action as Bitzy.Action.SetPref).theme)
+        val inc = Bitzy.reply("my income is 100 a day", student, now).action as Bitzy.Action.UseIncomeAndPlan
+        assertEquals(100.0, inc.income.amount, 0.0)
+        assertTrue(Bitzy.reply("customize my coins", student, now).action is Bitzy.Action.Open)
+    }
 }

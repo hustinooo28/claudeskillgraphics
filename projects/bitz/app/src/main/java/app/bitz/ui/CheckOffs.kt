@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -51,6 +52,12 @@ fun CheckOffCard(data: AppData, modifier: Modifier = Modifier, preview: Map<Stri
                 Text(if (left == 0) "All done for now" else "Did you do these?", style = MaterialTheme.typography.titleLarge)
                 Text("Tap ✓ and Bitz moves the money from your jar.", style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
+            val late = keys.count { k -> k !in checked && k !in preview && byKey.getValue(k).late }
+            if (left > 0) Text(
+                if (late > 0) "$late late" else "$left left",
+                style = MaterialTheme.typography.labelLarge, color = if (late > 0) Color.White else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clip(CircleShape).background(if (late > 0) extra.negative else extra.tint).padding(horizontal = 12.dp, vertical = 6.dp),
+            )
         }
         ListCard {
             shown.forEachIndexed { i, k ->
@@ -123,17 +130,19 @@ private fun CheckRow(c: CheckOff, cur: String, done: Boolean, onCheck: () -> Uni
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f).pressable(scaleTo = 0.98f, onClick = onOpen)) {
+            // The header already asks "Did you do these?", so each row just names the thing: short and on one line.
             Text(
-                if (!done) c.question else when (c.kind) {
+                if (!done) (if (c.kind == CheckOff.Kind.GOAL) "Save for " else "Pay ") + c.name else when (c.kind) {
                     CheckOff.Kind.GOAL -> "Saved to ${c.name}"
                     else -> "Paid ${c.name}"
                 },
-                style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = if (done) extra.muted else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.semantics { contentDescription = c.question },
             )
             Text(
-                if (!done) c.sub else "From your jar · tap ✓ to undo",
-                style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                if (!done) c.sub.replace(Regex(" \\(([A-Z][a-z]{2} \\d+)\\)"), "") else "From your jar · tap ✓ to undo",
+                style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = if (c.late && !done) extra.negative else extra.muted,
             )
         }
@@ -190,7 +199,91 @@ fun PutToWork(added: Double) {
     val over = total > data.jar.balance + 0.005
     val after = remember(chosen) { data.previewAllocation(chosen, now) }
 
-    FormTitle("Your money is here.", "${money(added, cur, false)} added. Here's a suggested split. Change anything you like.")
+    // At first just Bitzy's suggestion in a few lines; the full editor only if you want to change it.
+    var change by remember { mutableStateOf(false) }
+    fun confirm() {
+        Repo.checkOffAll(chosen)
+        val paid = chosen.count { it.first.kind != CheckOff.Kind.GOAL }; val saved = chosen.size - paid
+        if (chosen.isNotEmpty()) ui.toast(listOfNotNull(
+            paid.takeIf { it > 0 }?.let { "$it paid" }, saved.takeIf { it > 0 }?.let { "$it saved" }).joinToString(", ").replaceFirstChar { it.uppercase() } + ". Nice!")
+    }
+    if (!change) {
+        val stays = data.jar.balance - total
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BitzyCharacter(if (chosen.isEmpty()) app.bitz.assistant.Bitzy.Mood.IDLE else app.bitz.assistant.Bitzy.Mood.HAPPY, 56.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("${money(added, cur, false)} added", style = MaterialTheme.typography.headlineSmall)
+                Text(if (chosen.isEmpty()) "Nothing needs it right now. It stays in your jar." else "Here's where I'd put it.",
+                    style = MaterialTheme.typography.bodyMedium, color = extra.muted)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        // The split at a glance: what gets paid, what gets saved, what stays in the jar.
+        val paying = chosen.filter { it.first.kind != CheckOff.Kind.GOAL }.sumOf { it.second }
+        val saving = total - paying
+        val whole = maxOf(data.jar.balance, 1.0)
+        Row(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(extra.panel)) {
+            val p = (paying / whole).toFloat().coerceIn(0f, 1f); val sv = (saving / whole).toFloat().coerceIn(0f, 1f - p)
+            if (p > 0f) Box(Modifier.weight(p).fillMaxHeight().background(Palette.Deep))
+            if (sv > 0f) Box(Modifier.weight(sv).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+            if (1f - p - sv > 0.001f) Box(Modifier.weight(1f - p - sv).fillMaxHeight().background(extra.tint))
+        }
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            @Composable fun Key(c: Color, t: String) = Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(c)); Spacer(Modifier.width(5.dp))
+                Text(t, style = MaterialTheme.typography.labelSmall, color = extra.muted)
+            }
+            if (paying > 0) Key(Palette.Deep, "Pay ${money(paying, cur, false)}")
+            if (saving > 0) Key(MaterialTheme.colorScheme.primary, "Save ${money(saving, cur, false)}")
+            Key(extra.tint, "Stays ${money(stays, cur, false)}")
+        }
+        Spacer(Modifier.height(14.dp))
+        ListCard {
+            chosen.take(4).forEachIndexed { i, (c, a) ->
+                if (i > 0) Hairline(52.dp)
+                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(38.dp).clip(CircleShape).background(if (c.kind == CheckOff.Kind.GOAL) extra.tint else extra.panel), contentAlignment = Alignment.Center) {
+                        Icon(if (c.kind == CheckOff.Kind.GOAL) Icons.Outlined.Savings else if (c.kind == CheckOff.Kind.BILL) Icons.Outlined.ReceiptLong else Icons.Outlined.CreditCard,
+                            null, Modifier.size(18.dp), tint = if (c.late) extra.negative else if (c.kind == CheckOff.Kind.GOAL) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text((if (c.kind == CheckOff.Kind.GOAL) "Save for " else "Pay ") + c.name, style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(c.sub.replace(Regex(" \\(([A-Z][a-z]{2} \\d+)\\)"), ""), style = MaterialTheme.typography.bodySmall,
+                            color = if (c.late) extra.negative else extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(money(a, cur, false), style = MaterialTheme.typography.titleSmall)
+                }
+            }
+            if (chosen.size > 4) Text("and ${chosen.size - 4} more", style = MaterialTheme.typography.bodySmall, color = extra.muted,
+                modifier = Modifier.padding(start = 50.dp, bottom = 8.dp))
+            if (chosen.isNotEmpty()) Hairline(52.dp)
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(38.dp).clip(CircleShape).background(extra.panel), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Savings, null, Modifier.size(18.dp), tint = extra.muted)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Stays in your jar", style = MaterialTheme.typography.titleSmall)
+                    Text(if (after.short > 0) "${money(after.short, cur, false)} short for what's due" else "Safe to spend ${money(after.safe, cur, false)}",
+                        style = MaterialTheme.typography.bodySmall, color = if (after.short > 0) extra.negative else extra.muted)
+                }
+                Text(money(stays, cur, false), style = MaterialTheme.typography.titleSmall)
+            }
+        }
+        FormActions(if (chosen.isNotEmpty()) "Do it" else "Done", true, sound = Feel.Kind.COIN, onSave = { confirm() })
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center) {
+            if (items.isNotEmpty()) Text("Change", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.pressable(scaleTo = 0.95f) { change = true }.padding(12.dp))
+            Text("Not now", style = MaterialTheme.typography.labelLarge, color = extra.muted,
+                modifier = Modifier.pressable(scaleTo = 0.95f) { close() }.padding(12.dp))
+        }
+        return
+    }
+
+    FormTitle("Your money is here.", "${money(added, cur, false)} added. Tick what to pay and save now.")
 
     @Composable
     fun PickRow(c: CheckOff, title: String, sub: String, editable: Boolean) {
@@ -254,12 +347,7 @@ fun PutToWork(added: Double) {
     }
     FormActions(
         if (chosen.isNotEmpty()) "Confirm allocation" else "Done", !over, sound = Feel.Kind.COIN,
-        onSave = {
-            Repo.checkOffAll(chosen)
-            val paid = chosen.count { it.first.kind != CheckOff.Kind.GOAL }; val saved = chosen.size - paid
-            if (chosen.isNotEmpty()) ui.toast(listOfNotNull(
-                paid.takeIf { it > 0 }?.let { "$it paid" }, saved.takeIf { it > 0 }?.let { "$it saved" }).joinToString(", ").replaceFirstChar { it.uppercase() } + ". Nice!")
-        },
+        onSave = { confirm() },
     )
     Text("Not now", style = MaterialTheme.typography.labelLarge, color = extra.muted,
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp).pressable(scaleTo = 0.95f) { close() }.padding(12.dp),

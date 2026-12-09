@@ -203,10 +203,19 @@ fun AppShell(data: AppData, startWithMenu: Boolean = false) {
     LaunchedEffect(DeepLink.pending) {
         when (DeepLink.pending) {
             "add" -> ui.sheet(Sheet.AddTxn(TxnType.IN))
+            "out" -> ui.sheet(Sheet.AddTxn(TxnType.OUT))
+            "bitzy" -> ui.go(Route.Bitzy)
+            "coins" -> ui.go(Route.Coins)
+            "safe" -> ui.sheet(Sheet.SafeToSpend)
             "goals" -> ui.go(Route.Goals)
             "pay" -> ui.go(Route.Debts)
             "home" -> ui.go(Route.Home)
             "plan" -> ui.go(Route.Plan)
+            null -> {}
+            else -> DeepLink.pending?.takeIf { it.startsWith("save:") }?.removePrefix("save:")?.let { id ->
+                val w = data.weeklyPlan().lines.find { it.refId == id }?.weekly
+                ui.sheet(Sheet.Contribute(id, amount = w?.takeIf { it > 0 }?.let { kotlin.math.ceil(it) }))
+            }
         }
         DeepLink.pending = null
     }

@@ -1,0 +1,107 @@
+package app.bitz
+
+import app.bitz.assistant.Bitzy
+import app.bitz.data.*
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.LocalDate
+
+/** An allowance that only comes on some days: plans, Safe to spend, "Did you do these?" and streaks all follow those days. */
+class AllowanceDaysTest {
+    // Monday 2026-12-07.
+    private val mon = LocalDate.of(2026, 12, 7).toEpochDay()
+    private fun onDays(vararg d: Int, goal: Boolean = false) = AppData(
+        schema = 2,
+        profile = Profile(ProfileKind.STUDENT, "", listOf(Income(label = "Allowance", amount = 100.0, freq = Freq.DAILY, days = d.toList()))),
+        jar = Jar(balance = 2000.0),
+        goals = if (goal) listOf(Goal(id = "g", name = "Phone", target = 3000.0, deadlineEpochDay = mon + 60)) else emptyList(),
+    )
+
+    @Test fun weekdaysOnlyMeansFiveAllowancesAWeek() {
+        val inc = Income(label = "Allowance", amount = 100.0, freq = Freq.SCHOOL_DAYS)
+        assertEquals(setOf(1, 2, 3, 4, 5), inc.allowanceDays())
+        assertEquals(500.0, inc.amount * inc.perWeek(), 0.001)
+        val three = Income(label = "Allowance", amount = 100.0, freq = Freq.DAILY, days = listOf(1, 3, 5))
+        assertEquals(300.0, three.amount * three.perWeek(), 0.001)
+        assertEquals(300.0, Profile(incomes = listOf(three)).weeklyIncome(), 0.001)
+        // Weekly or monthly pay has no allowance days.
+        assertTrue(Income(label = "Salary", amount = 1.0, freq = Freq.MONTHLY).allowanceDays().isEmpty())
+    }
+
+    @Test fun nextAllowanceSkipsDaysItDoesNotCome() {
+        // Monday, Wednesday, Friday: on Friday the next one is Monday; on Monday it's Wednesday.
+        val d = onDays(1, 3, 5)
+        assertEquals(mon + 7, d.nextIncome(mon + 4)!!.day)
+        assertEquals(mon + 2, d.nextIncome(mon)!!.day)
+        // School days: Friday → Monday.
+        val s = d.copy(profile = Profile(incomes = listOf(Income(label = "Allowance", amount = 100.0, freq = Freq.SCHOOL_DAYS))))
+        assertEquals(mon + 7, s.nextIncome(mon + 4)!!.day)
+    }
+
+    @Test fun safeToSpendLastsUntilTheNextAllowanceDay() {
+        // Friday with weekdays only: the money has to last the weekend.
+        val s = onDays(1, 2, 3, 4, 5).safeToSpend(mon + 4)
+        assertEquals(mon + 7, s.until)
+    }
+
+    @Test fun planAmountIsPerAllowanceDay() {
+        assertEquals(PayEvery.WORKDAY, onDays(1, 2, 3, 4, 5).payEvery())
+        assertEquals(PayEvery.DAY, onDays().payEvery())
+        val three = onDays(1, 3, 5).payEvery()
+        assertEquals(3.0, three.perWeek, 0.001)
+        assertEquals(20.0, three.of(60.0), 0.001)
+        assertEquals("each allowance day", three.each)
+    }
+
+    @Test fun goalsAskForTodaysPartOnlyOnAllowanceDays() {
+        val d = onDays(1, 3, 5, goal = true)
+        val monday = d.checkOffs(mon).filter { it.kind == CheckOff.Kind.GOAL }
+        assertEquals(1, monday.size)
+        assertTrue(monday[0].question, monday[0].question.endsWith("today?"))
+        assertTrue(monday[0].isForToday(mon))
+        // Tuesday: no allowance, nothing to save.
+        assertTrue(d.checkOffs(mon + 1).none { it.kind == CheckOff.Kind.GOAL })
+        // Saving today's part clears it for today.
+        val saved = d.applyCheckOff(monday[0], monday[0].amount, mon)!!.first
+        assertTrue(saved.checkOffs(mon).none { it.kind == CheckOff.Kind.GOAL })
+    }
+
+    @Test fun streakCountsOnlyDidYouDoTheseAndRestsOnDaysOff() {
+        val base = onDays(1, 3, 5)
+        // Logging spending alone doesn't count.
+        val spent = base.copy(txns = listOf(Txn(epochDay = mon, amount = 50.0, type = TxnType.OUT, category = "Food")))
+        assertEquals(0, Streaks.current(spent, mon))
+        // Checked in Mon, Wed, Fri: three days, and Tue/Thu (no allowance) don't break it.
+        val kept = base.copy(settings = base.settings.copy(checkIns = listOf(mon, mon + 2, mon + 4)))
+        assertEquals(3, Streaks.current(kept, mon + 4))
+        // Saturday and Sunday rest; on Monday it's still 3 until Monday is done.
+        assertEquals(3, Streaks.current(kept, mon + 7))
+        assertTrue(Streaks.restDay(kept, mon + 5))
+        // Missing an allowance day breaks it.
+        val missed = base.copy(settings = base.settings.copy(checkIns = listOf(mon, mon + 4)))
+        assertEquals(1, Streaks.current(missed, mon + 4))
+        // Monthly pay: every day counts.
+        val monthly = kept.copy(profile = Profile(incomes = listOf(Income(label = "Salary", amount = 20000.0, freq = Freq.MONTHLY))))
+        assertEquals(1, Streaks.current(monthly, mon + 4))
+    }
+
+    @Test fun checkInOnlyWhenTodaysListIsClear() {
+        val d = onDays(1, 3, 5, goal = true)
+        assertFalse(Streaks.canCheckIn(d, mon))
+        assertTrue(Streaks.canCheckIn(onDays(1, 3, 5), mon))
+        // A goal save counts for the streak by itself.
+        val c = d.checkOffs(mon).first { it.kind == CheckOff.Kind.GOAL }
+        val after = d.applyCheckOff(c, c.amount, mon)!!.first
+        assertTrue(Streaks.doneToday(after, mon))
+    }
+
+    @Test fun bitzyKeepsTheDaysYouSay() {
+        val said = Bitzy.statedIncome("i get 80 pesos daily, 3 days a week")!!
+        assertEquals(80.0, said.amount, 0.001)
+        assertEquals(listOf(1, 2, 3), said.days)
+        assertEquals(240.0, said.weekly, 0.001)
+        val five = Bitzy.statedIncome("80 pesos daily 5 days a week")!!
+        assertEquals(Freq.SCHOOL_DAYS, five.freq)
+        assertEquals(400.0, five.weekly, 0.001)
+    }
+}

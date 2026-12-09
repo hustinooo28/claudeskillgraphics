@@ -50,8 +50,6 @@ fun HomeScreen(data: AppData) {
     val jar = data.jar
     val fill = if (jar.full > 0) (jar.balance / jar.full).toFloat() else 0f
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
-    val scope = rememberCoroutineScope()
-    val todo = remember(data) { data.checkOffs() }
     Page(list) {
         item {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -71,46 +69,10 @@ fun HomeScreen(data: AppData) {
                 style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 18.dp).rise(0),
             )
         }
-        // The jar: what you actually have.
+        // The jar on the left, as tall as what's beside it: the jar card (balance, how full, safe to spend) and the streak.
+        item { JarHero(data, hidden, { hidden = !hidden }, Modifier.padding(top = 16.dp).rise(1)) }
         item {
-            Column(Modifier.fillMaxWidth().padding(top = 14.dp).rise(1), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(jar.name, style = MaterialTheme.typography.titleSmall, color = extra.muted,
-                    modifier = Modifier.pressable(scaleTo = 0.95f) { ui.sheet(Sheet.EditJar) }.padding(4.dp))
-                Box(Modifier.pressable(scaleTo = 0.97f, feedback = { it.flip() }) { hidden = !hidden }) {
-                    if (hidden) Text("••••••", style = MaterialTheme.typography.displayLarge)
-                    else MoneyText(jar.balance, cur, MaterialTheme.typography.displayLarge, decimals = false)
-                }
-                if (jar.balance <= 0 && data.txns.isEmpty()) Text("Empty · tap Add funds to drop in your first coins",
-                    style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                else SafeLine(data, Modifier.padding(top = 2.dp))
-                // Visible without scrolling: how many things are waiting below, one tap to get there.
-                if (todo.isNotEmpty()) {
-                    val late = todo.count { it.late }
-                    Row(
-                        Modifier.padding(top = 10.dp).pressable(scaleTo = 0.94f) { scope.launch { list.animateScrollToItem(4) } }
-                            .clip(CircleShape).background(if (late > 0) extra.negative.copy(alpha = 0.12f) else extra.tint)
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            (if (late > 0) "$late late · " else "") + "${todo.size} to pay or save",
-                            style = MaterialTheme.typography.labelLarge, color = if (late > 0) extra.negative else MaterialTheme.colorScheme.primary,
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Icon(Icons.Outlined.ArrowDownward, "Show them", modifier = Modifier.size(16.dp),
-                            tint = if (late > 0) extra.negative else MaterialTheme.colorScheme.primary)
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                CoinJar(
-                    "main", fill, jar.lid, rememberCoinFaces(data.settings),
-                    Modifier.fillMaxWidth(0.84f).aspectRatio(0.8f),
-                    description = "${jar.name}: ${(fill * 100).toInt()}% full",
-                )
-            }
-        }
-        item {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.rise(2)) {
                 PrimaryButton("Add funds", Modifier.weight(1f)) { feel.tap(); ui.sheet(Sheet.AddTxn(TxnType.IN)) }
                 SoftButton("Take out", Icons.Outlined.Remove, Modifier.weight(1f)) { ui.sheet(Sheet.AddTxn(TxnType.OUT)) }
@@ -148,6 +110,105 @@ fun HomeScreen(data: AppData) {
                         leading = { TxnIcon(t.type) },
                     ) { ui.sheet(Sheet.AddTxn(edit = t)) }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun JarHero(data: AppData, hidden: Boolean, onHide: () -> Unit, modifier: Modifier = Modifier) {
+    val ui = LocalUi.current
+    val cur = data.settings.currency
+    val jar = data.jar
+    val fill = if (jar.full > 0) (jar.balance / jar.full).toFloat() else 0f
+    // The cards on the right are measured first; the jar tile then gets exactly their height.
+    androidx.compose.ui.layout.Layout(
+        contents = listOf(
+            {
+                // Just the jar, as tall as the cards beside it. No card behind it.
+                Box {
+                    CoinJar(
+                        "main", fill, jar.lid, rememberCoinFaces(data.settings),
+                        Modifier.fillMaxSize(), coinsAcross = 6f,
+                        description = "${jar.name}: ${(fill * 100).toInt()}% full",
+                    )
+                    Box(Modifier.align(Alignment.BottomEnd)) { RoundIcon(Icons.Outlined.Palette, "Customize coins", size = 34.dp) { ui.go(Route.Coins) } }
+                }
+            },
+            {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    JarCard(data, fill, hidden, onHide)
+                    StreakCalendar(data)
+                }
+            },
+        ),
+        modifier = modifier.fillMaxWidth(),
+    ) { (left, right), c ->
+        val gap = 12.dp.roundToPx()
+        val lw = ((c.maxWidth - gap) * 0.4f).toInt()
+        val rw = c.maxWidth - gap - lw
+        val rp = right.map { it.measure(androidx.compose.ui.unit.Constraints(minWidth = rw, maxWidth = rw)) }
+        val h = maxOf(rp.maxOfOrNull { it.height } ?: 0, 200.dp.roundToPx())
+        val lp = left.map { it.measure(androidx.compose.ui.unit.Constraints.fixed(lw, h)) }
+        layout(c.maxWidth, h) {
+            lp.forEach { it.place(0, 0) }
+            rp.forEach { it.place(lw + gap, 0) }
+        }
+    }
+}
+
+/** The jar's card: name, balance, how full (its limit), and safe to spend on a layer of its own. */
+@Composable
+private fun JarCard(data: AppData, fill: Float, hidden: Boolean, onHide: () -> Unit) {
+    val ui = LocalUi.current
+    val cur = data.settings.currency
+    val jar = data.jar
+    val s = remember(data) { data.safeToSpend() }
+    BCard(brush = Palette.Gradient, radius = 24.dp, padding = 12.dp) {
+        CompositionLocalProvider(LocalContentColor provides Color.White, LocalOnHero provides true) {
+            Row(Modifier.pressable(scaleTo = 0.95f) { ui.sheet(Sheet.EditJar) }, verticalAlignment = Alignment.CenterVertically) {
+                Text(jar.name, style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.85f), maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(4.dp))
+                Icon(Icons.Outlined.Edit, "Edit jar", Modifier.size(14.dp), tint = Color.White.copy(alpha = 0.85f))
+            }
+            val big = if (jar.balance >= 100_000) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium
+            Box(Modifier.pressable(scaleTo = 0.97f, feedback = { it.flip() }, onClick = onHide)) {
+                if (hidden) Text("••••••", style = big, color = Color.White)
+                else MoneyText(jar.balance, cur, big, Color.White, decimals = false)
+            }
+            // The limit: how much makes the jar full. One tap to change it.
+            Column(Modifier.padding(top = 4.dp).pressable(scaleTo = 0.97f) { ui.sheet(Sheet.EditJar) }) {
+                Bar(fill, color = Color.White, height = 4.dp)
+                Text("${(fill * 100).toInt().coerceAtLeast(0)}% of ${money(jar.full, cur, false)}", style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(top = 3.dp))
+            }
+            Spacer(Modifier.height(8.dp))
+            // Safe to spend, layered on the card.
+            Column(
+                Modifier.fillMaxWidth().pressable(scaleTo = 0.97f) { ui.sheet(Sheet.SafeToSpend) }
+                    .clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.18f)).padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                when {
+                    jar.balance <= 0 && data.txns.isEmpty() ->
+                        Text("Empty. Tap Add funds to drop in your first coins.", style = MaterialTheme.typography.bodySmall, color = Color.White)
+                    s.short > 0 -> {
+                        Text("${money(s.short, cur, false)} short", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                        Text("for what's due by ${s.until.pretty()}", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f), maxLines = 1)
+                    }
+                    else -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Safe to spend ", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f))
+                            Text(money(s.safe, cur, false), style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
+                            Icon(Icons.Outlined.ChevronRight, "See why", Modifier.size(16.dp), tint = Color.White)
+                        }
+                        Text("${money(s.perDay, cur, false)}/day · to ${s.until.pretty()}", style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (s.stale && data.txns.isNotEmpty()) Text(
+                    if (s.gap == null) "May be high: no spending yet" else "May be high: ${s.gap} days not updated",
+                    style = MaterialTheme.typography.bodySmall, color = Color.White, maxLines = 2)
             }
         }
     }

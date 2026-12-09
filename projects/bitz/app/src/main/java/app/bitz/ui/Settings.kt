@@ -110,6 +110,8 @@ fun SettingsScreen(data: AppData) {
                 ToggleRow("Money alerts", "Bitzy warns you before you overspend a budget or run short before payday.", s.alertsOn) { v -> Repo.settings { it.copy(alertsOn = v) } }
                 ToggleRow("Payment reminders", "A heads-up before loans and bills are due.", s.remindersOn) { v -> Repo.settings { it.copy(remindersOn = v) } }
                 ToggleRow("Evening recap", "Around 8 pm: what you recorded today and what's safe to spend. Off by default.", s.recapOn) { v -> Repo.settings { it.copy(recapOn = v) } }
+                ToggleRow("Streak nudge", "Around 7:30 pm on a streak day, only if \"Did you do these?\" isn't done yet.", s.streakNudgeOn) { v -> Repo.settings { it.copy(streakNudgeOn = v) } }
+                ToggleRow("Payday nudge", "The morning your weekly or monthly income is due, one tap adds it to your jar.", s.paydayOn) { v -> Repo.settings { it.copy(paydayOn = v) } }
                 if (s.remindersOn) {
                     FieldLabel("Remind me before it's due")
                     ChoiceRow(listOf(1, 2, 3, 5, 7), s.remindDaysBefore, { if (it == 7) "1 week" else "$it day${if (it > 1) "s" else ""}" }) { v ->

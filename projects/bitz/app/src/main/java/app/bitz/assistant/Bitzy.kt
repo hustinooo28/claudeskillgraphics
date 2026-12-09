@@ -29,6 +29,10 @@ object Bitzy {
         data class Pay(val item: DueItem) : Action { override val label get() = "Pay from jar" }
         data class Open(val where: String, override val label: String) : Action
         data class UsePayPlan(val plan: PayPlan) : Action { override val label get() = "Use this plan" }
+        /** Changes the jar: how much makes it full, its name, its lid. */
+        data class SetJar(val full: Double? = null, val name: String? = null, val lid: LidStyle? = null, override val label: String) : Action
+        /** Turns an app setting on or off ("recap", "reminders", "alerts", "sounds", "haptics", "clinks", "screenshots"), or sets the theme. */
+        data class SetPref(val key: String, val on: Boolean, override val label: String, val theme: Int? = null) : Action
         /** Saves the income you told Bitzy about (replacing the one in your profile) and, with loans, the plan built on it. */
         data class UseIncomeAndPlan(val income: Income, val plan: PayPlan?) : Action {
             override val label get() = if (plan != null) "Use this income and plan" else "Save this income"
@@ -78,6 +82,7 @@ object Bitzy {
     fun reply(input: String, data: AppData, now: Long = today(), prev: String? = null): Reply {
         val t = fixTypos(normalize(input))
         prev?.let { followUp(t, it, data, now) }?.let { return it.withMood(it.topic.ifEmpty { prev }) }
+        change(t, data)?.let { return it.withMood("CHANGE") }
         val intent = intentOf(t, amountIn(dayRef(t, now)?.let { t.replace(it.first, " ") } ?: t),
             (if (amountIn(t) == null || markWords(t)) payableFor(t, data, now) else null) != null && markWords(t), dayRef(t, now) != null)
         return answer(t, intent, data, now).withMood(intent.name)
@@ -287,6 +292,9 @@ object Bitzy {
         "sa", "ang", "ng", "ko", "ba", "na", "po", "lang", "ako", "mo", "kung", "pa", "ka", "si", "ni", "and", "much", "more",
         "less", "too", "now", "out", "per", "each", "every", "still", "yet", "if", "but", "just", "want", "like", "know",
         "go", "use", "used", "make", "made", "one", "two", "far", "left", "many", "who", "which", "that", "then", "than",
+        // Words for changing the jar and settings: left alone, never a correction target ("fid" is still "did", not "lid").
+        "lid", "wood", "metal", "orange", "capacity", "limit", "bigger", "larger", "smaller", "rename", "coins", "coin", "recap",
+        "reminders", "alerts", "dark", "light", "mode", "sounds", "vibration", "increase", "decrease",
         "some", "same", "time", "times", "months", "weeks", "years", "well", "good", "bad", "lot", "lots", "kaya", "wala", "meron", "ito",
     )
 
@@ -507,6 +515,93 @@ object Bitzy {
         return Reply("I'm not sure I got that. Did you mean one of these?", chips = chips)
     }
 
+    // ---------- doing things: changing the jar and settings ----------
+
+    private fun nicePick(v: Double): Double = when {
+        v <= 1000 -> kotlin.math.ceil(v / 100) * 100
+        v <= 20000 -> kotlin.math.ceil(v / 1000) * 1000
+        else -> kotlin.math.ceil(v / 5000) * 5000
+    }
+
+    /**
+     * Requests to change something in the app: "increase my jar capacity to 20k", "make my jar
+     * bigger", "rename my jar to Ipon", "wood lid", "dark mode", "turn on the evening recap",
+     * "my income is 80 a day", "customize my coins". Bitzy says what it will change and the button
+     * (or "yes") does it. Null when the message isn't one of these.
+     */
+    private fun change(t: String, data: AppData): Reply? {
+        val j = data.jar
+        val asksQuestion = Regex("^(how|what|why|when|is|are|can i afford|magkano|ilan)\\b").containsMatchIn(t)
+        // The jar's size.
+        if (has(t, "jar", "garapon", "alkansya") && has(t, "capacity", "limit", "size", "full at", "bigger", "larger", "smaller", "laki", "lakihan",
+                "increase", "raise", "decrease", "lower", "reduce", "max", "maximum", "expand", "upgrade", "dagdagan", "liitan") && !asksQuestion) {
+            val n = amountIn(t)
+            val smaller = has(t, "smaller", "decrease", "lower", "reduce", "liitan", "bawasan")
+            val by = has(t, "by", "ng", "dagdag", "add", "plus", "more") && !has(t, " to ", "into", "gawing")
+            val full = when {
+                n != null && by -> if (smaller) j.full - n else j.full + n
+                n != null -> n
+                smaller -> nicePick(max(j.balance * 1.1, j.full / 2))
+                else -> nicePick(max(j.full * 2, j.balance * 1.25))
+            }
+            if (full <= 0) return Reply("A jar needs room for at least a little. Try something like \"jar limit 20000\".", topic = "CHANGE")
+            val pct = (j.balance / full * 100).toInt()
+            return Reply(
+                "Your jar fills at ${m(j.full, data)} now. I'll make it ${m(full, data)}: with ${m(j.balance, data)} inside it'll be $pct% full" +
+                    (if (j.balance > full) ", so it overflows. That's fine, it just looks full." else ".") + " Tap the button or say yes.",
+                Action.SetJar(full = full, label = "Make it ${m(full, data)}"), listOf("Make it smaller", "Customize my coins"), Mood.HAPPY, "CHANGE",
+            )
+        }
+        // The jar's name and lid.
+        Regex("\\b(?:rename|call|name)\\s+(?:my\\s+)?jar\\s+(?:to\\s+|as\\s+)?(.{1,24})$").find(t)?.let { mr ->
+            val name = mr.groupValues[1].trim().replaceFirstChar { it.uppercase() }
+            return Reply("Rename \"${j.name}\" to \"$name\"?", Action.SetJar(name = name, label = "Rename it"), topic = "CHANGE")
+        }
+        if (has(t, "lid", "takip")) LidStyle.values().firstOrNull { has(t, it.name.lowercase(), it.label.lowercase()) }?.let { lid ->
+            return Reply("A ${lid.label.lowercase()} lid for your jar?", Action.SetJar(lid = lid, label = "Use the ${lid.label.lowercase()} lid"), topic = "CHANGE")
+        }
+        // Coins.
+        if (has(t, "customize", "customise", "change", "design", "my own", "photo", "picture") && has(t, "coin", "coins", "barya"))
+            return Reply("Your coins: pick designs you've earned or make one from a photo.", Action.Open("coins", "Customize coins"), topic = "CHANGE")
+        // Theme.
+        if (has(t, "dark mode", "dark theme", "night mode")) return Reply("Switch Bitz to dark?", Action.SetPref("theme", true, "Go dark", theme = 2), topic = "CHANGE")
+        if (has(t, "light mode", "light theme")) return Reply("Switch Bitz to light?", Action.SetPref("theme", true, "Go light", theme = 1), topic = "CHANGE")
+        // Switches.
+        val on = has(t, "turn on", "enable", "switch on", "start", "i want", "send me", "buksan")
+        val off = has(t, "turn off", "disable", "switch off", "stop", "no more", "mute", "silence", "patayin", "ayoko")
+        if (on != off) {
+            val key = when {
+                has(t, "recap", "evening", "summary every") -> "recap"
+                has(t, "reminder", "reminders", "remind") -> "reminders"
+                has(t, "alert", "alerts", "warning", "warnings") -> "alerts"
+                has(t, "streak nudge", "streak reminder") -> "streak"
+                has(t, "payday", "allowance day", "income day") -> "payday"
+                has(t, "sound", "sounds", "tunog") -> "sounds"
+                has(t, "vibration", "vibrate", "haptic", "haptics") -> "haptics"
+                has(t, "clink", "clinks") -> "clinks"
+                has(t, "screenshot", "screenshots") -> "screenshots"
+                else -> null
+            }
+            if (key != null) {
+                val what = mapOf("recap" to "the evening recap", "reminders" to "payment reminders", "alerts" to "money alerts", "streak" to "streak nudges",
+                    "payday" to "payday nudges", "sounds" to "sounds", "haptics" to "vibration", "clinks" to "jar clinks", "screenshots" to "screenshot blocking")[key]!!
+                return Reply("Turn ${if (on) "on" else "off"} $what?", Action.SetPref(key, on, "Turn ${if (on) "on" else "off"}"), topic = "CHANGE")
+            }
+        }
+        // Income: "my income is 80 a day", "set my allowance to 500 a week".
+        val said = statedIncome(t)
+        if (said != null && has(t, "my income is", "set my income", "change my income", "update my income", "i earn", "i make", "my allowance is",
+                "set my allowance", "my salary is", "sahod ko", "baon ko", "kita ko") && !has(t, "how", "paano", "should", "plan", "pay", "utang", "owe")) {
+            val inc = said.income.copy(label = (data.profile?.kind ?: ProfileKind.OTHER).incomeLabel)
+            val e = said.income.payEvery()
+            if ((data.profile?.incomes?.size ?: 0) > 1)
+                return Reply("You have more than one income saved, so change this one in Settings → You.", Action.Open("profile", "Open your income"), topic = "CHANGE")
+            return Reply("Save your income as ${m(said.amount, data)} ${e.each}? Plans and Safe to spend will use it.",
+                Action.UseIncomeAndPlan(inc, null), topic = "CHANGE")
+        }
+        return null
+    }
+
     // ---------- follow-ups ----------
 
     private val planTopics = setOf(Intent.PAYPLAN.name, Intent.ANALYZE.name, Intent.OWE.name, Intent.DUE.name, Intent.TODO.name)
@@ -581,7 +676,10 @@ object Bitzy {
 
     /** Income someone states in a question: "80 pesos daily", "₱500 a week", "sahod 8000 kinsenas", "80/day, 5 days a week". */
     internal data class StatedIncome(val amount: Double, val freq: Freq, val daysPerWeek: Int?, val parts: List<String>) {
-        val weekly: Double get() = amount * freq.perWeek
+        /** "5 days a week" → Monday to Friday; "3 days a week" → Monday to Wednesday (changeable in your profile). */
+        val days: List<Int> get() = if (freq == Freq.DAILY && daysPerWeek != null && daysPerWeek in 1..6) (1..daysPerWeek).toList() else emptyList()
+        val income: Income get() = Income(label = "", amount = amount, freq = freq, days = days)
+        val weekly: Double get() = amount * income.perWeek()
     }
 
     private val daysPerWeekRx = Regex("\\b([1-7])\\s*(?:days?|araw)\\s*(?:a|per|every|each|kada|sa isang|sa)?\\s*(?:week|linggo)\\b")
@@ -608,9 +706,8 @@ object Bitzy {
             "kinsenas", "cutoff", "cut-off", "semi-monthly" -> Freq.SEMI_MONTHLY
             else -> Freq.MONTHLY
         }
-        // 6 days a week (or 3): keep it daily, averaged over the week.
-        val a = if (freq == Freq.DAILY && n != null && n != 7) amount * n / 7.0 else amount
-        return StatedIncome(a, freq, n, listOfNotNull(matched, days?.value))
+        // 6 days a week (or 3): the amount stays per allowance day; the days say when it comes.
+        return StatedIncome(amount, freq, n, listOfNotNull(matched, days?.value))
     }
 
     /** A balance stated in the question ("i have 3185 balance", "utang ko 5k"), or null. */
@@ -632,7 +729,7 @@ object Bitzy {
         val balance = statedBalance(t, said)
         val strategy = data.payPlan?.strategy ?: Strategy.AVALANCHE
         val kind = data.profile?.kind ?: ProfileKind.OTHER
-        val stated = said?.let { Income(label = kind.incomeLabel, amount = it.amount, freq = it.freq) }
+        val stated = said?.let { it.income.copy(label = kind.incomeLabel) }
         // Plan with the income they told me about; their saved records stay as they are until they say so.
         val d = if (stated != null) data.copy(profile = (data.profile ?: Profile(kind)).copy(incomes = listOf(stated))) else data
         val room = d.loanRoom(now)
@@ -721,7 +818,7 @@ object Bitzy {
         return Reply(text, action, chips.distinct())
     }
 
-    private fun sameIncome(data: AppData, i: Income) = data.profile?.incomes?.any { it.freq == i.freq && kotlin.math.abs(it.amount - i.amount) < 0.5 } == true
+    private fun sameIncome(data: AppData, i: Income) = data.profile?.incomes?.any { it.freq == i.freq && it.allowanceDays() == i.allowanceDays() && kotlin.math.abs(it.amount - i.amount) < 0.5 } == true
 
     // ---------- answers ----------
 

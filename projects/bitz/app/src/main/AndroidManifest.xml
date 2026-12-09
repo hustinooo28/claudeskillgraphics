@@ -32,7 +32,11 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- Buttons on notifications ("Nothing spent today", "Add ₱X", "I paid it"). Not reachable from other apps. -->
+        <receiver android:name=".reminders.NotifAction" android:exported="false" />
 
         <!-- Home-screen widgets -->
         <receiver android:name=".widget.BalanceWidgetReceiver" android:exported="true" android:label="@string/widget_balance_name">
@@ -42,6 +46,10 @@
         <receiver android:name=".widget.GoalWidgetReceiver" android:exported="true" android:label="@string/widget_goal_name">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_goal" />
+        </receiver>
+        <receiver android:name=".widget.QuickWidgetReceiver" android:exported="true" android:label="@string/widget_quick_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_quick" />
         </receiver>
         <service android:name="androidx.work.impl.foreground.SystemForegroundService" tools:node="remove" />
     </application>

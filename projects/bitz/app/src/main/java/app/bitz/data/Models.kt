@@ -34,7 +34,19 @@ data class Income(
     val label: String,
     val amount: Double,
     val freq: Freq = Freq.MONTHLY,
+    /** For a daily or school-day allowance: which days it comes (1 = Monday … 7 = Sunday). Empty = the usual days. */
+    val days: List<Int> = emptyList(),
 )
+
+/** The days a daily or school-day allowance comes (Mon–Fri for school days unless you chose others); empty for other incomes. */
+fun Income.allowanceDays(): Set<Int> = when (freq) {
+    Freq.DAILY -> days.filter { it in 1..7 }.toSet().ifEmpty { (1..7).toSet() }
+    Freq.SCHOOL_DAYS -> days.filter { it in 1..7 }.toSet().ifEmpty { (1..5).toSet() }
+    else -> emptySet()
+}
+
+/** How many times a week this comes in, counting the allowance days you chose. */
+fun Income.perWeek(): Double = allowanceDays().takeIf { it.isNotEmpty() }?.size?.toDouble() ?: freq.perWeek
 
 @Serializable
 data class Profile(
@@ -43,7 +55,13 @@ data class Profile(
     val incomes: List<Income> = emptyList(),
 )
 
-fun Profile.weeklyIncome(): Double = incomes.sumOf { it.amount * it.freq.perWeek }
+fun Profile.weeklyIncome(): Double = incomes.sumOf { it.amount * it.perWeek() }
+
+/** Your main income (the one that brings in the most each week). */
+fun Profile.mainIncome(): Income? = incomes.filter { it.amount > 0 }.maxByOrNull { it.amount * it.perWeek() }
+
+/** The weekdays your main allowance comes, if it comes daily or on school days; null for weekly, monthly… pay. */
+fun AppData.allowanceDays(): Set<Int>? = profile?.mainIncome()?.allowanceDays()?.takeIf { it.isNotEmpty() }
 
 // ---------- the jar ----------
 
@@ -232,6 +250,10 @@ data class Settings(
     val alertsOn: Boolean = true,
     /** Optional evening recap of today's spending. Off unless the user turns it on. */
     val recapOn: Boolean = false,
+    /** Evening nudge when today isn't logged yet and a streak would break. */
+    val streakNudgeOn: Boolean = true,
+    /** Morning nudge on the day your income usually arrives, with one tap to add it. */
+    val paydayOn: Boolean = true,
     /** Bought the optional "Support Bitz" (Play version). A thank-you only: nothing is locked without it. */
     val supporter: Boolean = false,
 )

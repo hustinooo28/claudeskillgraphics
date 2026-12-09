@@ -83,6 +83,12 @@ fun CoinsScreen(data: AppData) {
         }
         item { StreakCard(data, Modifier.padding(top = 16.dp)) }
         item {
+            SectionHeader("From one coin to cash")
+            MoneyJourney(data)
+            Text("Every day you log something (or check in with nothing spent), your streak grows: coins first, then peso bills, then a bundle of cash.",
+                style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 8.dp))
+        }
+        item {
             SectionHeader("Your coins")
             Text("Keep your streak going to earn new coins. Tap one you've earned to put it in your jar or take it out.",
                 style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(bottom = 10.dp))

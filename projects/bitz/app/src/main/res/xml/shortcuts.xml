@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the Bitz icon: straight to the thing you came for. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="add" android:enabled="true" android:icon="@drawable/shortcut_add"
+        android:shortcutShortLabel="@string/shortcut_add" android:shortcutLongLabel="@string/shortcut_add">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.bitz" android:targetClass="app.bitz.MainActivity">
+            <extra android:name="bitz_open" android:value="add" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="out" android:enabled="true" android:icon="@drawable/shortcut_minus"
+        android:shortcutShortLabel="@string/shortcut_out" android:shortcutLongLabel="@string/shortcut_out">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.bitz" android:targetClass="app.bitz.MainActivity">
+            <extra android:name="bitz_open" android:value="out" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="bitzy" android:enabled="true" android:icon="@drawable/shortcut_ask"
+        android:shortcutShortLabel="@string/shortcut_bitzy" android:shortcutLongLabel="@string/shortcut_bitzy">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.bitz" android:targetClass="app.bitz.MainActivity">
+            <extra android:name="bitz_open" android:value="bitzy" />
+        </intent>
+    </shortcut>
+</shortcuts>

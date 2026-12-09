@@ -3,6 +3,10 @@ package app.bitz.ui
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.bitz.LocalUi
@@ -56,7 +61,9 @@ fun StreakCard(data: AppData, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(14.dp))
         if (today) Text("Today counts ✓", style = MaterialTheme.typography.labelLarge, color = Color.White,
             modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.2f)).padding(horizontal = 12.dp, vertical = 7.dp))
-        else HeroPill("Nothing spent today? Check in", solid = true) { Repo.checkIn(); feel.coin(); ui.toast("Checked in. Streak kept!") }
+        else if (Streaks.restDay(data)) Text("No allowance today: your streak rests", style = MaterialTheme.typography.labelLarge, color = Color.White)
+        else if (Streaks.canCheckIn(data)) HeroPill("All done today? Keep it", solid = true) { if (Repo.checkIn()) { feel.coin(); ui.toast("All done. Streak kept!") } }
+        else HeroPill("Do today's \"Did you do these?\"", solid = true) { ui.go(Route.Home) }
     }
 }
 
@@ -112,6 +119,172 @@ fun UnlockCelebration(data: AppData) {
                 feel.coin()
                 JarSims.get("main").kick(0.5f)
                 Repo.update { d -> d.copy(settings = d.settings.copy(freshUnlocks = d.settings.freshUnlocks.drop(1))) }
+            }
+        }
+    }
+}
+
+/** The streak drawn as money: one coin, a few coins, a stack, then peso bills, then a bundle of cash. */
+@Composable
+fun MoneyStageArt(stage: MoneyStage?, modifier: Modifier = Modifier, symbol: String = "₱", faded: Boolean = false) {
+    val gold = Color(0xFFF5B533); val goldDark = Color(0xFFD9861A); val rim = Color(0xFFFFE08A)
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val art = maxWidth
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = if (faded) 0.28f else 1f }) {
+            val w = size.width; val h = size.height
+            fun coin(cx: Float, cy: Float, r: Float) {
+                drawOval(goldDark, androidx.compose.ui.geometry.Offset(cx - r, cy - r * 0.55f + r * 0.18f), androidx.compose.ui.geometry.Size(r * 2, r * 1.1f))
+                drawOval(gold, androidx.compose.ui.geometry.Offset(cx - r, cy - r * 0.55f), androidx.compose.ui.geometry.Size(r * 2, r * 1.1f))
+                drawOval(rim, androidx.compose.ui.geometry.Offset(cx - r * 0.7f, cy - r * 0.38f), androidx.compose.ui.geometry.Size(r * 1.4f, r * 0.77f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(r * 0.12f))
+            }
+            fun bill(x: Float, y: Float, bw: Float, bh: Float, c: Color, rot: Float = 0f) {
+                rotate(rot, androidx.compose.ui.geometry.Offset(x + bw / 2, y + bh / 2)) {
+                    drawRoundRect(c, androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Size(bw, bh),
+                        androidx.compose.ui.geometry.CornerRadius(bh * 0.12f))
+                    drawRoundRect(Color.White.copy(alpha = 0.55f), androidx.compose.ui.geometry.Offset(x + bh * 0.1f, y + bh * 0.1f),
+                        androidx.compose.ui.geometry.Size(bw - bh * 0.2f, bh * 0.8f), androidx.compose.ui.geometry.CornerRadius(bh * 0.08f),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(bh * 0.05f))
+                    drawCircle(Color.White.copy(alpha = 0.6f), bh * 0.24f, androidx.compose.ui.geometry.Offset(x + bw * 0.72f, y + bh / 2))
+                }
+            }
+            when (stage?.kind) {
+                null -> drawCircle(Color.Gray.copy(alpha = 0.25f), w * 0.3f, center, style = androidx.compose.ui.graphics.drawscope.Stroke(w * 0.05f))
+                MoneyStage.Kind.COIN -> coin(w / 2, h / 2, w * 0.3f)
+                MoneyStage.Kind.COINS -> { coin(w * 0.34f, h * 0.6f, w * 0.22f); coin(w * 0.66f, h * 0.62f, w * 0.22f); coin(w * 0.5f, h * 0.38f, w * 0.22f) }
+                MoneyStage.Kind.STACK -> for (i in 0 until 5) coin(w / 2, h * 0.75f - i * h * 0.11f, w * 0.3f)
+                MoneyStage.Kind.BILL -> bill(w * 0.06f, h * 0.27f, w * 0.88f, h * 0.46f, Color(stage.color), -8f)
+                MoneyStage.Kind.BUNDLE -> {
+                    bill(w * 0.06f, h * 0.36f, w * 0.88f, h * 0.42f, Color(0xFFE2B634), 8f)
+                    bill(w * 0.06f, h * 0.3f, w * 0.88f, h * 0.42f, Color(0xFF8C62C9), -4f)
+                    bill(w * 0.06f, h * 0.24f, w * 0.88f, h * 0.42f, Color(stage.color), -12f)
+                    drawRect(Color(0xFFF4E9D2), androidx.compose.ui.geometry.Offset(w * 0.42f, h * 0.2f), androidx.compose.ui.geometry.Size(w * 0.14f, h * 0.62f))
+                }
+            }
+        }
+        if (stage?.kind == MoneyStage.Kind.BILL && art >= 28.dp)
+            Text("$symbol${stage.bill}", color = Color.White, maxLines = 1, softWrap = false,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = androidx.compose.ui.unit.TextUnit(art.value * (if (stage.bill >= 100) 0.17f else 0.2f), androidx.compose.ui.unit.TextUnitType.Sp),
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                modifier = Modifier.graphicsLayer { rotationZ = -8f; alpha = if (faded) 0.4f else 1f; translationX = -art.toPx() * 0.13f })
+    }
+}
+
+/**
+ * The streak on Home, under the jar's card: this month as a calendar of dots. A coin on each day you
+ * kept it, a ring on today (tap it on a day with nothing spent), faint dots for the days ahead.
+ * The money it has grown into sits in the corner. Tap the card for the whole journey and your coins.
+ */
+@Composable
+fun StreakCalendar(data: AppData, modifier: Modifier = Modifier) {
+    val ui = LocalUi.current
+    val feel = rememberFeel()
+    val now = today()
+    val active = remember(data) { Streaks.activeDays(data) }
+    val cur = Streaks.current(data, now)
+    val done = now in active
+    val rest = Streaks.restDay(data, now)
+    val open = Streaks.canCheckIn(data, now)
+    val todo = remember(data) { data.checkOffs(now).count { it.isForToday(now) } }
+    val stage = Streaks.stage(cur)
+    val next = Streaks.nextStage(cur)
+    val symbol = data.settings.currency.trim().take(1).ifBlank { "₱" }
+    val date = java.time.LocalDate.ofEpochDay(now)
+    val first = date.withDayOfMonth(1)
+    val lead = first.dayOfWeek.value - 1
+    val len = date.lengthOfMonth()
+    BCard(modifier, onClick = { ui.go(Route.Coins) }, radius = 24.dp, padding = 12.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(if (cur == 0) "No streak yet" else "$cur-day streak", style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                Text(date.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault()),
+                    style = MaterialTheme.typography.labelSmall, color = extra.muted)
+            }
+            MoneyStageArt(stage ?: Streaks.stages.first(), Modifier.size(30.dp), symbol, faded = stage == null)
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(Modifier.fillMaxWidth()) {
+            listOf("M", "T", "W", "T", "F", "S", "S").forEach {
+                Text(it, style = MaterialTheme.typography.labelSmall, color = extra.muted, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            }
+        }
+        val rows = (lead + len + 6) / 7
+        for (r in 0 until rows) Row(Modifier.fillMaxWidth().padding(top = 1.dp)) {
+            for (c in 0 until 7) {
+                val n = r * 7 + c - lead + 1
+                Box(Modifier.weight(1f).height(15.dp), contentAlignment = Alignment.Center) {
+                    if (n in 1..len) {
+                        val day = first.toEpochDay() + n - 1
+                        when {
+                            day in active -> DayCoin(Modifier.size(13.dp))
+                            day == now -> Box(
+                                Modifier.size(13.dp).pressable(scaleTo = 0.8f) {
+                                    when {
+                                        rest -> ui.toast("No allowance today. Your streak rests.")
+                                        open && Repo.checkIn() -> { feel.coin(); ui.toast("All done. Streak kept!") }
+                                        else -> { feel.error(); ui.toast("Check off today's \"Did you do these?\" first.") }
+                                    }
+                                }
+                                    .border(2.dp, if (rest) extra.hairline else MaterialTheme.colorScheme.primary, CircleShape)
+                                    .semantics { contentDescription = if (rest) "Today: no allowance, streak rests" else "Today: tap once everything is done" },
+                            )
+                            // Days without allowance don't count either way: a dash instead of a dot.
+                            !Streaks.counts(data, day) -> Box(Modifier.size(width = 6.dp, height = 2.dp).clip(CircleShape).background(extra.hairline))
+                            day < now -> Box(Modifier.size(5.dp).clip(CircleShape).background(extra.muted.copy(alpha = 0.35f)))
+                            else -> Box(Modifier.size(4.dp).clip(CircleShape).background(extra.hairline))
+                        }
+                    }
+                }
+            }
+        }
+        Text(
+            when {
+                rest -> "No allowance today. Streak rests."
+                !done && open -> "All done today? Tap the ring."
+                !done -> "$todo to do today to keep it"
+                next != null -> "${next.days - cur} day${if (next.days - cur == 1) "" else "s"} to " +
+                    (if (next.kind == MoneyStage.Kind.BILL) "a $symbol${next.bill} bill" else next.name.lowercase())
+                else -> "You made it to a cash bundle!"
+            },
+            style = MaterialTheme.typography.bodySmall, color = if (!done && !rest) MaterialTheme.colorScheme.primary else extra.muted,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}
+
+/** A little gold coin: one day kept. */
+@Composable
+private fun DayCoin(modifier: Modifier) = androidx.compose.foundation.Canvas(modifier) {
+    val r = size.minDimension / 2
+    drawCircle(Color(0xFFD9861A), r, center.copy(y = center.y + r * 0.12f))
+    drawCircle(Color(0xFFF5B533), r * 0.94f, center)
+    drawCircle(Color(0xFFFFE08A), r * 0.6f, center, style = androidx.compose.ui.graphics.drawscope.Stroke(r * 0.16f))
+}
+
+/** Every stage from one coin to cash, the ones reached in colour. For the Coins screen. */
+@Composable
+fun MoneyJourney(data: AppData, modifier: Modifier = Modifier) {
+    val cur = Streaks.current(data)
+    val best = maxOf(cur, data.settings.bestStreak)
+    val symbol = data.settings.currency.trim().take(1).ifBlank { "₱" }
+    BCard(modifier, padding = 0.dp) {
+        Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 14.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Streaks.stages.forEach { st ->
+                val reached = st.days <= best
+                val now = Streaks.stage(cur) == st
+                Column(
+                    Modifier.width(64.dp).clip(RoundedCornerShape(18.dp)).background(if (now) extra.tint else Color.Transparent)
+                        .then(if (now) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp)) else Modifier)
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    MoneyStageArt(st, Modifier.size(48.dp), symbol, faded = !reached)
+                    Text(if (st.kind == MoneyStage.Kind.BILL) "$symbol${st.bill}" else st.name.removePrefix("A ").replaceFirstChar { it.uppercase() },
+                        style = MaterialTheme.typography.labelSmall, maxLines = 1, color = if (reached) MaterialTheme.colorScheme.onSurface else extra.muted)
+                    Text("${st.days} day${if (st.days == 1) "" else "s"}", style = MaterialTheme.typography.labelSmall,
+                        color = if (reached) MaterialTheme.colorScheme.primary else extra.muted)
+                }
             }
         }
     }

@@ -103,6 +103,35 @@ fun BitzyScreen(data: AppData) {
                 feel.success()
                 Repo.data.value.payEvery().let { e -> "Plan saved: ${money(e.of(a.plan.weekly), cur, false)} ${e.each}. It's in This week and Loans." }
             }
+            is Bitzy.Action.SetJar -> {
+                val j = Repo.data.value.jar
+                Repo.setJar(j.copy(full = a.full ?: j.full, name = a.name ?: j.name, lid = a.lid ?: j.lid))
+                feel.play(Feel.Kind.POP)
+                when {
+                    a.full != null -> "Done. Your jar now fills at ${money(a.full, cur, false)}."
+                    a.name != null -> "Done. Your jar is \"${a.name}\" now."
+                    else -> "Done. New lid on."
+                }
+            }
+            is Bitzy.Action.SetPref -> {
+                Repo.settings { st ->
+                    when (a.key) {
+                        "theme" -> st.copy(theme = a.theme ?: st.theme)
+                        "recap" -> st.copy(recapOn = a.on)
+                        "reminders" -> st.copy(remindersOn = a.on)
+                        "alerts" -> st.copy(alertsOn = a.on)
+                        "streak" -> st.copy(streakNudgeOn = a.on)
+                        "payday" -> st.copy(paydayOn = a.on)
+                        "sounds" -> st.copy(sounds = a.on)
+                        "haptics" -> st.copy(haptics = a.on)
+                        "clinks" -> st.copy(jarFeedback = a.on)
+                        "screenshots" -> st.copy(blockScreenshots = a.on)
+                        else -> st
+                    }
+                }
+                feel.select()
+                if (a.key == "theme") "Done." else "Done. It's ${if (a.on) "on" else "off"}. You can change it in Settings too."
+            }
             is Bitzy.Action.UseIncomeAndPlan -> {
                 val d = Repo.data.value
                 Repo.setProfile((d.profile ?: Profile()).copy(incomes = listOf(a.income)))
@@ -142,6 +171,9 @@ fun BitzyScreen(data: AppData) {
                     "setaside" -> ui.sheet(Sheet.EditSetAside())
                     "goals" -> ui.go(Route.Goals)
                     "addfunds" -> ui.sheet(Sheet.AddTxn(TxnType.IN))
+                    "coins" -> ui.go(Route.Coins)
+                    "jar" -> ui.sheet(Sheet.EditJar)
+                    "settings" -> ui.go(Route.Settings)
                 }
                 "Opened."
             }

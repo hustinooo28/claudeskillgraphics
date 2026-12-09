@@ -67,6 +67,14 @@ fun AppData.applyCheckOff(c: CheckOff, amount: Double = c.amount, now: Long = to
     }
 }
 
+/**
+ * Something for today: late, due today, today's part of an allowance-day goal, or this week's goal
+ * amount on the last day of the week. Until these are done, today's streak ring stays locked.
+ */
+fun CheckOff.isForToday(now: Long = today()): Boolean =
+    late || (kind != CheckOff.Kind.GOAL && (day ?: Long.MAX_VALUE) <= now) ||
+        (kind == CheckOff.Kind.GOAL && (day == now || java.time.LocalDate.ofEpochDay(now).dayOfWeek.value == 7))
+
 /** Saved into [g] since Monday. */
 fun Goal.savedThisWeek(now: Long = today()): Double {
     val start = periodRange(BudgetPeriod.WEEK, now).first
@@ -106,14 +114,28 @@ fun AppData.checkOffs(now: Long = today()): List<CheckOff> {
 
     // Goal and set-aside amounts come from the weekly plan, so Home, Plan and Bitzy agree.
     val week = periodRange(BudgetPeriod.WEEK, now).first
+    // A daily or school-day allowance: the week's amount is split over your allowance days, one part each day it comes.
+    val on = allowanceDays()
+    if (on != null && now.date().dayOfWeek.value !in on) return out
     for (line in weeklyPlan(now).lines) {
         if (line.kind != PlanLine.Kind.GOAL) continue
         val g = goals.find { it.id == line.refId } ?: continue
         val done = max(0.0, g.savedThisWeek(now))
         val target = ceil(line.weekly)
-        val left = minOf(target - done, g.target - g.saved)
-        if (left < 1) continue
+        val weekLeft = minOf(target - done, g.target - g.saved)
         val verb = if (g.isSetAside) "set aside" else "save"
+        if (on != null) {
+            val part = ceil(target / on.size)
+            val today = g.history.filter { it.epochDay == now }.sumOf { it.amount }
+            val left = minOf(part - today, weekLeft)
+            if (left < 1) continue
+            out += CheckOff("goal:${g.id}:day:$now", CheckOff.Kind.GOAL, g.id, -1, g.name, ceil(left),
+                "Did you $verb for ${g.name} today?",
+                "Today's part of ${money(target, settings.currency, false)} this week · ${money(g.target - g.saved, settings.currency, false)} to go", false, now)
+            continue
+        }
+        val left = weekLeft
+        if (left < 1) continue
         out += CheckOff("goal:${g.id}:$week", CheckOff.Kind.GOAL, g.id, -1, g.name, ceil(left),
             if (done >= 1) "Did you $verb the rest for ${g.name}?" else "Did you $verb for ${g.name}?",
             if (done >= 1) "${money(done, settings.currency, false)} in this week · ${money(target, settings.currency, false)} is this week's amount"

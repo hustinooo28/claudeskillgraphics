@@ -21,13 +21,22 @@ data class PayPlan(
 )
 
 /** How often the plan's amount is set aside, matched to how you get paid: ₱80 a day → "₱25 a day", not "₱175 a week". */
-enum class PayEvery(val perWeek: Double, val each: String, val every: String) {
-    DAY(7.0, "a day", "every day"),
-    WORKDAY(5.0, "each school or work day", "each school or work day"),
-    WEEK(1.0, "a week", "every week"),
-    TWO_WEEKS(0.5, "every 2 weeks", "every 2 weeks"),
-    PAYDAY(24.0 / 52.0, "each payday", "each payday (15th and 30th)"),
-    MONTH(12.0 / 52.0, "a month", "every month");
+data class PayEvery(val perWeek: Double, val each: String, val every: String) {
+    companion object {
+        val DAY = PayEvery(7.0, "a day", "every day")
+        val WORKDAY = PayEvery(5.0, "each school or work day", "each school or work day")
+        val WEEK = PayEvery(1.0, "a week", "every week")
+        val TWO_WEEKS = PayEvery(0.5, "every 2 weeks", "every 2 weeks")
+        val PAYDAY = PayEvery(24.0 / 52.0, "each payday", "each payday (15th and 30th)")
+        val MONTH = PayEvery(12.0 / 52.0, "a month", "every month")
+
+        /** An allowance on the days you chose: every day, school days, or e.g. 3 days a week. */
+        fun allowance(days: Set<Int>): PayEvery = when {
+            days.size >= 7 -> DAY
+            days == (1..5).toSet() -> WORKDAY
+            else -> PayEvery(days.size.toDouble(), "each allowance day", "on your ${days.size} allowance days a week")
+        }
+    }
 
     fun of(weekly: Double): Double = Math.round(weekly / perWeek * 100) / 100.0
     fun weekly(each: Double): Double = each * perWeek
@@ -51,9 +60,12 @@ fun Freq.payEvery(): PayEvery = when (this) {
     Freq.MONTHLY, Freq.VARIES -> PayEvery.MONTH
 }
 
+/** This income's rhythm, counting the allowance days you chose. */
+fun Income.payEvery(): PayEvery = allowanceDays().takeIf { it.isNotEmpty() }?.let { PayEvery.allowance(it) } ?: freq.payEvery()
+
 /** Your main income's rhythm (the one that brings in the most), or weekly without income. */
 fun AppData.payEvery(): PayEvery =
-    profile?.incomes?.filter { it.amount > 0 }?.maxByOrNull { it.amount * it.freq.perWeek }?.freq?.payEvery() ?: PayEvery.WEEK
+    profile?.mainIncome()?.payEvery() ?: PayEvery.WEEK
 
 /**
  * Money in the jar that could go to loans right now: the jar minus bills due before your next

@@ -17,6 +17,10 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.foundation.border
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.flow.first
@@ -24,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -110,6 +116,18 @@ fun MoneyText(value: Double, cur: String, style: TextStyle, color: Color = Color
 
 // ---------- surfaces ----------
 
+/**
+ * Soft depth: cards float a little above the page, the way layers stack in real life.
+ * A wide, faint shadow (tinted orange under brand cards). Off in dark mode, where shadows don't read.
+ */
+@Composable
+fun Modifier.lift(shape: androidx.compose.ui.graphics.Shape, elevation: Dp = 10.dp, glow: Color = Color.Black): Modifier {
+    if (elevation <= 0.dp || MaterialTheme.colorScheme.background.luminance() < 0.5f) return this
+    val strong = glow != Color.Black
+    return this.shadow(elevation, shape, clip = false,
+        ambientColor = glow.copy(alpha = if (strong) 0.25f else 0.05f), spotColor = glow.copy(alpha = if (strong) 0.45f else 0.14f))
+}
+
 @Composable
 fun BCard(
     modifier: Modifier = Modifier,
@@ -118,6 +136,7 @@ fun BCard(
     brush: Brush? = null,
     radius: Dp = 26.dp,
     padding: Dp = 18.dp,
+    lift: Dp = 10.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(radius)
@@ -125,6 +144,7 @@ fun BCard(
         modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.pressable(scaleTo = 0.97f, onClick = onClick) else Modifier)
+            .lift(shape, lift, glow = if (brush != null) Palette.Orange else Color.Black)
             .clip(shape)
             .then(if (brush != null) Modifier.background(brush) else Modifier.background(color))
             .padding(padding),
@@ -141,7 +161,7 @@ fun HeroCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
 @Composable
 fun RoundIcon(icon: ImageVector, desc: String?, ink: Boolean = false, size: Dp = 44.dp, onClick: () -> Unit) {
     Box(
-        Modifier.size(size).pressable(scaleTo = 0.88f, onClick = onClick).clip(CircleShape)
+        Modifier.size(size).pressable(scaleTo = 0.88f, onClick = onClick).lift(CircleShape, 6.dp).clip(CircleShape)
             .background(if (ink) extra.ink else MaterialTheme.colorScheme.surfaceContainer),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, desc, tint = if (ink) extra.onInk else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp)) }
@@ -277,7 +297,7 @@ fun ListCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
 @Composable
 fun AddTile(label: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(
-        modifier.pressable(scaleTo = 0.94f, onClick = onClick).clip(RoundedCornerShape(22.dp))
+        modifier.pressable(scaleTo = 0.94f, onClick = onClick).lift(RoundedCornerShape(22.dp), 6.dp).clip(RoundedCornerShape(22.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer).padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -305,7 +325,11 @@ private fun PillButton(text: String, bg: Color, fg: Color, modifier: Modifier, e
     val c by animateColorAsState(if (enabled) bg else bg.copy(alpha = 0.35f), label = "btn")
     Box(
         modifier.heightIn(min = 54.dp).pressable(enabled = enabled, scaleTo = 0.94f, onClick = onClick)
-            .clip(CircleShape).background(c).padding(horizontal = 22.dp, vertical = 15.dp),
+            .lift(CircleShape, if (!enabled) 0.dp else if (bg == MaterialTheme.colorScheme.primary) 12.dp else 6.dp,
+                glow = if (bg == MaterialTheme.colorScheme.primary) Palette.Orange else Color.Black)
+            .clip(CircleShape)
+            .then(if (enabled && bg == MaterialTheme.colorScheme.primary) Modifier.background(Palette.Gradient) else Modifier.background(c))
+            .padding(horizontal = 22.dp, vertical = 15.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1) }
 }
@@ -354,7 +378,8 @@ fun MorphButton(
                 .pressable(enabled = enabled && !done, scaleTo = 0.95f, feedback = {}) {
                     action(); done = true; feel.play(sound)
                 }
-                .clip(CircleShape).background(bg),
+                .lift(CircleShape, if (enabled || done) 12.dp else 0.dp, glow = Palette.Orange)
+                .clip(CircleShape).then(if (enabled || done) Modifier.background(Palette.Gradient) else Modifier.background(bg)),
             contentAlignment = Alignment.Center,
         ) {
             AnimatedContent(done, transitionSpec = {
@@ -417,6 +442,76 @@ fun <T> ChoiceRow(options: List<T>, selected: T?, label: (T) -> String, onSelect
 }
 
 // ---------- inputs ----------
+
+/**
+ * The amount as the hero of a money form: big, centred, with the currency in front. Tap to type.
+ * Under it one short line that says what will happen (or what's wrong).
+ */
+@Composable
+fun BigAmount(value: String, onChange: (String) -> Unit, cur: String, note: String, warn: Boolean = false, label: String = "How much?") {
+    val style = MaterialTheme.typography.displayMedium.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        color = MaterialTheme.colorScheme.onSurface)
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = extra.muted)
+        androidx.compose.foundation.text.BasicTextField(
+            value = value, onValueChange = { v -> onChange(v.filter { it.isDigit() || it == '.' }.take(12)) },
+            singleLine = true, textStyle = style,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+            decorationBox = { inner ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Text(cur, style = style.copy(color = extra.muted, fontSize = style.fontSize * 0.6f))
+                    Spacer(Modifier.width(4.dp))
+                    Box(Modifier.width(IntrinsicSize.Min), contentAlignment = Alignment.Center) {
+                        if (value.isEmpty()) Text("0", style = style.copy(color = extra.muted.copy(alpha = 0.5f)))
+                        inner()
+                    }
+                }
+            },
+        )
+        Text(note, style = MaterialTheme.typography.bodyMedium, color = if (warn) extra.negative else extra.muted,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+/** One-tap picks that wrap onto a second line instead of hiding off screen. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun <T> PickChips(options: List<T>, label: (T) -> String, onPick: (T) -> Unit) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { o ->
+            Text(
+                label(o), style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.pressable(scaleTo = 0.92f, feedback = { it.select() }) { onPick(o) }
+                    .lift(CircleShape, 4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+            )
+        }
+    }
+}
+
+/** Folded details as small chips ("Salary", "Today", "Note"): you see the defaults, one tap opens them. */
+@Composable
+fun DetailChips(items: List<Pair<ImageVector, String>>, open: Boolean, onToggle: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        items.forEach { (icon, text) ->
+            Row(
+                Modifier.pressable(scaleTo = 0.94f, onClick = onToggle).clip(CircleShape)
+                    .border(1.dp, extra.hairline, CircleShape).padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(icon, null, Modifier.size(15.dp), tint = extra.muted)
+                Spacer(Modifier.width(6.dp))
+                Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+            }
+        }
+        Icon(Icons.Outlined.ExpandMore, if (open) "Hide details" else "Show details", tint = extra.muted,
+            modifier = Modifier.pressable(onClick = onToggle).graphicsLayer { rotationZ = if (open) 180f else 0f })
+    }
+}
 
 @Composable
 fun Field(

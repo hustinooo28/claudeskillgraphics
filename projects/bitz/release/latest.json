@@ -1,6 +1,6 @@
 {
-  "version": "1.6.0",
+  "version": "1.7.0",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "78e9e9ff6b5e1a78e78e7d12e1137831fa5dd8ab5135e1bb2f014e97a7abfacf",
-  "notes": "Bitzy is now a little coin character that reacts as you talk, and it can analyze your money and make you a plan. Repayment plans now follow how you get paid (per day, per payday or per month), with the option to use money already in your jar. Plus a short tour, and a calmer Home."
+  "sha256": "81bfe56848be47ab7563e45b24dd6a6454a052f6f22154997f1fa9ada35fcd84",
+  "notes": "A new Home: a tall jar beside your jar card and a streak calendar. Streaks now count when you do \"Did you do these?\". Pick which days your allowance comes, and plans, Safe to spend and streaks follow those days. Simpler Add funds, Bitzy can change settings for you, notifications with one-tap actions, and a quick-actions widget."
 }

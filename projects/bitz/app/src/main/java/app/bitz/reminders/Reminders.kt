@@ -29,6 +29,9 @@ import app.bitz.data.relative
 import app.bitz.data.today
 import app.bitz.data.recap
 import app.bitz.data.upcoming
+import app.bitz.data.nextIncome
+import app.bitz.data.checkOffs
+import app.bitz.data.isForToday
 import java.time.Duration
 import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
@@ -50,7 +53,32 @@ object Reminders {
         val req = PeriodicWorkRequestBuilder<DueWorker>(12, TimeUnit.HOURS).build()
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("bitz-dues", ExistingPeriodicWorkPolicy.KEEP, req)
         scheduleRecap(ctx, ExistingWorkPolicy.KEEP)
+        scheduleDaily(ctx, "bitz-morning", 8, 5, MorningWorker::class.java, ExistingWorkPolicy.KEEP)
+        scheduleDaily(ctx, "bitz-streak", 19, 30, StreakWorker::class.java, ExistingWorkPolicy.KEEP)
     }
+
+    /** Runs [worker] once at the next [hour]:[minute]; the worker schedules its own next run. */
+    fun scheduleDaily(ctx: Context, name: String, hour: Int, minute: Int, worker: Class<out androidx.work.ListenableWorker>, policy: ExistingWorkPolicy) {
+        val now = LocalDateTime.now()
+        var at = now.toLocalDate().atTime(hour, minute)
+        if (!at.isAfter(now.plusMinutes(5))) at = at.plusDays(1)
+        val req = androidx.work.OneTimeWorkRequest.Builder(worker).setInitialDelay(Duration.between(now, at).toMinutes(), TimeUnit.MINUTES).build()
+        WorkManager.getInstance(ctx).enqueueUniqueWork(name, policy, req)
+    }
+
+    fun allowed(ctx: Context) = Build.VERSION.SDK_INT < 33 ||
+        ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    fun openApp(ctx: Context, what: String? = null, code: Int = 0): PendingIntent = PendingIntent.getActivity(
+        ctx, code, Intent(ctx, MainActivity::class.java).apply { what?.let { putExtra("bitz_open", it) } },
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    /** A notification button that does one thing without opening the app (see [NotifAction]). */
+    fun button(ctx: Context, code: Int, action: String, extras: Intent.() -> Unit = {}): PendingIntent = PendingIntent.getBroadcast(
+        ctx, code, Intent(ctx, NotifAction::class.java).setAction(action).apply(extras),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
     /** The evening recap runs once a day around 8 pm and checks the setting itself, so turning it off needs no rescheduling. */
     fun scheduleRecap(ctx: Context, policy: ExistingWorkPolicy) {
@@ -116,13 +144,18 @@ class DueWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, p
         val cur = d.settings.currency
         val total = items.sumOf { it.amount }
         val lines = items.take(6).map { "${it.title} · ${money(it.amount, cur)} · ${it.epochDay.relative()}" }
+        val first = items.first()
         val n = NotificationCompat.Builder(ctx, Reminders.CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_bitz)
             .setContentTitle("${items.size} payment${if (items.size > 1) "s" else ""} coming up · ${money(total, cur)}")
             .setContentText(lines.first())
             .setStyle(NotificationCompat.InboxStyle().also { s -> lines.forEach { s.addLine(it) } })
-            .setContentIntent(pi)
+            .setContentIntent(Reminders.openApp(ctx, "pay", 11))
             .setAutoCancel(true)
+            // The nearest one can be ticked off right here: it's recorded as paid from the jar, like ✓ on Home.
+            .addAction(0, "I paid ${first.title}", Reminders.button(ctx, 21, NotifAction.PAID) {
+                putExtra("kind", first.kind.name); putExtra("ref", first.refId); putExtra("index", first.installmentIndex); putExtra("id", 1001)
+            })
             .build()
         NotificationManagerCompat.from(ctx).notify(1001, n)
         prefs.edit().putLong("last", today()).apply()
@@ -150,5 +183,108 @@ class DueWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, p
             .build()
         NotificationManagerCompat.from(ctx).notify(1002, n)
         prefs.edit().putLong("alert-last", now).putStringSet("alert-sent", sent.map { it.second }.toSet() + "${pick.id}:$now").apply()
+    }
+}
+
+/** Morning, on the day your income usually comes (weekly or less often): one tap adds it to the jar. */
+class MorningWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val ctx = applicationContext
+        Repo.init(ctx)
+        val d = Repo.data.value
+        val now = today()
+        val prefs = ctx.getSharedPreferences("reminders", Context.MODE_PRIVATE)
+        val inc = d.nextIncome(now - 1)?.takeIf { it.day == now }
+        val freq = d.profile?.incomes?.firstOrNull { it.label == inc?.label }?.freq
+        // Daily and school-day income would mean a nudge every morning: too many. Those are left out.
+        val rare = freq != null && freq != app.bitz.data.Freq.DAILY && freq != app.bitz.data.Freq.SCHOOL_DAYS
+        val alreadyIn = d.txns.any { it.type == app.bitz.data.TxnType.IN && it.epochDay == now }
+        if (inc != null && rare && !alreadyIn && d.settings.paydayOn && d.settings.onboarded && Reminders.allowed(ctx) && prefs.getLong("payday-last", -1) != now) {
+            val cur = d.settings.currency
+            val n = NotificationCompat.Builder(ctx, Reminders.ALERTS)
+                .setSmallIcon(R.drawable.ic_stat_bitz)
+                .setContentTitle("${inc.label} day")
+                .setContentText("Did your ${inc.label.lowercase()} come in? Add it and Bitz shows what to pay and save.")
+                .setContentIntent(Reminders.openApp(ctx, "add", 12))
+                .setAutoCancel(true)
+                .addAction(0, "Add ${money(inc.amount, cur, false)}", Reminders.button(ctx, 22, NotifAction.ADD_INCOME) {
+                    putExtra("amount", inc.amount); putExtra("label", inc.label); putExtra("id", 1004)
+                })
+                .addAction(0, "Different amount", Reminders.openApp(ctx, "add", 13))
+                .build()
+            NotificationManagerCompat.from(ctx).notify(1004, n)
+            prefs.edit().putLong("payday-last", now).apply()
+        }
+        Reminders.scheduleDaily(ctx, "bitz-morning", 8, 5, MorningWorker::class.java, ExistingWorkPolicy.APPEND_OR_REPLACE)
+        return Result.success()
+    }
+}
+
+/** Evening, only when a streak would break tonight: log something, or say nothing was spent. */
+class StreakWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val ctx = applicationContext
+        Repo.init(ctx)
+        val d = Repo.data.value
+        val now = today()
+        val streak = app.bitz.data.Streaks.current(d, now)
+        val prefs = ctx.getSharedPreferences("reminders", Context.MODE_PRIVATE)
+        // Only on a streak day (an allowance day, or any day for weekly/monthly pay) that isn't done yet.
+        if (d.settings.streakNudgeOn && d.settings.onboarded && streak > 0 && !app.bitz.data.Streaks.doneToday(d, now) &&
+            app.bitz.data.Streaks.counts(d, now) && Reminders.allowed(ctx) && prefs.getLong("streak-last", -1) != now) {
+            val next = app.bitz.data.Streaks.nextStage(streak)
+            val todo = d.checkOffs(now).filter { it.isForToday(now) }
+            val more = next?.let { " ${it.days - streak} more day${if (it.days - streak == 1) "" else "s"} to ${it.name.lowercase()}." } ?: ""
+            val b = NotificationCompat.Builder(ctx, Reminders.ALERTS)
+                .setSmallIcon(R.drawable.ic_stat_bitz)
+                .setContentTitle("Keep your $streak-day streak")
+                .setContentIntent(Reminders.openApp(ctx, "home", 14))
+                .setAutoCancel(true)
+            if (todo.isEmpty()) b.setContentText("Nothing left to pay or save today. Tap All done to keep it.$more")
+                .addAction(0, "All done ✓", Reminders.button(ctx, 23, NotifAction.CHECK_IN) { putExtra("id", 1005) })
+            else b.setContentText(todo.first().question + (if (todo.size > 1) " (and ${todo.size - 1} more)" else "") + " Check it off to keep your streak.$more")
+                .addAction(0, "Open Bitz", Reminders.openApp(ctx, "home", 15))
+            val n = b.build()
+            NotificationManagerCompat.from(ctx).notify(1005, n)
+            prefs.edit().putLong("streak-last", now).apply()
+        }
+        Reminders.scheduleDaily(ctx, "bitz-streak", 19, 30, StreakWorker::class.java, ExistingWorkPolicy.APPEND_OR_REPLACE)
+        return Result.success()
+    }
+}
+
+/**
+ * Buttons on Bitz notifications. Each does exactly what its label says, the same as doing it in
+ * the app: nothing else changes, and nothing is sent anywhere.
+ */
+class NotifAction : android.content.BroadcastReceiver() {
+    companion object {
+        const val CHECK_IN = "app.bitz.CHECK_IN"
+        const val ADD_INCOME = "app.bitz.ADD_INCOME"
+        const val PAID = "app.bitz.PAID"
+    }
+
+    override fun onReceive(ctx: Context, intent: Intent) {
+        Repo.init(ctx)
+        val cur = Repo.data.value.settings.currency
+        val msg = when (intent.action) {
+            CHECK_IN -> if (Repo.checkIn()) "All done. Streak kept!" else "Something's still due today. Check it off in Bitz."
+            ADD_INCOME -> {
+                val amt = intent.getDoubleExtra("amount", 0.0).takeIf { it > 0 } ?: return
+                Repo.addTxn(app.bitz.data.Txn(epochDay = today(), amount = amt, type = app.bitz.data.TxnType.IN,
+                    category = intent.getStringExtra("label") ?: "Income", minute = app.bitz.data.nowMinute()))
+                "Added ${money(amt, cur, false)} to your jar."
+            }
+            PAID -> {
+                val ref = intent.getStringExtra("ref") ?: return
+                if (intent.getStringExtra("kind") == app.bitz.data.DueKind.BILL.name) Repo.payBill(ref, true)
+                else Repo.payInstallment(ref, intent.getIntExtra("index", -1), true)
+                "Marked paid. It's out of your jar."
+            }
+            else -> return
+        }
+        Repo.saveNow()
+        NotificationManagerCompat.from(ctx).cancel(intent.getIntExtra("id", 0))
+        android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show()
     }
 }

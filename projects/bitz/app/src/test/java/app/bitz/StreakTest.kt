@@ -6,7 +6,8 @@ import org.junit.Test
 
 class StreakTest {
     private val now = 20_000L
-    private fun txn(day: Long) = Txn(epochDay = day, amount = 10.0, type = TxnType.OUT, category = "Food")
+    // A "Did you do these?" payment (a bill marked paid). Plain spending no longer counts.
+    private fun txn(day: Long) = Txn(epochDay = day, amount = 10.0, type = TxnType.OUT, category = "Bills", ref = "bill:b")
 
     @Test fun countsConsecutiveDaysAndForgivesTodayUntilItEnds() {
         val d = AppData(schema = 2, txns = listOf(txn(now - 1), txn(now - 2), txn(now - 3), txn(now - 5)))
