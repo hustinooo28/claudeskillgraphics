@@ -6,14 +6,73 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-/** The loan payment plan you chose: a steady amount every week, and which loan gets any extra. */
+/**
+ * The loan payment plan you chose: a steady amount (stored per week, shown per day or per payday
+ * to match how you get paid), and which loan gets any extra.
+ */
 @Serializable
 data class PayPlan(
     val weekly: Double,
     val strategy: Strategy = Strategy.AVALANCHE,
     /** "Done by" you asked for, if any. */
     val targetEpochDay: Long? = null,
+    /** The plan also counted on money already in the jar for the first payments. */
+    val useJar: Boolean = false,
 )
+
+/** How often the plan's amount is set aside, matched to how you get paid: ₱80 a day → "₱25 a day", not "₱175 a week". */
+enum class PayEvery(val perWeek: Double, val each: String, val every: String) {
+    DAY(7.0, "a day", "every day"),
+    WORKDAY(5.0, "each school or work day", "each school or work day"),
+    WEEK(1.0, "a week", "every week"),
+    TWO_WEEKS(0.5, "every 2 weeks", "every 2 weeks"),
+    PAYDAY(24.0 / 52.0, "each payday", "each payday (15th and 30th)"),
+    MONTH(12.0 / 52.0, "a month", "every month");
+
+    fun of(weekly: Double): Double = Math.round(weekly / perWeek * 100) / 100.0
+    fun weekly(each: Double): Double = each * perWeek
+
+    /** A round amount per day or payday (₱25, ₱150, ₱1,250), given back as a weekly amount. */
+    fun round(weekly: Double, up: Boolean): Double {
+        val v = of(weekly)
+        if (v <= 0) return 0.0
+        val step = when { v < 100 -> 5.0; v < 500 -> 10.0; v < 5000 -> 50.0; else -> 100.0 }
+        val r = (if (up) ceil(v / step - 1e-9) else floor(v / step + 1e-9)) * step
+        return weekly(r)
+    }
+}
+
+fun Freq.payEvery(): PayEvery = when (this) {
+    Freq.DAILY -> PayEvery.DAY
+    Freq.SCHOOL_DAYS -> PayEvery.WORKDAY
+    Freq.WEEKLY -> PayEvery.WEEK
+    Freq.BIWEEKLY -> PayEvery.TWO_WEEKS
+    Freq.SEMI_MONTHLY -> PayEvery.PAYDAY
+    Freq.MONTHLY, Freq.VARIES -> PayEvery.MONTH
+}
+
+/** Your main income's rhythm (the one that brings in the most), or weekly without income. */
+fun AppData.payEvery(): PayEvery =
+    profile?.incomes?.filter { it.amount > 0 }?.maxByOrNull { it.amount * it.freq.perWeek }?.freq?.payEvery() ?: PayEvery.WEEK
+
+/**
+ * Money in the jar that could go to loans right now: the jar minus bills due before your next
+ * income and what daily needs take until then. Set-asides already left the jar, so they're safe.
+ */
+fun AppData.jarForLoans(now: Long = today()): Double {
+    val next = nextIncome(now)?.day?.coerceIn(now + 1, now + 31) ?: (now + 7)
+    val perDay = (loanRoom(now)?.living ?: recentWeeklySpending(now) ?: 0.0) / 7.0
+    val billsSoon = bills.sumOf { b -> b.occurrencesUntil(next).size * b.amount }
+    return max(0.0, jar.balance - billsSoon - perDay * (next - now))
+}
+
+/** The earliest installments (overdue first) that [budget] covers in full, in due-date order. */
+fun payNowFrom(dues: List<OpenDue>, budget: Double): List<OpenDue> {
+    var left = budget
+    val out = ArrayList<OpenDue>()
+    for (d in dues.sortedBy { it.day }) { if (d.amount > left + 0.005) break; left -= d.amount; out += d }
+    return out
+}
 
 /** One unpaid installment. */
 data class OpenDue(val debtId: String, val name: String, val index: Int, val amount: Double, val day: Long, val rate: Double)
@@ -58,9 +117,16 @@ data class PayAdvice(
     val sim: PaySim,
     val minimum: Double,
     val room: Room?,
+    /** Income alone can keep every remaining due date. False means: honest about it, never an impossible amount. */
     val fits: Boolean,
     val text: String,
-)
+    val every: PayEvery = PayEvery.WEEK,
+    /** Paid from the jar right away (when the plan uses the jar). */
+    val payNow: List<OpenDue> = emptyList(),
+) {
+    val each: Double get() = every.of(weekly)
+    val payNowTotal: Double get() = payNow.sumOf { it.amount }
+}
 
 fun AppData.openDues(): List<OpenDue> = debts.filter { !it.isCleared() }.flatMap { d ->
     val rate = d.effectiveMonthlyRatePct()
@@ -86,11 +152,12 @@ fun minimumWeekly(dues: List<OpenDue>, now: Long, target: Long? = null): Double 
  * due. Whatever the fund holds beyond what future dues need gets used to pay the next
  * installments of the [strategy]'s priority loan early.
  */
-fun simulatePayPlan(dues: List<OpenDue>, weekly: Double, strategy: Strategy, now: Long, maxWeeks: Int = 520): PaySim {
+fun simulatePayPlan(dues: List<OpenDue>, weekly: Double, strategy: Strategy, now: Long, maxWeeks: Int = 520, startFund: Double = 0.0): PaySim {
+    if (dues.isEmpty()) return PaySim(weekly, emptyList(), now, 0, 0.0, emptyMap())
     val left = dues.sortedBy { it.day }.toMutableList()
     val weeks = ArrayList<PayWeek>()
     val debtDone = HashMap<String, Long>()
-    var fund = 0.0
+    var fund = startFund
     var lateCount = 0
     val lateSeen = HashSet<Pair<String, Int>>()
     var doneDay: Long? = null
@@ -164,75 +231,104 @@ private fun nice(v: Double): Double = when {
     else -> ceil(v / 100) * 100
 }
 
-/** Three sensible weekly amounts: the gentlest that never misses a due date, the fastest that still leaves room to live, and the middle. */
+/** Three sensible amounts: the gentlest that never misses a due date, the fastest that still leaves room to live, and the middle. Weekly, rounded per day or payday. */
 data class PayPresets(val gentle: Double, val balanced: Double, val fastest: Double)
 
-fun AppData.payPresets(now: Long = today()): PayPresets {
-    val dues = openDues()
-    val min = nice(minimumWeekly(dues, now))
-    val cap = loanRoom(now)?.cap?.let { floor(it / 10) * 10 } ?: (min * 2)
+fun AppData.payPresets(now: Long = today(), dues: List<OpenDue> = openDues()): PayPresets {
+    val e = payEvery()
+    val min = e.round(minimumWeekly(dues, now), up = true)
+    val cap = loanRoom(now)?.cap?.let { e.round(it, up = false) } ?: (min * 2)
     val fast = max(min, cap)
-    return PayPresets(min, nice((min + fast) / 2).coerceIn(min, fast), fast)
+    return PayPresets(min, e.round((min + fast) / 2, up = true).coerceIn(min, fast), fast)
 }
 
 /**
- * Bitzy's optimizer: the steadiest weekly amount that clears your loans by [target] (or, with no
- * target, as fast as is comfortable) without missing a due date and without eating into
- * what you need to live on. If the target can't be met comfortably, it says so and gives the
- * earliest date that is.
+ * Bitzy's optimizer, built around your income: the steadiest amount per day (or per payday) that
+ * clears your loans by [target] (or, with no target, as fast as is comfortable) without eating
+ * into what you need to live on.
+ *
+ * - [useJar]: pay the earliest installments now from money already in the jar (only what isn't
+ *   needed until your next income), and plan the rest from income.
+ * - If your income can't keep every due date, it never asks for an impossible amount: it says so,
+ *   suggests the most that fits, and points to the lender.
  */
-fun AppData.optimizePayPlan(target: Long?, strategy: Strategy = Strategy.AVALANCHE, now: Long = today()): PayAdvice? {
-    val dues = openDues()
-    if (dues.isEmpty()) return null
+fun AppData.optimizePayPlan(target: Long?, strategy: Strategy = Strategy.AVALANCHE, now: Long = today(), useJar: Boolean = false): PayAdvice? {
+    val all = openDues()
+    if (all.isEmpty()) return null
+    val e = payEvery()
     val m = { v: Double -> money(v, "₱", false) }
+    val per = { w: Double -> "${m(e.of(w))} ${e.each}" }
+    val payNow = if (useJar) payNowFrom(all, jarForLoans(now)) else emptyList()
+    val dues = all - payNow.toSet()
+    val jarPart = if (payNow.isEmpty()) "" else "Pay ${m(payNow.sumOf { it.amount })} now from your jar " +
+        "(${payNow.size} installment${if (payNow.size == 1) "" else "s"}${if (payNow.any { it.day < now }) ", late ones first" else ""}). "
+    val lateNow = dues.count { it.day < now }
+
+    if (dues.isEmpty()) {
+        val sim = simulatePayPlan(dues, 0.0, strategy, now)
+        return PayAdvice(0.0, sim, 0.0, loanRoom(now), true,
+            "Your jar covers everything that's left: pay ${m(payNow.sumOf { it.amount })} and you're loan-free, with enough kept for daily needs until your next income.",
+            e, payNow)
+    }
     val room = loanRoom(now)
-    val min = nice(minimumWeekly(dues, now))
+    val min = e.round(minimumWeekly(dues, now), up = true)
     val scheduledEnd = dues.maxOf { it.day }
 
     if (room == null) {
-        val w = if (target != null) nice(minimumWeekly(dues, now, target)) else min
+        val w = if (target != null) e.round(minimumWeekly(dues, now, target), up = true) else min
         val sim = simulatePayPlan(dues, w, strategy, now)
         return PayAdvice(w, sim, min, null, true,
-            "Setting aside ${m(w)} a week pays every installment on time" +
+            jarPart + "Setting aside ${per(w)} pays every installment on time" +
                 (sim.doneDay?.let { ", all done by ${it.pretty()}" } ?: "") +
-                ". Add your income and I can check it leaves you enough to live on.")
+                ". Add your income and I'll match it to how often you get paid and check it leaves you enough to live on.", e, payNow)
     }
-    val cap = floor(room.cap / 10) * 10
-    val left = { w: Double -> room.income - room.bills - w }
+    val cap = e.round(room.cap, up = false)
+    val left = { w: Double -> per(max(0.0, room.income - room.bills - w)) }
 
     if (cap + 0.5 < min) {
-        val sim = simulatePayPlan(dues, min, strategy, now)
-        return PayAdvice(min, sim, min, room, false,
-            "Heads up: just keeping up with your installments takes ${m(min)} a week, but after daily needs and bills you have about ${m(room.cap)}. " +
-                "Pausing flexible goals helps. If it's still short, ask your lender early about restructuring: it's easier before a payment is missed.")
+        // Income can't keep every due date. Never ask for the impossible: the most that fits, honestly.
+        val floorW = e.round(room.income * 0.10, up = false)
+        val w = max(cap, floorW)
+        val sim = simulatePayPlan(dues, w, strategy, now)
+        val jarHint = if (!useJar && jarForLoans(now) >= (dues.minOfOrNull { it.amount } ?: Double.MAX_VALUE))
+            " You also have ${m(jarForLoans(now))} in your jar you could use now: pick \"Jar now + income\" to see the difference." else ""
+        return PayAdvice(w, sim, min, room, false,
+            jarPart + "You earn about ${per(room.income)}. After food, fare and bills, about ${per(w)} can go to loans" +
+                (if (w > cap + 0.5) " (that means spending a little less day to day)" else "") + ". " +
+                (if (lateNow > 0) "$lateNow installment${if (lateNow == 1) " is" else "s are"} already late, so " else "") +
+                "that isn't enough to keep every due date" +
+                (sim.doneDay?.let { ", but it clears everything by ${it.pretty()}" } ?: "") + ". " +
+                "Pay the oldest one first, and ask your lender early about a payment arrangement: it's easier before more fees pile up." + jarHint,
+            e, payNow)
     }
 
-    val want = if (target != null) nice(minimumWeekly(dues, now, target)) else null
+    val want = if (target != null) e.round(minimumWeekly(dues, now, target), up = true) else null
     return when {
         want != null && want <= cap -> {
             val sim = simulatePayPlan(dues, want, strategy, now)
             PayAdvice(want, sim, min, room, true,
-                "${m(want)} a week clears everything by ${(sim.doneDay ?: target!!).pretty()} without missing a due date. " +
-                    "You'd still have about ${m(left(want))} a week for food, transport and the rest.")
+                jarPart + "${per(want)} clears everything by ${(sim.doneDay ?: target!!).pretty()} without missing a due date. " +
+                    "You'd still have about ${left(want)} for food, transport and the rest.", e, payNow)
         }
         want != null -> {
             val sim = simulatePayPlan(dues, cap, strategy, now)
             val weeksLater = sim.doneDay?.let { ((it - target!!) / 7).coerceAtLeast(1) }
             PayAdvice(cap, sim, min, room, true,
-                "Finishing by ${target!!.pretty()} needs ${m(want)} a week, which would leave only ${m(left(want).coerceAtLeast(0.0))} to live on. " +
-                    "${m(cap)} a week is the most that still keeps ${m(room.living)} for daily needs" +
-                    (sim.doneDay?.let { ": you'd be done by ${it.pretty()}" + (weeksLater?.let { w -> ", about $w week${if (w == 1L) "" else "s"} later" } ?: "") } ?: "") + ".")
+                jarPart + "Finishing by ${target!!.pretty()} needs ${per(want)}, which would leave only ${left(want)} to live on. " +
+                    "${per(cap)} is the most that still keeps ${per(room.living)} for daily needs" +
+                    (sim.doneDay?.let { ": you'd be done by ${it.pretty()}" + (weeksLater?.let { w -> ", about $w week${if (w == 1L) "" else "s"} later" } ?: "") } ?: "") + ".",
+                e, payNow)
         }
         else -> {
             // No date: the middle road. Faster than the schedule, but with breathing room.
-            val w = nice((min + cap) / 2).coerceIn(min, cap)
+            val w = e.round((min + cap) / 2, up = true).coerceIn(min, cap)
             val sim = simulatePayPlan(dues, w, strategy, now)
             val saved = sim.doneDay?.let { ((scheduledEnd - it) / 7).coerceAtLeast(0) } ?: 0
             PayAdvice(w, sim, min, room, true,
-                "${m(w)} a week is a comfortable middle: every due date is covered" +
+                jarPart + "${per(w)} is a comfortable middle: every due date is covered" +
                     (sim.doneDay?.let { ", you're done by ${it.pretty()}" } ?: "") +
                     (if (saved > 0) " ($saved weeks ahead of schedule)" else "") +
-                    ", and about ${m(left(w))} a week stays free for daily life.")
+                    ", and about ${left(w)} stays free for daily life.", e, payNow)
         }
     }
 }
@@ -241,5 +337,6 @@ fun AppData.optimizePayPlan(target: Long?, strategy: Strategy = Strategy.AVALANC
 fun AppData.activePaySim(now: Long = today()): PaySim? {
     val p = payPlan ?: return null
     val dues = openDues().takeIf { it.isNotEmpty() } ?: return null
-    return simulatePayPlan(dues, p.weekly, p.strategy, now)
+    // A plan that counts on the jar: the jar money not needed until your next income starts the fund.
+    return simulatePayPlan(dues, p.weekly, p.strategy, now, startFund = if (p.useJar) jarForLoans(now) else 0.0)
 }

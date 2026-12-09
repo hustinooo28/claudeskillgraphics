@@ -147,6 +147,10 @@ fun SettingsScreen(data: AppData) {
                 ListRow("Activity log", "${data.audit.size} events · exports, restores, erase", leading = { IconBadge(Icons.Outlined.History) }) { showLog = true }
                 Hairline()
                 ListRow("How Bitz handles your data", "English & Filipino", leading = { IconBadge(Icons.Outlined.Policy) }) { showPrivacy = true }
+                Hairline()
+                ListRow("Show the tour again", "A quick look at what Bitz does", leading = { IconBadge(Icons.Outlined.Info) }) {
+                    Repo.settings { it.copy(tutorialSeen = false) }
+                }
             }
             Text("No account and no sign-in. Your data is encrypted on this phone and never sent anywhere. " +
                 if (app.bitz.BuildConfig.SELF_UPDATE) "Bitz only goes online to check GitHub for updates." else "Bitz doesn't go online at all.",

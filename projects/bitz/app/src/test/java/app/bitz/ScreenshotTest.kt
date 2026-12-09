@@ -57,7 +57,7 @@ class ScreenshotTest {
             Goal(name = "Beach trip", target = 15000.0, saved = 11200.0, deadlineEpochDay = addMonths(t, 3), createdEpochDay = t - 60,
                 label = "Travel", history = listOf(Deposit(t - 7, 800.0))),
         ),
-        settings = Settings(onboarded = true, bestStreak = 9, unlocked = listOf("star", "heart"), designsOn = listOf("star", "heart")),
+        settings = Settings(onboarded = true, tutorialSeen = true, bestStreak = 9, unlocked = listOf("star", "heart"), designsOn = listOf("star", "heart")),
     )
 
     private val ui = Ui(go = {}, back = {}, sheet = {}, toast = {})
@@ -92,6 +92,22 @@ class ScreenshotTest {
         }
         shot("08-bitzy") { BitzyScreen(sample) }
     }
+    @Test fun bitzyMoods() = shot("32-bitzy-moods") {
+        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(16.dp)) {
+            app.bitz.assistant.Bitzy.Mood.values().toList().chunked(3).forEach { row ->
+                androidx.compose.foundation.layout.Row {
+                    row.forEach { m ->
+                        androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                            modifier = androidx.compose.ui.Modifier.padding(8.dp)) {
+                            BitzyCharacter(m, 96.dp)
+                            androidx.compose.material3.Text(m.name.lowercase(), style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Test fun flip() = shot("10-coin-toss") { LaunchFlip {} }
     @Test fun settings() = shot("09-settings", dark = true) { SettingsScreen(sample) }
     @Test fun unlock() = shot("15-coin-unlocked") {
@@ -134,6 +150,7 @@ class ScreenshotTest {
     @Test fun widgetGoalWide() = widgetShot("14-widget-goal-wide", app.bitz.widget.GoalWidget(), 300, 150)
 
     @Test fun welcome() = shot("00-welcome") { Welcome() }
+    @Test fun tour() = shot("00a-tour") { Tutorial {} }
 
     private fun wizard(name: String, step: Int) = shot(name) {
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) {

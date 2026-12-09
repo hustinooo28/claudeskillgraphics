@@ -189,11 +189,12 @@ fun PayPlanCard(data: AppData, modifier: Modifier = Modifier) {
             Column(Modifier.weight(1f)) {
                 if (sim == null) {
                     Text("Make a repayment plan", style = MaterialTheme.typography.titleSmall)
-                    Text("Pick a weekly budget or a finish date. Bitzy fits it to your income so you're never short.",
+                    Text("Pick a finish date. Bitzy fits it to how much and how often you earn.",
                         style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 } else {
                     Eyebrow("Your repayment plan")
-                    Text("${money(sim.weekly, cur, false)} a week", style = MaterialTheme.typography.titleSmall)
+                    val every = data.payEvery()
+                    Text("${money(every.of(sim.weekly), cur, false)} ${every.each}", style = MaterialTheme.typography.titleSmall)
                     Text(sim.doneDay?.let { "All loans done by ${it.pretty()}" } ?: "Not enough to finish. Tap to adjust.",
                         style = MaterialTheme.typography.bodySmall, color = if (sim.lateCount > 0 || sim.doneDay == null) extra.negative else extra.muted)
                 }

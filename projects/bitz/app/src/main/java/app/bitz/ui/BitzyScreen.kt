@@ -37,7 +37,8 @@ import kotlinx.coroutines.launch
 
 /** One chat line. Kept in memory only: the conversation is never saved or sent anywhere. */
 data class ChatLine(val id: Long, val fromUser: Boolean, val text: String, val action: Bitzy.Action? = null,
-                    val chips: List<String> = emptyList(), val done: String? = null)
+                    val chips: List<String> = emptyList(), val done: String? = null,
+                    val mood: Bitzy.Mood = Bitzy.Mood.IDLE, val topic: String = "")
 
 object BitzyChat {
     val lines = mutableStateListOf<ChatLine>()
@@ -53,31 +54,20 @@ fun BitzyScreen(data: AppData) {
     val list = rememberLazyListState()
     var input by remember { mutableStateOf("") }
     var typing by remember { mutableStateOf(false) }
+    // The character's reaction to the latest thing that happened; it settles back to idle after a while.
+    var react by remember { mutableStateOf(Bitzy.Mood.IDLE) }
+    LaunchedEffect(react) { if (react != Bitzy.Mood.IDLE) { delay(4500); react = Bitzy.Mood.IDLE } }
     val lines = BitzyChat.lines
 
     LaunchedEffect(Unit) {
         if (lines.isEmpty()) {
             val hello = Bitzy.reply("hi", data)
-            lines += ChatLine(BitzyChat.id(), false, hello.text, chips = hello.chips)
+            lines += ChatLine(BitzyChat.id(), false, hello.text, chips = hello.chips, mood = Bitzy.Mood.HAPPY)
             lines += ChatLine(BitzyChat.id(), false, Bitzy.insight(data))
+            react = Bitzy.Mood.HAPPY
         }
     }
     LaunchedEffect(lines.size, typing) { if (lines.isNotEmpty()) list.animateScrollToItem(lines.size + if (typing) 1 else 0) }
-
-    fun send(text: String) {
-        val q = text.trim(); if (q.isEmpty()) return
-        input = ""
-        feel.tap()
-        lines += ChatLine(BitzyChat.id(), true, q)
-        scope.launch {
-            typing = true
-            delay(if (Motion.entrance) 420 else 0)
-            val r = Bitzy.reply(q, Repo.data.value)
-            typing = false
-            lines += ChatLine(BitzyChat.id(), false, r.text, r.action, r.chips)
-            feel.select()
-        }
-    }
 
     fun run(line: ChatLine) {
         val a = line.action ?: return
@@ -111,7 +101,16 @@ fun BitzyScreen(data: AppData) {
             is Bitzy.Action.UsePayPlan -> {
                 Repo.setPayPlan(a.plan)
                 feel.success()
-                "Plan saved: ${money(a.plan.weekly, cur, false)} a week. It's in This week and Loans."
+                Repo.data.value.payEvery().let { e -> "Plan saved: ${money(e.of(a.plan.weekly), cur, false)} ${e.each}. It's in This week and Loans." }
+            }
+            is Bitzy.Action.UseIncomeAndPlan -> {
+                val d = Repo.data.value
+                Repo.setProfile((d.profile ?: Profile()).copy(incomes = listOf(a.income)))
+                a.plan?.let { Repo.setPayPlan(it) }
+                feel.success()
+                val e = a.income.freq.payEvery()
+                "Saved: you earn ${money(a.income.amount, cur, false)} ${e.each}." +
+                    (a.plan?.let { " Plan: ${money(e.of(it.weekly), cur, false)} ${e.each} for loans. It's in This week and Loans." } ?: "")
             }
             is Bitzy.Action.Check -> {
                 val c = a.item
@@ -148,6 +147,11 @@ fun BitzyScreen(data: AppData) {
             }
         }
         if (idx >= 0) lines[idx] = line.copy(done = done)
+        react = when {
+            done.startsWith("Your jar has") || done.startsWith("That one's") -> Bitzy.Mood.WORRIED
+            a is Bitzy.Action.Open -> Bitzy.Mood.IDLE
+            else -> Bitzy.Mood.CELEBRATE
+        }
         // Money just came in: go straight on to paying and saving with it.
         if (a is Bitzy.Action.AddTxn && a.type == TxnType.IN && Repo.data.value.checkOffs().isNotEmpty()) {
             val next = Bitzy.reply("is there something i should pay", Repo.data.value)
@@ -155,14 +159,47 @@ fun BitzyScreen(data: AppData) {
         }
     }
 
+    fun send(text: String) {
+        val q = text.trim(); if (q.isEmpty()) return
+        input = ""
+        feel.tap()
+        lines += ChatLine(BitzyChat.id(), true, q)
+        // "Yes" / "sige" / "do it" right after a suggestion: do the suggested thing.
+        val last = lines.dropLast(1).lastOrNull { !it.fromUser }
+        if (last?.action != null && last.done == null && Bitzy.isYes(q)) { run(last); return }
+        scope.launch {
+            typing = true
+            val r = Bitzy.reply(q, Repo.data.value, prev = last?.topic?.takeIf { it.isNotEmpty() })
+            // A moment to "think": longer answers take a little longer, never more than about a second.
+            delay(if (Motion.entrance) 380L + minOf(700, r.text.length * 3).toLong() else 0)
+            typing = false
+            lines += ChatLine(BitzyChat.id(), false, r.text, r.action, r.chips, mood = r.mood, topic = r.topic)
+            react = r.mood
+            if (r.mood == Bitzy.Mood.WORRIED) feel.tap() else feel.select()
+        }
+    }
+
     Column(Modifier.fillMaxSize().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 20.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = ui.back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") }
-            BitzyAvatar(36.dp)
-            Spacer(Modifier.width(10.dp))
+            val mood = when {
+                typing -> Bitzy.Mood.THINKING
+                react != Bitzy.Mood.IDLE -> react
+                input.isNotBlank() -> Bitzy.Mood.LISTENING
+                else -> Bitzy.Mood.IDLE
+            }
+            BitzyCharacter(mood, 64.dp, onTap = { feel.play(Feel.Kind.POP) })
+            Spacer(Modifier.width(6.dp))
             Column(Modifier.weight(1f)) {
                 Text("Bitzy", style = MaterialTheme.typography.titleMedium)
-                Text("Runs on your phone", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                Text(
+                    when (mood) {
+                        Bitzy.Mood.THINKING -> "Thinking…"
+                        Bitzy.Mood.LISTENING -> "Listening…"
+                        else -> "Your money buddy · runs on your phone"
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = extra.muted,
+                )
             }
             if (lines.size > 2) TextButton(onClick = { lines.clear(); BitzyChat.lines.clear() }) { Text("Clear") }
         }
@@ -195,10 +232,8 @@ fun BitzyScreen(data: AppData) {
 }
 
 @Composable
-fun BitzyAvatar(size: androidx.compose.ui.unit.Dp) {
-    Box(Modifier.size(size).clip(CircleShape).background(Palette.Gradient), contentAlignment = Alignment.Center) {
-        Icon(Icons.Outlined.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(size * 0.55f))
-    }
+fun BitzyAvatar(size: androidx.compose.ui.unit.Dp, mood: Bitzy.Mood = Bitzy.Mood.IDLE) {
+    BitzyCharacter(mood, size, still = true)
 }
 
 @Composable
@@ -212,21 +247,24 @@ private fun SuggestionChip(text: String, onClick: () -> Unit) {
 private fun Bubble(l: ChatLine, latest: Boolean, onAction: () -> Unit, onChip: (String) -> Unit) {
     val appear = remember { Animatable(if (Motion.entrance) 0f else 1f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 500f)) }
+    // Bitzy's newest answer types itself out; everything else shows at once.
+    val reveal = remember { Animatable(if (Motion.entrance && latest && !l.fromUser) 0f else 1f) }
+    LaunchedEffect(Unit) { reveal.animateTo(1f, tween(minOf(1400, 200 + l.text.length * 12), easing = LinearEasing)) }
     Row(
         Modifier.fillMaxWidth().graphicsLayer { alpha = appear.value; translationY = (1 - appear.value) * 16.dp.toPx() },
         horizontalArrangement = if (l.fromUser) Arrangement.End else Arrangement.Start,
     ) {
-        if (!l.fromUser) { BitzyAvatar(28.dp); Spacer(Modifier.width(8.dp)) }
+        if (!l.fromUser) { BitzyAvatar(28.dp, l.mood); Spacer(Modifier.width(8.dp)) }
         Column(Modifier.widthIn(max = 300.dp), horizontalAlignment = if (l.fromUser) Alignment.End else Alignment.Start) {
             Text(
-                l.text, style = MaterialTheme.typography.bodyMedium,
+                if (reveal.value >= 1f) l.text else l.text.take((l.text.length * reveal.value).toInt()), style = MaterialTheme.typography.bodyMedium,
                 color = if (l.fromUser) Color.White else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.clip(RoundedCornerShape(20.dp, 20.dp, if (l.fromUser) 6.dp else 20.dp, if (l.fromUser) 20.dp else 6.dp))
                     .background(if (l.fromUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             )
             val a = l.action
-            if (a != null) {
+            if (a != null && reveal.value >= 1f) {
                 Spacer(Modifier.height(6.dp))
                 if (l.done != null) Text("✓ ${l.done}", style = MaterialTheme.typography.bodySmall, color = extra.positive)
                 else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -235,7 +273,7 @@ private fun Bubble(l: ChatLine, latest: Boolean, onAction: () -> Unit, onChip: (
                             .background(Palette.Gradient).padding(horizontal = 16.dp, vertical = 9.dp))
                 }
             }
-            if (latest && l.chips.isNotEmpty()) {
+            if (latest && l.chips.isNotEmpty() && reveal.value >= 1f) {
                 Spacer(Modifier.height(6.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { l.chips.take(4).forEach { SuggestionChip(it) { onChip(it) } } }
             }
@@ -247,7 +285,7 @@ private fun Bubble(l: ChatLine, latest: Boolean, onAction: () -> Unit, onChip: (
 private fun TypingBubble() {
     val t = rememberInfiniteTransition(label = "typing")
     Row(verticalAlignment = Alignment.CenterVertically) {
-        BitzyAvatar(28.dp); Spacer(Modifier.width(8.dp))
+        BitzyAvatar(28.dp, Bitzy.Mood.THINKING); Spacer(Modifier.width(8.dp))
         Row(Modifier.clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 16.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             repeat(3) { i ->

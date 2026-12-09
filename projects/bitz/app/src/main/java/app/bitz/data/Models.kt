@@ -200,6 +200,8 @@ data class Settings(
     val remindDaysBefore: Int = 3,
     val theme: Int = 0, // 0 system, 1 light, 2 dark
     val onboarded: Boolean = false,
+    /** The short first-launch tour has been seen (or skipped). Settings can show it again. */
+    val tutorialSeen: Boolean = false,
     val sounds: Boolean = true,
     val haptics: Boolean = true,
     /** FLAG_SECURE: blocks screenshots and screen recording. */

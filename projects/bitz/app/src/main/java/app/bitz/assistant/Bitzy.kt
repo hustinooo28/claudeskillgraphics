@@ -29,13 +29,25 @@ object Bitzy {
         data class Pay(val item: DueItem) : Action { override val label get() = "Pay from jar" }
         data class Open(val where: String, override val label: String) : Action
         data class UsePayPlan(val plan: PayPlan) : Action { override val label get() = "Use this plan" }
+        /** Saves the income you told Bitzy about (replacing the one in your profile) and, with loans, the plan built on it. */
+        data class UseIncomeAndPlan(val income: Income, val plan: PayPlan?) : Action {
+            override val label get() = if (plan != null) "Use this income and plan" else "Save this income"
+        }
         /** Same as ticking it on Home: pays the loan/bill or fills the goal from the jar. */
         data class Check(val item: CheckOff) : Action {
             override val label get() = if (item.kind == CheckOff.Kind.GOAL) "Yes, I saved it" else "Yes, I paid it"
         }
     }
 
-    data class Reply(val text: String, val action: Action? = null, val chips: List<String> = emptyList())
+    /** How Bitzy feels about its answer: the character on screen acts it out. */
+    enum class Mood { IDLE, LISTENING, THINKING, HAPPY, CELEBRATE, WORRIED, CONFUSED }
+
+    data class Reply(
+        val text: String, val action: Action? = null, val chips: List<String> = emptyList(),
+        val mood: Mood = Mood.IDLE,
+        /** What this answer was about, so a follow-up ("why?", "what about 6 months?") knows what "that" is. */
+        val topic: String = "",
+    )
 
     val starters = listOf(
         "Is there something I should pay?", "How much did I spend today?", "How much can I spend this week?",
@@ -57,15 +69,46 @@ object Bitzy {
     }
 
     private enum class Intent { SPENT, PAID, TODO, MARK, OWE, SAVED, PAYPLAN, HOW_MUCH, WHY, WEEK, LAST, HELP, SPEND, INCOME, SAVE, AFFORD, TODAY, GOAL_WHEN, DUE, MONTH, JAR, TIPS, PLAN, THANKS, UNKNOWN,
-        KEEP_FOR, DELAYED, PADALA, SKIP, REDUCE, SMALL, EXTRA, BEFORE, NEXT_MONTH }
+        KEEP_FOR, DELAYED, PADALA, SKIP, REDUCE, SMALL, EXTRA, BEFORE, NEXT_MONTH, ANALYZE }
 
-    fun reply(input: String, data: AppData, now: Long = today()): Reply {
+    /**
+     * Answers [input]. [prev] is the topic of Bitzy's last answer in this conversation (kept in
+     * memory only), so short follow-ups like "why?", "what about 1 year?" or "use my jar" work.
+     */
+    fun reply(input: String, data: AppData, now: Long = today(), prev: String? = null): Reply {
         val t = fixTypos(normalize(input))
+        prev?.let { followUp(t, it, data, now) }?.let { return it.withMood(it.topic.ifEmpty { prev }) }
+        val intent = intentOf(t, amountIn(dayRef(t, now)?.let { t.replace(it.first, " ") } ?: t),
+            (if (amountIn(t) == null || markWords(t)) payableFor(t, data, now) else null) != null && markWords(t), dayRef(t, now) != null)
+        return answer(t, intent, data, now).withMood(intent.name)
+    }
+
+    /** "yes", "sige", "go", "do it", "ok": agreeing to what Bitzy just suggested. */
+    fun isYes(input: String): Boolean = Regex("^(yes|yep|yeah|yup|oo|opo|sige|go|go ahead|do it|ok|okay|sure|tara|g|game|please do|yes please|save it|use it|use this plan)\\b")
+        .containsMatchIn(normalize(input)) && normalize(input).split(' ').size <= 4
+
+    private fun Reply.withMood(topic: String): Reply {
+        val lower = text.lowercase()
+        val mood = when {
+            mood != Mood.IDLE -> mood
+            topic == Intent.UNKNOWN.name -> Mood.CONFUSED
+            topic == Intent.THANKS.name -> Mood.HAPPY
+            listOf("late", "short", "isn't enough", "more than you earn", "heads up", "can't", "won't last", "run out", "over budget", "behind")
+                .any { it in lower } -> Mood.WORRIED
+            listOf("nice", "done!", "loan-free", "on track", "great", "ahead", "well done", "no-spend", "every due date kept", "comfortable")
+                .any { it in lower } -> Mood.HAPPY
+            else -> Mood.IDLE
+        }
+        return copy(mood = mood, topic = this.topic.ifEmpty { topic })
+    }
+
+    private fun answer(t: String, intent: Intent, data: AppData, now: Long): Reply {
         // "before the 15th": a date, not an amount.
         val dr = dayRef(t, now)
         val amount = amountIn(dr?.let { t.replace(it.first, " ") } ?: t)
         val mark = if (amount == null || markWords(t)) payableFor(t, data, now) else null
-        return when (intentOf(t, amount, mark != null && markWords(t), dr != null)) {
+        return when (intent) {
+            Intent.ANALYZE -> analyze(t, data, now)
             Intent.KEEP_FOR -> keepFor(t, data, now)
             Intent.DELAYED -> delayed(data, now)
             Intent.PADALA -> padala(amount, data, now)
@@ -127,6 +170,13 @@ object Bitzy {
 
     private fun intentOf(t: String, amount: Double?, mark: Boolean, dated: Boolean): Intent = when {
         has(t, "thanks", "thank you", "salamat", "ty") -> Intent.THANKS
+        // "I have 3185 balance, how should I pay it with 80 a day?": income stated in the question, so plan around it.
+        statedIncome(t) != null && has(t, "how", "paano", "should", "plan", "pay", "bayad", "bayaran", "utang", "owe", "loan", "loans",
+            "debt", "balance", "budget", "manage", "save", "ipon", "enough", "kaya", "can i") -> Intent.ANALYZE
+        has(t, "analyze", "analyse", "analysis of my", "review my", "check my finances", "look at my", "suriin", "make me a plan",
+            "make a plan for me", "plan for me", "help me plan", "create a plan", "gawan mo ako", "plano ko", "my financial plan",
+            "financial plan", "money plan", "budget plan", "manage my money", "how should i manage", "how do i manage", "fix my finances",
+            "what's my plan", "whats my plan", "how am i doing overall", "where do i stand") -> Intent.ANALYZE
         has(t, "next month", "susunod na buwan", "sa susunod na buwan") && !mark -> Intent.NEXT_MONTH
         amount != null && has(t, "extra", "pay ahead", "advance", "dagdag", "additional") &&
             !has(t, "save", "ipon", "goal", "income", "got", "received", "earned") -> Intent.EXTRA
@@ -237,7 +287,7 @@ object Bitzy {
         "sa", "ang", "ng", "ko", "ba", "na", "po", "lang", "ako", "mo", "kung", "pa", "ka", "si", "ni", "and", "much", "more",
         "less", "too", "now", "out", "per", "each", "every", "still", "yet", "if", "but", "just", "want", "like", "know",
         "go", "use", "used", "make", "made", "one", "two", "far", "left", "many", "who", "which", "that", "then", "than",
-        "some", "same", "time", "times", "times", "well", "good", "bad", "lot", "lots", "kaya", "wala", "meron", "ito",
+        "some", "same", "time", "times", "months", "weeks", "years", "well", "good", "bad", "lot", "lots", "kaya", "wala", "meron", "ito",
     )
 
     private fun close(a: String, b: String): Boolean {
@@ -456,6 +506,222 @@ object Bitzy {
         }
         return Reply("I'm not sure I got that. Did you mean one of these?", chips = chips)
     }
+
+    // ---------- follow-ups ----------
+
+    private val planTopics = setOf(Intent.PAYPLAN.name, Intent.ANALYZE.name, Intent.OWE.name, Intent.DUE.name, Intent.TODO.name)
+    private val safeTopics = setOf(Intent.TODAY.name, Intent.WEEK.name, Intent.LAST.name, Intent.AFFORD.name, Intent.KEEP_FOR.name,
+        Intent.BEFORE.name, Intent.DELAYED.name, Intent.PADALA.name, Intent.PLAN.name)
+
+    /** A short reply that only makes sense after Bitzy's last answer, or null to treat it as a new question. */
+    private fun followUp(t: String, prev: String, data: AppData, now: Long): Reply? {
+        val words = t.split(' ').size
+        if (words <= 6 && Regex("^(why|bakit|how come|explain|paano|how did you|how do you know|saan galing|where did that come from)\\b").containsMatchIn(t))
+            return explain(prev, data, now)
+        if (words <= 4 && Regex("^(no|nope|hindi|huwag|wag|not now|later|mamaya na|cancel)\\b").containsMatchIn(t))
+            return Reply("Okay, I won't change anything. Ask me anytime.", mood = Mood.IDLE, topic = prev)
+        if (prev in planTopics && words <= 8) {
+            val jarYes = has(t, "use my jar", "with my jar", "include my jar", "jar too", "with jar", "gamitin ang jar", "gamitin jar", "money i have", "what i have now", "include what i have")
+            val jarNo = has(t, "without jar", "without my jar", "income only", "only income", "from income", "don't use", "dont use", "keep my jar", "wag gamitin")
+            val target = timeframeIn(t, now)
+            if (jarYes || jarNo || (target != null && has(t, "what about", "how about", "paano kung", "in", "within", "instead", "pano kung") )) {
+                val strategy = data.payPlan?.strategy ?: Strategy.AVALANCHE
+                val a = data.optimizePayPlan(target, strategy, now, useJar = jarYes)
+                    ?: return Reply("You don't have any loans to plan.", topic = Intent.PAYPLAN.name)
+                val action = if (a.fits || a.room == null) Action.UsePayPlan(PayPlan(a.weekly, strategy, target, a.payNow.isNotEmpty()))
+                    else Action.Open("payplan", "Open repayment plan")
+                return Reply(a.text, action, listOf(if (jarYes) "Income only" else "Use my jar too", "Why?"), topic = Intent.PAYPLAN.name)
+            }
+        }
+        return null
+    }
+
+    /** "Why?": how the last answer was worked out, in plain words, from the user's own numbers. */
+    private fun explain(prev: String, data: AppData, now: Long): Reply {
+        val room = data.loanRoom(now)
+        val e = data.payEvery()
+        val per = { v: Double -> "${m(e.of(v), data)} ${e.each}" }
+        return when (prev) {
+            in planTopics -> {
+                if (room == null) return Reply("I plan around your income, and I don't know it yet. Add it and I'll redo the math.",
+                    Action.Open("profile", "Add income"), topic = prev, mood = Mood.THINKING)
+                val kind = data.profile?.kind ?: ProfileKind.OTHER
+                Reply(
+                    "Here's how I worked it out:\n" +
+                        "1. You earn about ${per(room.income)} (${m(room.income, data)} a week).\n" +
+                        "2. I keep ${per(room.living)} for food, fare and daily needs: ${(kind.needsPct * 100).toInt()}% for a ${kind.label.lowercase()}, or 80% of what you actually spend if that's more.\n" +
+                        (if (room.bills > 0) "3. I keep ${per(room.bills)} for bills coming up.\n" else "3. No bills coming up.\n") +
+                        "4. I keep 5% as a small cushion.\n" +
+                        "5. What's left, about ${per(room.cap)}, can go to loans without leaving you short.\n" +
+                        "Then I go week by week through every installment so none is missed, and any extra pays ahead on " +
+                        "${if ((data.payPlan?.strategy ?: Strategy.AVALANCHE) == Strategy.SNOWBALL) "the smallest loan" else "the priciest loan"}. " +
+                        "From your jar I only use what isn't needed before your next income (${m(data.jarForLoans(now), data)} right now). " +
+                        "Lenders differ on early payment, so ask yours before paying ahead.",
+                    chips = listOf("Use my jar too", "Income only", "Plan my loans in 6 months"), mood = Mood.THINKING, topic = prev,
+                )
+            }
+            in safeTopics -> {
+                val s = data.safeToSpend(now)
+                Reply(
+                    "Here's how I got that: your jar has ${m(data.jar.balance, data)}. From it I keep everything due ${s.untilText}" +
+                        (s.payments + s.essentials + s.commitments).let { r -> if (r.isNotEmpty()) " (" + r.take(4).joinToString(", ") { "${it.name} ${m(it.amount, data)}" } + ")" else "" } +
+                        ". Income you're still waiting for doesn't count until it arrives. What's left is safe to spend" +
+                        (if (s.short > 0) ", and right now nothing is: you're ${m(s.short, data)} short." else ": ${m(s.safe, data)}."),
+                    Action.Open("safe", "See the breakdown"), mood = Mood.THINKING, topic = prev,
+                )
+            }
+            else -> Reply(
+                "I only use what's in Bitz: your jar, your entries, loans, bills and goals. Nothing leaves your phone, and I don't guess numbers I don't have. Ask me about any of them.",
+                chips = listOf("Analyze my finances", "How much can I spend today?"), mood = Mood.THINKING, topic = prev,
+            )
+        }
+    }
+
+    // ---------- analysis and planning ----------
+
+    /** Income someone states in a question: "80 pesos daily", "₱500 a week", "sahod 8000 kinsenas", "80/day, 5 days a week". */
+    internal data class StatedIncome(val amount: Double, val freq: Freq, val daysPerWeek: Int?, val parts: List<String>) {
+        val weekly: Double get() = amount * freq.perWeek
+    }
+
+    private val daysPerWeekRx = Regex("\\b([1-7])\\s*(?:days?|araw)\\s*(?:a|per|every|each|kada|sa isang|sa)?\\s*(?:week|linggo)\\b")
+    private const val num = "(\\d{1,3}(?:,\\d{3})+|\\d+)(\\.\\d+)?\\s?(k)?"
+    private val unitAfterRx = Regex("(?:₱|php|p)?\\s?$num\\s*(?:pesos?|php)?\\s*(?:a|per|every|each|kada|/|isang)?\\s*" +
+        "(daily|day|araw-araw|araw|weekly|week|linggo|lingguhan|monthly|month|buwanan|buwan|kinsenas|cutoff|cut-off|semi-monthly)\\b")
+    private val unitBeforeRx = Regex("\\b(daily|weekly|monthly|araw-araw|kinsenas)\\s+(?:income|allowance|baon|salary|sweldo|sahod|kita|pay)?\\s*" +
+        "(?:is|of|ko|na|ay)?\\s*(?:₱|php|p)?\\s?$num")
+
+    internal fun statedIncome(t: String): StatedIncome? {
+        val days = daysPerWeekRx.find(t)
+        val rest = days?.let { t.replace(it.value, " ") } ?: t
+        fun amt(n: String, dec: String, k: String) = ((n.replace(",", "") + dec).toDoubleOrNull() ?: 0.0) * (if (k.isNotEmpty()) 1000 else 1)
+        // "in 9 months", "within 2 weeks" is a timeframe, not an income.
+        val after = unitAfterRx.findAll(rest).firstOrNull { mr -> !Regex("\\b(in|within|by|after|for)\\s*$").containsMatchIn(rest.substring(0, mr.range.first)) }
+        val (amount, unit, matched) = after?.let { Triple(amt(it.groupValues[1], it.groupValues[2], it.groupValues[3]), it.groupValues[4], it.value) }
+            ?: unitBeforeRx.find(rest)?.let { Triple(amt(it.groupValues[2], it.groupValues[3], it.groupValues[4]), it.groupValues[1], it.value) }
+            ?: return null
+        if (amount <= 0) return null
+        val n = days?.groupValues?.get(1)?.toInt()
+        val freq = when (unit) {
+            "daily", "day", "araw-araw", "araw" -> if (n == 5) Freq.SCHOOL_DAYS else Freq.DAILY
+            "weekly", "week", "linggo", "lingguhan" -> Freq.WEEKLY
+            "kinsenas", "cutoff", "cut-off", "semi-monthly" -> Freq.SEMI_MONTHLY
+            else -> Freq.MONTHLY
+        }
+        // 6 days a week (or 3): keep it daily, averaged over the week.
+        val a = if (freq == Freq.DAILY && n != null && n != 7) amount * n / 7.0 else amount
+        return StatedIncome(a, freq, n, listOfNotNull(matched, days?.value))
+    }
+
+    /** A balance stated in the question ("i have 3185 balance", "utang ko 5k"), or null. */
+    private fun statedBalance(t: String, income: StatedIncome?): Double? {
+        if (!has(t, "balance", "owe", "utang", "loan", "loans", "debt", "remaining", "left to pay", "bayaran", "payable", "pay it", "pay off", "pay this")) return null
+        var rest = t
+        income?.parts?.forEach { rest = rest.replace(it, " ") }
+        daysPerWeekRx.find(rest)?.let { rest = rest.replace(it.value, " ") }
+        return amountIn(rest)?.takeIf { income == null || kotlin.math.abs(it - income.amount) > 0.01 }
+    }
+
+    /**
+     * "Analyze my money and make me a plan", or a what-if with your own numbers. Reads income, jar,
+     * spending, late payments and loans; says what's missing; then gives numbered steps and one
+     * button that saves the plan. Nothing changes until that button is tapped.
+     */
+    private fun analyze(t: String, data: AppData, now: Long): Reply {
+        val said = statedIncome(t)
+        val balance = statedBalance(t, said)
+        val strategy = data.payPlan?.strategy ?: Strategy.AVALANCHE
+        val kind = data.profile?.kind ?: ProfileKind.OTHER
+        val stated = said?.let { Income(label = kind.incomeLabel, amount = it.amount, freq = it.freq) }
+        // Plan with the income they told me about; their saved records stay as they are until they say so.
+        val d = if (stated != null) data.copy(profile = (data.profile ?: Profile(kind)).copy(incomes = listOf(stated))) else data
+        val room = d.loanRoom(now)
+        val e = d.payEvery()
+        val per = { v: Double -> "${m(e.of(v), data)} ${e.each}" }
+        val owed = data.debts.filter { !it.isCleared() }.sumOf { it.remaining() }
+        val dues = data.openDues()
+        val late = dues.filter { it.day < now }
+        val lines = ArrayList<String>()
+        val steps = ArrayList<String>()
+        val chips = ArrayList<String>()
+
+        // 1. Where things stand.
+        if (room != null) lines += "• You earn about ${per(room.income)}" +
+            (if (e != PayEvery.WEEK) " (${m(room.income, data)} a week)" else "") + "."
+        else lines += "• I don't know your income yet, so I can't tell what's comfortable."
+        val spend = data.recentWeeklySpending(now)
+        if (spend != null && room != null) {
+            lines += "• You've been spending about ${per(spend)}" + when {
+                spend > room.income * 1.05 -> ", more than you earn. The jar is covering the gap."
+                spend > room.living * 1.1 -> ", a bit more than your needs share (${per(room.living)})."
+                else -> ", within what you earn."
+            }
+        } else if (spend == null) lines += "• Only a few days of spending logged, so I'm using a typical needs share instead."
+        val jarFree = d.jarForLoans(now)
+        lines += "• Your jar has ${m(data.jar.balance, data)}" +
+            (if (data.jar.balance > 0) "; about ${m(jarFree, data)} isn't needed before your next income." else ".")
+        val useLoans = dues.isNotEmpty() && (balance == null || kotlin.math.abs(balance - owed) <= max(50.0, owed * 0.1))
+        if (useLoans) lines += "• You owe ${m(owed, data)}" + (if (late.isNotEmpty()) ", and ${late.size} installment${if (late.size == 1) " is" else "s are"} already late." else ".")
+        else if (balance != null) lines += "• You owe ${m(balance, data)}" + (if (dues.isNotEmpty()) " (your Loans tab says ${m(owed, data)}; I'll use your number)." else ".")
+
+        var action: Action? = null
+        if (useLoans) {
+            // 2. Compare paying from income only with using the jar now, and pick the better one.
+            val inc = d.optimizePayPlan(null, strategy, now, useJar = false)!!
+            val jar = d.optimizePayPlan(null, strategy, now, useJar = true)!!
+            val pickJar = jar.payNow.isNotEmpty() && (jar.sim.lateCount < inc.sim.lateCount ||
+                (jar.sim.doneDay ?: Long.MAX_VALUE) < (inc.sim.doneDay ?: Long.MAX_VALUE))
+            val a = if (pickJar) jar else inc
+            if (a.payNow.isNotEmpty()) steps += "Pay ${m(a.payNowTotal, data)} now from your jar: " +
+                a.payNow.groupBy { it.name }.entries.joinToString(", ") { (n, l) -> "$n ×${l.size}" } +
+                (if (a.payNow.any { it.day < now }) " (the late ones first)." else ".")
+            if (a.weekly > 0) steps += "Set aside ${per(a.weekly)} for loans" +
+                (room?.let { r -> ". That leaves ${per(max(0.0, r.income - r.bills - a.weekly))} for food, fare and the rest." } ?: ".")
+            a.sim.doneDay?.let { steps += "You're loan-free by ${it.pretty()}" + (if (a.sim.lateCount > 0) ", with ${a.sim.lateCount} payment${if (a.sim.lateCount == 1) "" else "s"} still late on the way." else ", every due date kept.") }
+            if (!a.fits) steps += "Your income can't keep every due date, so ask your lender early about a payment arrangement. It's easier before more fees pile up."
+            if (pickJar && inc.sim.doneDay != null && jar.sim.doneDay != null && inc.sim.doneDay != jar.sim.doneDay)
+                lines += "• Income only would finish ${inc.sim.doneDay.pretty()}" + (if (inc.sim.lateCount > jar.sim.lateCount) " and miss more due dates." else ".")
+            val plan = PayPlan(a.weekly, strategy, null, useJar = a.payNow.isNotEmpty())
+            action = when {
+                stated != null && (data.profile?.incomes?.size ?: 0) <= 1 && !sameIncome(data, stated) -> Action.UseIncomeAndPlan(stated, plan)
+                stated != null && !sameIncome(data, stated) -> Action.Open("payplan", "Open repayment plan")
+                else -> Action.UsePayPlan(plan)
+            }
+            chips += listOf("Plan my loans in 6 months", "Is there something I should pay?")
+        } else if (balance != null) {
+            // A balance Bitz has no schedule for: a pace, not a schedule.
+            val fromJar = if (has(t, "jar", "ipon", "savings", "have now", "meron ako", "what i have")) min(jarFree, balance) else 0.0
+            val pace = room?.let { e.round(max(it.cap, it.income * 0.10), up = false) } ?: 0.0
+            if (fromJar > 0) steps += "Pay ${m(fromJar, data)} now from your jar."
+            if (pace > 0) {
+                val weeks = ceil((balance - fromJar) / pace).toLong()
+                steps += "Set aside ${per(pace)}. You'd clear ${m(balance - fromJar, data)} in about $weeks week${if (weeks == 1L) "" else "s"} (${(now + weeks * 7).pretty()})."
+                if (fromJar == 0.0 && jarFree > 0) steps += "Using ${m(min(jarFree, balance), data)} of your jar now would finish it about ${(ceil(min(jarFree, balance) / pace)).toLong()} weeks sooner."
+                steps += "I don't know this balance's due dates, so this is a pace, not a schedule. Add it in Loans and I'll check every due date."
+            } else steps += "Tell me what you earn and how often, and I'll work out a pace."
+            action = if (stated != null && (data.profile?.incomes?.size ?: 0) <= 1 && !sameIncome(data, stated)) Action.UseIncomeAndPlan(stated, null)
+                else Action.Open("newloan", "Add it as a loan")
+            chips += listOf("How much can I spend today?")
+        } else {
+            // No loans: the week's plan and what's safe to spend.
+            val p = d.weeklyPlan(now)
+            if (p.health == Health.NO_INCOME) return Reply(lines.joinToString("\n") + "\nAdd your income and I'll build the plan around it.", Action.Open("profile", "Add income"))
+            val sts = data.safeToSpend(now)
+            steps += if (sts.short > 0) "Your jar is ${m(sts.short, data)} short for what's due ${sts.untilText}: hold off on extras until then."
+                else "Spend up to ${m(sts.perDay, data)} a day ${sts.untilText}. That's after everything due."
+            p.lines.take(3).forEach { steps += "${it.title}: ${per(it.weekly)}." }
+            if (p.lines.none { it.kind == PlanLine.Kind.GOAL }) steps += "No goal yet. Even ${per(e.round(p.income * 0.05, up = true))} into one builds the habit."
+            action = if (stated != null && (data.profile?.incomes?.size ?: 0) <= 1 && !sameIncome(data, stated)) Action.UseIncomeAndPlan(stated, null) else Action.Open("plan", "Open plan")
+            chips += listOf("How much should I save every month?", "Why am I running out of money?")
+        }
+        if (stated != null && !sameIncome(data, stated) && (data.profile?.incomes?.isNotEmpty() == true))
+            lines += "• Your profile has a different income. I used yours from this message."
+        val text = "Here's where you stand:\n" + lines.joinToString("\n") +
+            (if (steps.isNotEmpty()) "\n\nMy plan:\n" + steps.mapIndexed { i, x -> "${i + 1}. $x" }.joinToString("\n") else "")
+        return Reply(text, action, chips.distinct())
+    }
+
+    private fun sameIncome(data: AppData, i: Income) = data.profile?.incomes?.any { it.freq == i.freq && kotlin.math.abs(it.amount - i.amount) < 0.5 } == true
 
     // ---------- answers ----------
 
@@ -741,10 +1007,14 @@ object Bitzy {
     private fun payPlan(t: String, data: AppData, now: Long): Reply {
         val target = timeframeIn(t, now)
         val strategy = if (has(t, "smallest", "snowball", "pinakamaliit")) Strategy.SNOWBALL else data.payPlan?.strategy ?: Strategy.AVALANCHE
-        val a = data.optimizePayPlan(target, strategy, now)
+        val inc = data.optimizePayPlan(target, strategy, now)
             ?: return Reply("You don't have any loans to plan. Nice! Add one in Loans if that changes.", chips = listOf("What's due this week?"))
-        val action = if (a.fits || a.room == null) Action.UsePayPlan(PayPlan(a.weekly, strategy, target)) else Action.Open("payplan", "Open repayment plan")
-        return Reply(a.text, action, chips = listOf("Plan my loans in 6 months", "Pay off in 1 year", "What's due this week?"))
+        // Using what's already in the jar helps when it keeps more due dates or finishes sooner.
+        val jar = data.optimizePayPlan(target, strategy, now, useJar = true)!!
+        val a = if (jar.payNow.isNotEmpty() && (jar.sim.lateCount < inc.sim.lateCount ||
+                (jar.sim.doneDay ?: Long.MAX_VALUE) < (inc.sim.doneDay ?: Long.MAX_VALUE))) jar else inc
+        val action = if (a.fits || a.room == null) Action.UsePayPlan(PayPlan(a.weekly, strategy, target, a.payNow.isNotEmpty())) else Action.Open("payplan", "Open repayment plan")
+        return Reply(a.text, action, chips = listOf("Plan my loans in 6 months", "Pay off in 1 year", "Analyze my finances"))
     }
 
     private fun plan(data: AppData): Reply {

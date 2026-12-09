@@ -14,7 +14,15 @@ The idea: **your money is a glass jar.** You add money when it comes in and take
 
 It's native Kotlin + Jetpack Compose (minSdk 26), about 3 MB, offline-first. Data is encrypted on the phone with AES-256-GCM via the Android Keystore. There's no account, no server, no ads, no analytics. The only network call is an update check against a JSON file on GitHub.
 
-## Where we are (version 1.5.0)
+## Where we are (version 1.6.0)
+
+**1.6.0:**
+- **Repayment plan per income rhythm** (`PayEvery` in data/PayPlan.kt): the plan is stored weekly but shown and typed per day / school day / week / payday / month, matching the main income. **Income only** or **Jar now + income** (`jarForLoans` = jar − bills due before the next income − daily needs until then; `payNowFrom` picks the earliest installments that fit). When income can't keep every due date the optimizer suggests the most that fits (at least 10% of income), never the impossible minimum, and says so. `PayPlan.useJar` makes `activePaySim` start the fund with that jar money.
+- **Bitzy ANALYZE**: reads income stated in the question ("80 pesos daily, 5 days a week") and a stated balance; compares income-only vs jar plans; numbered steps; `Action.UseIncomeAndPlan` saves the stated income (only if the profile has at most one income) and the plan. Follow-ups via `prev` topic: why / what about N months / use my jar / income only / no; "yes" runs the last suggested action. Each `Reply` carries a `Mood`.
+- **BitzyCharacter** (ui/BitzyCharacter.kt): Canvas-drawn coin with moods IDLE, LISTENING, THINKING, HAPPY, CELEBRATE, WORRIED, CONFUSED; still under reduced motion and as list avatars.
+- **Tutorial** (ui/Tutorial.kt) on first launch (`Settings.tutorialSeen`), images in res/drawable-nodpi/tour_*.webp made from screenshots/.
+- Check-up only on the Plan tab; "tilt your phone" hints removed; Home "Coming up" hidden when empty.
+- **Google Play on hold** (paid developer account). Only the GitHub APK is built and released; the `play` flavor stays in the code, dormant.
 
 **1.5.0:** two builds of the same app: a GitHub version (self-updates from GitHub) and a Play Store version (no self-updater, no internet permission, optional one-time "Support Bitz" purchase through Play Billing that unlocks nothing). See docs/PLAY_STORE.md.
 
@@ -34,7 +42,7 @@ It's native Kotlin + Jetpack Compose (minSdk 26), about 3 MB, offline-first. Dat
 **Home**
 - Jar balance and the jar itself, then **Add funds** and **Take out** buttons.
 - **"Did you do these?"**: a list of what's due this week and this week's goal amounts, e.g. "Did you pay SPayLater? ₱1,000 · due in 3 days" and "Did you save for Phone? ₱500". Tapping ✓ moves the money: the goal gets it, or the installment or bill is marked paid, and the amount leaves the jar. Tap ✓ again to undo; tap the words to change the amount.
-- A one-time "Get started" checklist, one top tip from the check-up, bills due later, and recent entries. (In 1.4.0 the week/month summary moved to the Your money screen and Safe to spend sits under the balance.)
+- A one-time "Get started" checklist, bills due later (only when there are some), and recent entries. Since 1.6.0 the check-up lives only on the Plan tab. (In 1.4.0 the week/month summary moved to the Your money screen and Safe to spend sits under the balance.)
 
 **Plan tab**
 - This week's plan: what to save, what to pay, spend per day.

@@ -1,5 +1,7 @@
 # Putting Bitz on Google Play
 
+> **On hold (since 1.6.0).** Publishing on Play needs a paid Google Play developer account, so Bitz ships only as the GitHub APK for now. The `play` flavor, the Billing "Support Bitz" code and this checklist stay in the repo so it can be picked up again; no Play bundle is built or released.
+
 Bitz has two versions built from the same code:
 
 | | GitHub version (`bitz.apk`) | Play version (`bitz-play.aab`) |
@@ -20,7 +22,7 @@ Build commands (from `projects/bitz`, with `keystore.properties` in place):
 ./gradlew bundlePlayRelease
 ```
 
-Outputs: `app/build/outputs/apk/github/release/app-github-release.apk` and `app/build/outputs/bundle/playRelease/app-play-release.aab`. The current Play bundle is also kept at `release/bitz-play.aab`.
+Outputs: `app/build/outputs/apk/github/release/app-github-release.apk` and `app/build/outputs/bundle/playRelease/app-play-release.aab`. (While on hold, no bundle is kept in `release/`; build it with `./gradlew bundlePlayRelease`.)
 
 ## Why the Play version has no self-updater
 
@@ -40,7 +42,7 @@ Play re-signs apps with an "app signing key". You upload with your own "upload k
 
 ### 3. Create the app and upload
 - Create app → name "Bitz", default language English, App, Free.
-- Testing → Closed testing → create a track, upload `release/bitz-play.aab`, add your testers' Gmail addresses, and share the opt-in link with them.
+- Testing → Closed testing → create a track, upload the bundle from `./gradlew bundlePlayRelease`, add your testers' Gmail addresses, and share the opt-in link with them.
 - Each new upload needs a higher `versionCode` (in `app/build.gradle.kts`).
 
 ### 4. Forms Play asks for (suggested answers; you're responsible for them being true)

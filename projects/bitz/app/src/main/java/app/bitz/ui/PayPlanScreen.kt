@@ -24,7 +24,7 @@ import app.bitz.data.*
 private val frames = listOf<Pair<Int?, String>>(null to "Comfortable pace", 3 to "3 months", 6 to "6 months", 12 to "1 year")
 
 /**
- * One weekly amount for all your loans. The screen asks one question (when do you want to be done?),
+ * One amount for all your loans, set aside as often as you get paid (₱25 a day for a daily allowance). The screen asks one question (when do you want to be done?),
  * shows Bitzy's answer, and has one button to use it. Fine-tuning and the week-by-week detail are
  * there for those who want them, folded away for everyone else.
  */
@@ -34,29 +34,48 @@ fun PayPlanScreen(data: AppData) {
     val feel = rememberFeel()
     val cur = data.settings.currency
     val now = today()
-    val dues = remember(data) { data.openDues() }
+    val all = remember(data) { data.openDues() }
     val saved = data.payPlan
-    val presets = remember(data) { data.payPresets(now) }
+    val every = remember(data) { data.payEvery() }
     val room = remember(data) { data.loanRoom(now) }
+    val jarRoom = remember(data) { data.jarForLoans(now) }
+    // The jar choice only means something if the jar can cover at least one installment.
+    val jarHelps = remember(data) { payNowFrom(all, jarRoom).isNotEmpty() }
 
     var strategy by remember { mutableStateOf(saved?.strategy ?: Strategy.AVALANCHE) }
+    // Default to the jar only when it actually keeps more due dates than income alone.
+    val jarDefault = remember(data) {
+        jarHelps && (data.optimizePayPlan(null, Strategy.AVALANCHE, now, true)?.sim?.lateCount ?: 0) <
+            (data.optimizePayPlan(null, Strategy.AVALANCHE, now, false)?.sim?.lateCount ?: 0)
+    }
+    var useJar by remember { mutableStateOf(jarHelps && (saved?.useJar ?: jarDefault)) }
+    val payNow = remember(data, useJar) { if (useJar) payNowFrom(all, jarRoom) else emptyList() }
+    val dues = remember(all, payNow) { all - payNow.toSet() }
+    val presets = remember(data, dues) { data.payPresets(now, dues) }
     // No plan yet: start from Bitzy's comfortable suggestion, so there's an answer before any input.
-    val first = remember { if (saved == null && dues.isNotEmpty()) data.optimizePayPlan(null, strategy, now) else null }
+    val first = remember { if (saved == null && all.isNotEmpty()) data.optimizePayPlan(null, strategy, now, useJar) else null }
     var frame by remember { mutableIntStateOf(if (first != null) 0 else -1) }
     var advice by remember { mutableStateOf(first) }
-    var weekly by remember { mutableStateOf((saved?.weekly ?: first?.weekly ?: presets.balanced).plain()) }
+    // The amount is typed and shown per day / per payday; stored per week.
+    var each by remember { mutableStateOf(every.of(saved?.weekly ?: first?.weekly ?: presets.balanced).plain()) }
     var tune by remember { mutableStateOf(false) }
     var weeks by remember { mutableStateOf(false) }
-    val w = weekly.toAmount()
+    val w = every.weekly(each.toAmount())
     val sim = remember(dues, w, strategy) { simulatePayPlan(dues, w, strategy, now) }
-    val isSaved = saved != null && saved.weekly == w && saved.strategy == strategy
+    val isSaved = saved != null && kotlin.math.abs(saved.weekly - w) < 0.01 && saved.strategy == strategy && saved.useJar == useJar
     val openLoans = data.debts.filter { !it.isCleared() }
+    val per = { v: Double -> "${money(every.of(v), cur, false)} ${every.each}" }
+    fun ask(i: Int = frame) {
+        if (i < 0) return
+        advice = data.optimizePayPlan(frames[i].first?.let { addMonths(now, it) }, strategy, now, useJar)
+        advice?.let { each = it.each.plain() }
+    }
 
     Page {
-        item { ScreenTitle("Repayment plan", "One weekly amount for all your loans", onBack = ui.back) }
-        if (dues.isEmpty()) {
+        item { ScreenTitle("Repayment plan", "One amount for all your loans, ${every.every}", onBack = ui.back) }
+        if (all.isEmpty()) {
             item {
-                EmptyNote("Add a loan first", "Tell Bitz what you're paying (pay-later, loans, money you owe someone). Then come back here and Bitzy plans one weekly amount for all of them.",
+                EmptyNote("Add a loan first", "Tell Bitz what you're paying (pay-later, loans, money you owe someone). Then come back here and Bitzy plans one amount for all of them, matched to how you get paid.",
                     "Add a loan") { ui.sheet(Sheet.EditDebt()) }
             }
             return@Page
@@ -65,42 +84,56 @@ fun PayPlanScreen(data: AppData) {
         // The answer: what to set aside and when you're done.
         item {
             HeroCard(Modifier.rise(0)) {
-                Text("Set aside every week", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
-                MoneyText(w, cur, MaterialTheme.typography.displayLarge, Color.White, decimals = false, modifier = Modifier.padding(top = 4.dp))
+                Text("Set aside ${every.every}", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
+                MoneyText(every.of(w), cur, MaterialTheme.typography.displayLarge, Color.White, decimals = false, modifier = Modifier.padding(top = 4.dp))
+                if (payNow.isNotEmpty())
+                    Text("+ ${money(payNow.sumOf { it.amount }, cur, false)} from your jar now", style = MaterialTheme.typography.titleSmall, color = Color.White)
                 Text(
                     sim.doneDay?.let { "${if (openLoans.size > 1) "All ${openLoans.size} loans" else "Loan"} done by ${it.pretty()}" } ?: "Not enough to clear your loans",
                     style = MaterialTheme.typography.titleSmall, color = Color.White,
                 )
                 room?.let { r ->
-                    val leftover = r.income - r.bills - w
-                    Text("Leaves about ${money(leftover.coerceAtLeast(0.0), cur, false)} a week for everything else",
+                    Text("Leaves about ${per((r.income - r.bills - w).coerceAtLeast(0.0))} for everything else",
                         style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(top = 2.dp))
                 }
                 Spacer(Modifier.height(16.dp))
                 val paidSoFar = data.debts.sumOf { it.paidAmount() }
-                val total = paidSoFar + dues.sumOf { it.amount }
+                val total = paidSoFar + all.sumOf { it.amount }
                 Bar((paidSoFar / total).toFloat(), Color.White, height = 8.dp)
                 Text("${money(paidSoFar, cur, false)} paid of ${money(total, cur, false)}", style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(top = 6.dp))
                 Spacer(Modifier.height(14.dp))
-                Text(if (isSaved) "✓ This is your plan" else if (saved != null) "Changed · your plan is ${money(saved.weekly, cur, false)}/week" else "Not saved yet",
+                Text(if (isSaved) "✓ This is your plan" else if (saved != null) "Changed · your plan is ${per(saved.weekly)}" else "Not saved yet",
                     style = MaterialTheme.typography.labelLarge, color = Color.White,
                     modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.2f)).padding(horizontal = 12.dp, vertical = 7.dp))
             }
         }
 
-        // The one question.
+        // The questions: where the money comes from, and when you want to be done.
         item {
             BCard(Modifier.padding(top = 12.dp).rise(1), color = extra.tint) {
+                if (jarHelps) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BitzyAvatar(30.dp); Spacer(Modifier.width(10.dp))
+                        Text("Pay with what?", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Segmented(listOf(false, true), useJar, { if (it) "Jar now + income" else "Income only" }) { v ->
+                        useJar = v; ask(); feel.select()
+                    }
+                    Text(
+                        if (useJar) "Uses up to ${money(jarRoom, cur, false)} of your jar. The rest stays for food, fare and bills until your next income."
+                        else "Your jar stays as it is. Everything comes from what you earn ${every.every}.",
+                        style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp, bottom = 14.dp),
+                    )
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    BitzyAvatar(30.dp); Spacer(Modifier.width(10.dp))
+                    if (!jarHelps) { BitzyAvatar(30.dp); Spacer(Modifier.width(10.dp)) }
                     Text("When do you want to be loan-free?", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(12.dp))
                 ChoiceRow(frames.indices.toList(), frame.takeIf { it >= 0 }, { frames[it].second }) { i ->
-                    frame = i
-                    advice = data.optimizePayPlan(frames[i].first?.let { addMonths(now, it) }, strategy, now)
-                    advice?.let { weekly = it.weekly.plain() }
+                    frame = i; ask(i)
                     feel.play(Feel.Kind.POP)
                 }
                 AnimatedVisibility(advice != null, enter = fadeIn() + expandVertically()) {
@@ -113,13 +146,36 @@ fun PayPlanScreen(data: AppData) {
             }
         }
 
+        // From the jar now: the exact installments, each recorded only when you actually pay it.
+        if (payNow.isNotEmpty()) item {
+            SectionHeader("Pay now from your jar")
+            ListCard {
+                payNow.forEachIndexed { i, d ->
+                    if (i > 0) Hairline(56.dp)
+                    ListRow(
+                        d.name, (if (d.day < now) "Late since " else "Due ") + d.day.pretty() + " · #${d.index + 1}",
+                        money(d.amount, cur, false), "Record",
+                        leading = { Monogram(d.name) },
+                    ) {
+                        ui.sheet(Sheet.Pay(DueItem(DueKind.DEBT, d.debtId, d.name, "Installment ${d.index + 1}", d.amount, d.day, installmentIndex = d.index)))
+                    }
+                }
+            }
+        }
+
         if (sim.lateCount > 0) item {
             BCard(Modifier.padding(top = 12.dp), color = extra.tint) {
                 Text("${sim.lateCount} due date${if (sim.lateCount == 1) "" else "s"} would be missed", style = MaterialTheme.typography.titleSmall, color = extra.negative)
-                Text("The gentlest amount that never misses one is ${money(presets.gentle, cur, false)} a week.",
-                    style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 2.dp))
-                Spacer(Modifier.height(10.dp))
-                HeroPill("Use ${money(presets.gentle, cur, false)}", solid = false) { weekly = presets.gentle.plain(); frame = -1; advice = null; feel.select() }
+                if (presets.gentle <= presets.fastest + 0.5) {
+                    Text("The gentlest amount that never misses one is ${per(presets.gentle)}.",
+                        style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 2.dp))
+                    Spacer(Modifier.height(10.dp))
+                    HeroPill("Use ${money(every.of(presets.gentle), cur, false)}", solid = false) { each = every.of(presets.gentle).plain(); frame = -1; advice = null; feel.select() }
+                } else {
+                    Text("Your income can't cover every due date on time. Pay the oldest first and ask your lender early about a payment arrangement." +
+                        (if (jarHelps && !useJar) " Using your jar now helps too." else ""),
+                        style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 2.dp))
+                }
             }
         }
 
@@ -129,7 +185,7 @@ fun PayPlanScreen(data: AppData) {
             if (isSaved) {
                 BCard(color = MaterialTheme.colorScheme.surfaceContainer) {
                     Text("You're set", style = MaterialTheme.typography.titleSmall)
-                    Text("Set aside ${money(w, cur, false)} each week. It's in This week, and Bitz reminds you before each payment.",
+                    Text("Set aside ${per(w)}. It's in This week, and Bitz reminds you before each payment.",
                         style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 }
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -139,8 +195,8 @@ fun PayPlanScreen(data: AppData) {
                         }.padding(10.dp))
                 }
             } else {
-                PrimaryButton(if (saved != null) "Update my plan to ${money(w, cur, false)} a week" else "Use this plan", Modifier.fillMaxWidth(), enabled = w > 0) {
-                    Repo.setPayPlan(PayPlan(w, strategy, frames.getOrNull(frame)?.first?.let { addMonths(now, it) }))
+                PrimaryButton(if (saved != null) "Update my plan to ${per(w)}" else "Use this plan", Modifier.fillMaxWidth(), enabled = w > 0 || dues.isEmpty()) {
+                    Repo.setPayPlan(PayPlan(w, strategy, frames.getOrNull(frame)?.first?.let { addMonths(now, it) }, useJar))
                     feel.success(); ui.toast("Plan saved. It's in This week now.")
                 }
             }
@@ -148,15 +204,17 @@ fun PayPlanScreen(data: AppData) {
 
         // Fine-tuning, folded away.
         item {
-            Disclosure("Fine-tune", "Pick your own weekly amount, or which loan gets extra money", tune) { tune = !tune }
+            Disclosure("Fine-tune", "Pick your own amount, or which loan gets extra money", tune) { tune = !tune }
             AnimatedVisibility(tune, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                 Column {
-                    Field(weekly, { weekly = it; frame = -1; advice = null }, "Per week", number = true, prefix = cur,
-                        supporting = room?.let { "Most that still feels comfortable: ${money(presets.fastest, cur, false)}" }
+                    Field(each, { each = it; frame = -1; advice = null }, "Amount ${every.each}", number = true, prefix = cur,
+                        supporting = room?.let { "Most that still feels comfortable: ${per(presets.fastest)}" }
                             ?: "Add what you earn (Settings → You) to see what's comfortable")
                     FieldLabel("Quick picks")
                     val picks = listOf("Gentle" to presets.gentle, "Balanced" to presets.balanced, "Fastest" to presets.fastest).distinctBy { it.second }
-                    ChoiceRow(picks, picks.firstOrNull { it.second == w }, { "${it.first} ${money(it.second, cur, false)}" }) { weekly = it.second.plain(); frame = -1; advice = null }
+                    ChoiceRow(picks, picks.firstOrNull { kotlin.math.abs(it.second - w) < 0.01 }, { "${it.first} ${money(every.of(it.second), cur, false)}" }) {
+                        each = every.of(it.second).plain(); frame = -1; advice = null
+                    }
                     FieldLabel("Extra money goes to")
                     Segmented(Strategy.values().toList(), strategy, { it.label }) { strategy = it; advice = null }
                     Text(strategy.blurb, style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp))
@@ -228,7 +286,7 @@ private fun WeekRow(wk: PayWeek, cur: String) {
         Column(Modifier.weight(1f)) {
             Text(if (wk.week == 0) "This week" else "Week of ${wk.start.pretty()}", style = MaterialTheme.typography.titleSmall)
             if (wk.payments.isEmpty() && wk.late.isEmpty())
-                Text("Set aside ${money(wk.setAside, cur, false)}, nothing to pay", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                Text("Set aside ${money(wk.setAside, cur, false)} this week, nothing to pay", style = MaterialTheme.typography.bodySmall, color = extra.muted)
             wk.payments.forEach { (d, early) ->
                 Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Pay ${d.name} #${d.index + 1}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f, fill = false))

@@ -107,8 +107,6 @@ fun HomeScreen(data: AppData) {
                     Modifier.fillMaxWidth(0.84f).aspectRatio(0.8f),
                     description = "${jar.name}: ${(fill * 100).toInt()}% full",
                 )
-                Text("Tilt your phone. Tap the jar to rattle it.", style = MaterialTheme.typography.bodySmall, color = extra.muted,
-                    modifier = Modifier.padding(top = 2.dp))
             }
         }
         item {
@@ -120,20 +118,17 @@ fun HomeScreen(data: AppData) {
         }
         item { CheckOffCard(data, Modifier.padding(top = 24.dp).rise(2)) }
         item { GetStarted(data, Modifier.padding(top = 20.dp).rise(2)) }
-        // One tip at a time on Home; the full check-up and the weekly plan live on the Plan tab.
-        item { CheckUp(data, Modifier.padding(top = 22.dp).rise(3), limit = 1) { ui.go(Route.Plan) } }
 
-        // Anything due within a week is already in "Did you do these?" above.
+        // Anything due within a week is already in "Did you do these?" above; nothing later means no section at all.
         val later = due.filter { it.epochDay > today() + 7 }
-        if (due.isEmpty() || later.isNotEmpty()) item { SectionHeader(if (due.isEmpty()) "Coming up" else "Later", if (later.size > 3) "See all" else null) { ui.go(Route.Debts) } }
-        if (due.isEmpty()) item {
-            EmptyNote("Nothing due in the next 2 weeks", "Add a loan or bill and Bitz will plan your weekly set-asides and remind you before it's due.",
-                "Add a loan") { ui.sheet(Sheet.EditDebt()) }
-        } else if (later.isNotEmpty()) item {
-            ListCard(modifier = Modifier.rise(4)) {
-                later.take(3).forEachIndexed { i, d ->
-                    if (i > 0) Hairline(56.dp)
-                    DueRow(d, cur) { ui.sheet(Sheet.Pay(d)) }
+        if (later.isNotEmpty()) {
+            item { SectionHeader("Coming up", if (later.size > 3) "See all" else null) { ui.go(Route.Debts) } }
+            item {
+                ListCard(modifier = Modifier.rise(4)) {
+                    later.take(3).forEachIndexed { i, d ->
+                        if (i > 0) Hairline(56.dp)
+                        DueRow(d, cur) { ui.sheet(Sheet.Pay(d)) }
+                    }
                 }
             }
         }

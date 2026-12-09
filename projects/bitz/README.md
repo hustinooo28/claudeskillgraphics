@@ -24,9 +24,9 @@ Bitz is a private, manual budget planner for Android. Your money lives in a glas
 
 ## Install
 
-Version 1.5.0. **[Download Bitz (bitz.apk)](https://github.com/hustinooo28/claudeskillgraphics/raw/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk)**. It runs on Android 8.0 or newer.
+Version 1.6.0. **[Download Bitz (bitz.apk)](https://github.com/hustinooo28/claudeskillgraphics/raw/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk)**. It runs on Android 8.0 or newer.
 
-SHA-256: `1d311340890f6d97c7a2841a37f5cb5ef3ef75f0976d764939acebc04b28b139` · signing certificate SHA-256: `d3c1753ad9b4bb0e61b2c0bff7ed7bf64f1bfed4104cf003c2ca0ef730631d5e`
+SHA-256: `78e9e9ff6b5e1a78e78e7d12e1137831fa5dd8ab5135e1bb2f014e97a7abfacf` · signing certificate SHA-256: `d3c1753ad9b4bb0e61b2c0bff7ed7bf64f1bfed4104cf003c2ca0ef730631d5e`
 
 1. Open the link on your phone and download `bitz.apk`.
 2. Open the file. If Android asks, allow your browser or Files app to "install unknown apps".
@@ -34,9 +34,9 @@ SHA-256: `1d311340890f6d97c7a2841a37f5cb5ef3ef75f0976d764939acebc04b28b139` · s
 
 Bitz needs no other app, no account and no server. Everything runs on the phone.
 
-## Two versions: GitHub and Play Store
+## Where to get Bitz
 
-The same app is built two ways. The **GitHub version** (`release/bitz.apk`, the download above) updates itself from GitHub. The **Play Store version** (`release/bitz-play.aab`) gets its updates from Google Play, so it has no self-updater and no internet permission at all; Play's rules don't allow an app from Play to install updates from anywhere else. Only the Play version offers the optional one-time **Support Bitz** purchase (Settings → Support Bitz), which unlocks nothing: every feature is free in both. Steps for publishing on Play: [docs/PLAY_STORE.md](docs/PLAY_STORE.md).
+Bitz is shared as an APK here on GitHub (`release/bitz.apk`, the download above), and it updates itself from GitHub. A Google Play version is **on hold**: publishing on Play needs a paid developer account, so Bitz isn't going there for now. The Play build setup is kept in the code (the `play` flavor) in case that changes; see [docs/PLAY_STORE.md](docs/PLAY_STORE.md).
 
 ## Updates (GitHub version)
 
@@ -67,7 +67,8 @@ Your data stays in place across updates.
 - **This week:** your goals, loans and bills turned into what to set aside this week, what's free to spend per day, and labels to filter by.
 - **The main flow: open → add funds → pay and save.** Right after you add money, "Your money is here." shows a suggested split: payments due soon (ticked to pay now), the rest kept reserved, what's kept for essentials, this week's goal and set-aside amounts (change any of them), and what stays available. "Confirm allocation" records it all; "Not now" leaves the money in the jar. Bitz only records what you did: it never pays anyone.
 - **"Did you do these?" on Home:** right under Add funds / Take out, Bitz asks about what's due this week and this week's goal amounts ("Did you pay SPayLater? ₱1,000"). Tap ✓ and it moves the money for you: the goal gets it, or the loan or bill is marked paid, and it comes out of your jar. Tap ✓ again to undo; tap the words to change the amount.
-- **Check-up on Home:** below "Did you do these?", Bitzy's check-up shows the one thing that matters most right now (a late payment, running short before payday, spending faster than is safe, records not up to date), with one button that does it. The full summary (money in, spent, saved, budget left) is on the Your money screen.
+- **Check-up on the Plan tab:** Bitzy's check-up lists what matters most right now (a late payment, running short before payday, spending faster than is safe, records not up to date), each with one button that does it. Home stays calm: "Did you do these?" and nothing else nagging. "Coming up" only shows when something is actually coming up.
+- **First-launch tour:** five swipeable screens from the app itself (jar, "Did you do these?", Safe to spend, the repayment plan, Bitzy). Skip anytime; Settings → Privacy → Show the tour again.
 - **Safe to spend:** one number under your balance: your jar minus payments due before your next income (late ones included), what's left of your essential budgets (food, fare…) for those days, and this week's goal and set-aside amounts. Tap it for the full breakdown. Money you're expecting isn't counted until it's in your jar, estimated paydays are labelled, and if you haven't recorded spending for a couple of days it says the number may be high.
 - **Quick capture:** ₱10/20/50/100 buttons, your frequent spends ("Jeep 26", "Kape 45") and "Same as last" fill the form in one tap; categories you use most come first; "Save and add another" lets you catch up on missed entries.
 - **Set aside:** for costs that don't come every week (padala, school fees, medicine, birthdays, yearly subscriptions). Pick a date and whether it comes back; Safe to spend holds back what's still missing when the date is before your next income. "Use it" records the spend without taking money from the jar twice.
@@ -80,9 +81,11 @@ Your data stays in place across updates.
 - **Money alerts:** at most one a day, only for things that need you (late, running short, a budget used up), and the same alert isn't repeated within 3 days. You can turn them off in Settings.
 - **Step-by-step setup:** adding a loan or a goal asks one question at a time with tap-to-pick answers, then shows a review you can tap to change. A Get started checklist on Home shows what to do next.
 - **Smart goals:** when you add a goal, Bitzy works out what's free after your living costs, bills and loan payments, and suggests an easy, steady or fastest pace with a finish date. If a loan costs a lot of interest it suggests the easy pace until the loan is paid, then moves that money to the goal.
-- **Repayment plan:** pick a weekly budget for your loans (or let Bitzy pick one that finishes by a date you choose), choose "highest interest first" or "smallest first", and see when each loan is done and every week's payments. Bitzy keeps its suggestion within your income minus living costs, bills and a 5% cushion. If even the installments due don't fit in that, it tells you so.
+- **Repayment plan that fits your income:** the amount follows how you get paid: ₱80 a school day → "₱20 each school or work day", the 15th and 30th → "each payday", monthly → "a month". Choose **Income only** or **Jar now + income**: with the jar, Bitzy lists the installments to pay right away (late ones first), using only jar money that isn't needed for food, fare and bills before your next income. Bitzy keeps its suggestion within your income minus living costs, bills and a 5% cushion. If your income can't keep every due date, it never asks for an impossible lump sum: it says so, suggests the most that fits, and suggests talking to the lender early.
 - **Goals:** each goal has its own mini jar, a weekly amount and a target date.
-- **Bitzy:** an assistant that runs entirely on your phone. Ask "is there something I should pay?", "how much did I spend today?", "did I repay something?", "I paid SPayLater", "how much do I owe?", "how much have I saved?", "how much can I spend this week?", "why am I running out of money?", "will my money last until payday?", "how much should I save every month?", "can I afford a new phone?" "plan my loans in 6 months", "my allowance is delayed", "can I send padala this month?", "can I skip saving this week?", "which expenses should I reduce?", "are my small purchases adding up?", "what if I pay ₱500 extra on my loan?", "will I have enough before the 15th?" or "what about next month?" in English or Taglish. It records "pamasahe 20", "nagpaload 50" or "tindahan 35" in one line. It shrugs off small typos ("how much fid i spend").
+- **Bitzy, the coin:** an animated character that blinks, bobs and glances around, looks up while it thinks, bounces when things go well, celebrates when you pay or save, frets when money is tight, and tilts its head when it didn't understand. Tap it and it hops. Each answer shows its mood.
+- **Bitzy analyzes and plans:** "analyze my finances", "make me a plan", or a what-if with your own numbers: "I have 3185 balance, how should I pay it with 80 pesos daily, 5 days a week?" Bitzy reads your income, spending, jar, late payments and loans, says what it's missing, compares paying from income only with using your jar, and answers with numbered steps and one button that saves the plan (and the income you told it, if it's new). It remembers the conversation: "why?" shows how it worked the numbers out, "what about 1 year?", "use my jar", "income only", "yes" (does the suggested thing) and "no" all work as follow-ups.
+- **Bitzy questions:** an assistant that runs entirely on your phone. Ask "is there something I should pay?", "how much did I spend today?", "did I repay something?", "I paid SPayLater", "how much do I owe?", "how much have I saved?", "how much can I spend this week?", "why am I running out of money?", "will my money last until payday?", "how much should I save every month?", "can I afford a new phone?" "plan my loans in 6 months", "my allowance is delayed", "can I send padala this month?", "can I skip saving this week?", "which expenses should I reduce?", "are my small purchases adding up?", "what if I pay ₱500 extra on my loan?", "will I have enough before the 15th?" or "what about next month?" in English or Taglish. It records "pamasahe 20", "nagpaload 50" or "tindahan 35" in one line. It shrugs off small typos ("how much fid i spend").
 - **Launch coin flip:** heads — "Treat yourself a bitzy today"; tails — "A bitz for this day".
 - **Widgets and reminders:** a jar widget (balance and Safe to spend per day), a goal widget, and a heads-up before dues.
 
@@ -135,7 +138,7 @@ Requires JDK 17 and the Android SDK (API 35).
 
 ```sh
 ./gradlew assembleGithubRelease    # GitHub version: app/build/outputs/apk/github/release/app-github-release.apk
-./gradlew bundlePlayRelease        # Play Store version: app/build/outputs/bundle/playRelease/app-play-release.aab
+./gradlew bundlePlayRelease        # Play Store version (on hold): app/build/outputs/bundle/playRelease/app-play-release.aab
 ./gradlew testGithubDebugUnitTest  # unit tests (plans, physics, Bitzy) + screenshots (Robolectric/Roborazzi) into screenshots/
 ```
 

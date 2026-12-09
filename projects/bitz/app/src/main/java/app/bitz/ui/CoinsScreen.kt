@@ -72,9 +72,7 @@ fun CoinsScreen(data: AppData) {
                         modifier = Modifier.fillMaxWidth(0.62f).aspectRatio(0.8f), coinsAcross = 6f,
                         description = "Coin playground. Tilt your phone, shake it, or tap the jar.")
                 }
-                Text("Tilt to slide them, shake to toss them, tap the jar to bump it.", style = MaterialTheme.typography.bodySmall,
-                    color = extra.muted, modifier = Modifier.padding(top = 10.dp).align(Alignment.CenterHorizontally))
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(18.dp))
                 PrimaryButton("Drop a coin", Modifier.fillMaxWidth()) { feel.coin(); JarSims.get(PREVIEW).drop() }
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

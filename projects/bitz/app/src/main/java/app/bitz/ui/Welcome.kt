@@ -154,12 +154,10 @@ private fun ColumnScope.Intro() {
     }
     Text("Fill your jar, bit by bit.", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(top = 8.dp))
-    Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 26.dp), contentAlignment = Alignment.Center) {
         CoinJar("welcome-demo", 0.45f, LidStyle.ORANGE, rememberCoinFaces(Repo.data.value.settings),
             Modifier.size(180.dp, 226.dp), coinsAcross = 6f, description = "A coin jar. Tilt your phone to move the coins.")
     }
-    Text("Tilt your phone. Tap the jar.", style = MaterialTheme.typography.bodySmall, color = extra.muted,
-        modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 14.dp))
     Point(Icons.Outlined.Savings, "One jar for the money you have", "Add funds and take some out. Coins drop in and fly out as you do.")
     Point(Icons.Outlined.CalendarMonth, "A plan for every week", "Bitz splits your goals, loans and bills into what to set aside each week.")
     Point(Icons.Outlined.Lock, "Private by design", "No account, no bank login. Bitzy, your assistant, works right on your phone.")

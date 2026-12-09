@@ -61,7 +61,7 @@ data class SafeToSpend(
     val stale: Boolean get() = gap == null || gap >= 2
 }
 
-private fun Bill.occurrencesUntil(end: Long): List<Long> {
+internal fun Bill.occurrencesUntil(end: Long): List<Long> {
     if (done) return emptyList()
     val out = ArrayList<Long>()
     var d = dueEpochDay

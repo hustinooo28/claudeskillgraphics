@@ -54,12 +54,11 @@ jobs:
       - name: Test and build
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon testGithubDebugUnitTest --tests 'app.bitz.UpdaterTest' --tests 'app.bitz.SafeToSpendTest' assembleGithubRelease bundlePlayRelease
+          ./gradlew --no-daemon testGithubDebugUnitTest --tests 'app.bitz.UpdaterTest' --tests 'app.bitz.SafeToSpendTest' assembleGithubRelease
 
       - name: Package
         run: |
           cp app/build/outputs/apk/github/release/app-github-release.apk bitz.apk
-          cp app/build/outputs/bundle/playRelease/app-play-release.aab bitz-play.aab
           sha256sum bitz.apk | cut -d' ' -f1 > bitz.apk.sha256
           rm -f keystore.properties "$RUNNER_TEMP/bitz-release.jks"
 
@@ -69,7 +68,6 @@ jobs:
           files: |
             projects/bitz/bitz.apk
             projects/bitz/bitz.apk.sha256
-            projects/bitz/bitz-play.aab
           body: |
             Install or update Bitz on Android 8.0+: download **bitz.apk** below and open it.
             Already have Bitz? Open it and tap the update banner, or Settings → Updates.

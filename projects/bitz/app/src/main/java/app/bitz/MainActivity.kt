@@ -171,6 +171,7 @@ private data class Nav(val route: Route, val depth: Int, val tabIndex: Int)
 
 @Composable
 fun AppShell(data: AppData, startWithMenu: Boolean = false) {
+    if (!data.settings.tutorialSeen) { Tutorial { Repo.settings { it.copy(tutorialSeen = true) } }; return }
     if (!data.settings.onboarded) { Welcome(); return }
 
     val stack = remember { mutableStateListOf<Route>(Route.Home) }
