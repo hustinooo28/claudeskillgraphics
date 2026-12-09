@@ -357,8 +357,6 @@ internal fun CartItemForm(s: Sheet.CartItem, data: AppData) {
     Receipt(seed = item.id.hashCode()) {
         ReceiptHeader(item.name.uppercase(), java.time.LocalDate.ofEpochDay(item.epochDay).dayOfWeek.toString().take(3) + " · " + item.epochDay.pretty())
         ReceiptRule()
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CartSticker(item, 170.dp) }
-        ReceiptRule()
         ReceiptLine("Price", price?.let { pesos(it, cur) } ?: "—", bold = true)
         ReceiptLine("Paid from", if (txn != null) data.jar.name else "Not logged")
         if (archived) ReceiptLine("Cart", "Archived")
@@ -424,23 +422,11 @@ internal fun DayForm(s: Sheet.Day, data: AppData) {
         }
         if (sum.items.isEmpty()) Text("NOTHING IN THE CART THAT WEEK", style = mono(11).copy(color = PaperMuted), modifier = Modifier.padding(top = 6.dp))
         else {
-            Spacer(Modifier.height(8.dp))
-            sum.items.chunked(3).forEach { row ->
-                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { item ->
-                        Column(
-                            Modifier.weight(1f).pressable(scaleTo = 0.94f) { ui.sheet(Sheet.CartItem(item.id)) }
-                                .then(if (item.epochDay == s.day) Modifier.clip(RoundedCornerShape(14.dp)).background(Palette.Orange.copy(alpha = 0.12f)) else Modifier)
-                                .padding(4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            CartSticker(item, 72.dp)
-                            Text(item.name, style = mono(11), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(data.priceCents(item)?.let { pesos(it, cur) } ?: "—", style = mono(11, true))
-                        }
-                    }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                }
+            Spacer(Modifier.height(4.dp))
+            // One line per item, like a till receipt. Tap a line to see the item.
+            sum.items.forEach { item ->
+                ReceiptLine(item.name, data.priceCents(item)?.let { pesos(it, cur) } ?: "—", bold = item.epochDay == s.day,
+                    modifier = Modifier.pressable(scaleTo = 0.97f) { ui.sheet(Sheet.CartItem(item.id)) })
             }
         }
         ReceiptRule()

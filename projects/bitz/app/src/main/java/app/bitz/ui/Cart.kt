@@ -84,7 +84,6 @@ fun CartStage(data: AppData, active: Boolean, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val cur = data.settings.currency
     val items = remember(data.cart) { data.cartWeek() }
-    val total = remember(data) { data.cartTotalCents(items) }
     val ws = weekStartOf(today())
 
     if (!CartUi.tidied) LaunchedEffect(Unit) {
@@ -100,7 +99,6 @@ fun CartStage(data: AppData, active: Boolean, modifier: Modifier = Modifier) {
                     style = MaterialTheme.typography.titleMedium, maxLines = 1)
                 Text("${ws.pretty()} – ${(ws + 6).pretty()} · empties Monday", style = MaterialTheme.typography.labelSmall, color = extra.muted, maxLines = 1)
             }
-            if (total > 0) Text(money(total.pesos(), cur, false), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
         }
         Box(Modifier.fillMaxWidth().height(262.dp).padding(top = 8.dp)) {
             CartBasket(data, items, active, Modifier.fillMaxSize()) { ui.sheet(Sheet.CartItem(it.id)) }
