@@ -392,8 +392,8 @@ private fun JarCard(data: AppData, hidden: Boolean, onHide: () -> Unit, modifier
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // What can still be spent, outlined. Tap for how it's worked out.
                 Column(
-                    Modifier.weight(1f).height(58.dp).clip(CircleShape).border(2.dp, Color.White.copy(alpha = 0.38f), CircleShape)
-                        .pressable(scaleTo = 0.96f) { ui.sheet(Sheet.SafeToSpend) }.padding(horizontal = 16.dp),
+                    Modifier.weight(1f).height(56.dp).clip(CircleShape).border(2.dp, Color.White.copy(alpha = 0.38f), CircleShape)
+                        .pressable(scaleTo = 0.96f) { ui.sheet(Sheet.SafeToSpend) }.padding(start = 20.dp, end = 14.dp),
                     verticalArrangement = Arrangement.Center,
                 ) {
                     when {
@@ -405,20 +405,26 @@ private fun JarCard(data: AppData, hidden: Boolean, onHide: () -> Unit, modifier
                             }
                             Text("for what's due by ${s.until.pretty()}", style = MaterialTheme.typography.labelSmall, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        else -> {
-                            Text(if (s.stale && data.txns.isNotEmpty()) "Can still spend · may be less" else "Can still spend",
-                                style = MaterialTheme.typography.labelSmall, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(money(s.safe, cur, false), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        else -> Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("You can still spend", style = MaterialTheme.typography.titleSmall, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (s.stale && data.txns.isNotEmpty()) Text("May be less: record today's spending", style = MaterialTheme.typography.labelSmall,
+                                    color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Text(money(s.safe, cur, false), style = MaterialTheme.typography.titleLarge, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+                            Icon(Icons.Outlined.ChevronRight, null, Modifier.padding(start = 2.dp).size(20.dp), tint = soft)
                         }
                     }
                 }
-                Spacer(Modifier.width(12.dp))
-                // − takes money out, + adds funds: two halves of one control.
-                JarStep(Icons.Outlined.Remove, "Expense", RoundedCornerShape(topStart = 29.dp, bottomStart = 29.dp, topEnd = 10.dp, bottomEnd = 10.dp)) {
+            }
+            Spacer(Modifier.height(10.dp))
+            // − records an expense, + adds money: two halves of one control, each with room for its name.
+            Row(Modifier.fillMaxWidth()) {
+                JarStep(Icons.Outlined.Remove, "Expense", RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp, topEnd = 10.dp, bottomEnd = 10.dp)) {
                     ui.sheet(Sheet.AddTxn(TxnType.OUT))
                 }
-                Spacer(Modifier.width(4.dp))
-                JarStep(Icons.Outlined.Add, "Add money", RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp, topEnd = 29.dp, bottomEnd = 29.dp)) {
+                Spacer(Modifier.width(6.dp))
+                JarStep(Icons.Outlined.Add, "Add money", RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp, topEnd = 26.dp, bottomEnd = 26.dp)) {
                     feel.tap(); ui.sheet(Sheet.AddTxn(TxnType.IN))
                 }
             }
@@ -427,14 +433,14 @@ private fun JarCard(data: AppData, hidden: Boolean, onHide: () -> Unit, modifier
 }
 
 @Composable
-private fun JarStep(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, shape: androidx.compose.ui.graphics.Shape, onClick: () -> Unit) {
-    Column(
-        Modifier.size(width = 66.dp, height = 58.dp).pressable(scaleTo = 0.9f, onClick = onClick).clip(shape).background(Color.White.copy(alpha = 0.28f))
-            .semantics { contentDescription = label },
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+private fun RowScope.JarStep(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, shape: androidx.compose.ui.graphics.Shape, onClick: () -> Unit) {
+    Row(
+        Modifier.weight(1f).height(52.dp).pressable(scaleTo = 0.94f, onClick = onClick).clip(shape).background(Color.White.copy(alpha = 0.28f))
+            .semantics(mergeDescendants = true) { contentDescription = label }.padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, Modifier.size(20.dp), tint = Color.White)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
     }
 }
 
