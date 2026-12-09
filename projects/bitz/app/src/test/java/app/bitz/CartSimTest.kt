@@ -36,6 +36,27 @@ class CartSimTest {
         assertTrue("mean x $mean", mean > 420)
     }
 
+    @Test fun slidingItemsDoNotKeepSpinning() {
+        // Rocking the phone back and forth: items slosh from side to side, but they slide, not roll.
+        val s = sim(6)
+        s.settle()
+        val start = (0 until s.count).map { s.ang[it] }
+        var maxSpin = 0f
+        for (t in 0 until 600) {
+            val lean = kotlin.math.sin(t / 60.0 * 2.5).toFloat() * 5f
+            s.gx = lean; s.gy = lean * 0.5f
+            s.wake(); s.step(1f / 60f)
+            for (i in 0 until s.count) maxSpin = maxOf(maxSpin, kotlin.math.abs(s.spin[i]))
+        }
+        val turned = (0 until s.count).maxOf { kotlin.math.abs(s.ang[it] - start[it]) }
+        assertTrue("max spin $maxSpin", maxSpin <= 4f)
+        assertTrue("turned $turned rad", turned < 3f)
+        // ...and they do move with the lean.
+        s.gx = -CartSim.G; s.gy = 0f
+        repeat(240) { s.step(1f / 60f) }
+        assertTrue((0 until s.count).map { s.x[it] }.average() < 260)
+    }
+
     @Test fun aNewItemDropsInAndLands() {
         val s = sim(2)
         s.settle()

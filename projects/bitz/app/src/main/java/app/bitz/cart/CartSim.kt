@@ -13,7 +13,7 @@ import kotlin.random.Random
 /**
  * The cart's physics, made like the coin jar's: the basket is seen from above, its items are discs
  * that slide toward whichever way the phone leans (the same [app.bitz.jar.Tilt] readings), knock
- * into each other and the basket's sides, spin when they rub, and settle and sleep when still.
+ * into each other and the basket's sides, turn a little when knocked, and settle and sleep when still.
  * A new item drops in from above (it has a height, [z], until it lands).
  *
  * Positions are in pixels; [gx]/[gy] are in m/s² on screen axes, like the jar's.
@@ -24,10 +24,14 @@ class CartSim(val maxItems: Int = 48, seed: Int = 7) {
         /** How wide the basket is in real life: sets how fast things slide. */
         private const val BASKET_METRES = 0.36f
         /** The basket's floor isn't flat ice: things slide on a slope but stop when it levels out. */
-        private const val FLOOR_DRAG = 1.6f
+        private const val FLOOR_DRAG = 0.9f
         /** Only part of the lean shows on a basket seen from above. */
         private const val SLOPE = 0.55f
         private const val BOUNCE = 0.28f
+        /** Closing speed (m/s) below which a contact is just resting, not a knock. */
+        private const val KNOCK = 0.12f
+        /** Fastest an item may turn, rad/s. */
+        private const val MAX_SPIN = 4f
         private const val SUBSTEPS = 4
         private const val ITERATIONS = 5
         /** Height (m) a new item falls from. */
@@ -96,7 +100,7 @@ class CartSim(val maxItems: Int = 48, seed: Int = 7) {
                 x[i] = left + w * (0.3f + rnd.nextFloat() * 0.4f)
                 y[i] = top + h * (0.25f + rnd.nextFloat() * 0.3f)
                 z[i] = DROP_HEIGHT; vz[i] = 0f
-                spin[i] = (rnd.nextFloat() - 0.5f) * 5f
+                spin[i] = (rnd.nextFloat() - 0.5f) * 2f
             } else {
                 place(i)
                 z[i] = 0f; vz[i] = 0f
@@ -135,7 +139,7 @@ class CartSim(val maxItems: Int = 48, seed: Int = 7) {
             val a = rnd.nextFloat() * 6.2832f
             val v = (0.25f + rnd.nextFloat() * 0.45f) * s * ppm
             vx[i] += cos(a) * v; vy[i] += sin(a) * v
-            spin[i] += (rnd.nextFloat() - 0.5f) * 9f * s
+            spin[i] += (rnd.nextFloat() - 0.5f) * 2.5f * s
             if (z[i] <= 0f) vz[i] = max(vz[i], 0.6f * s)
         }
         wake()
@@ -150,7 +154,7 @@ class CartSim(val maxItems: Int = 48, seed: Int = 7) {
         for (i in count - 1 downTo 0) if (!leaving[i] && hypot(px - x[i], py - y[i]) <= r[i] * 1.05f) { hit = i; break }
         if (hit < 0) { kick(0.35f); return -1 }
         vz[hit] = max(vz[hit], 1.1f)
-        spin[hit] += (if (px < x[hit]) 1 else -1) * 6f
+        spin[hit] += (if (px < x[hit]) 1 else -1) * 2.5f
         for (j in 0 until count) if (j != hit) {
             val dx = x[j] - x[hit]; val dy = y[j] - y[hit]
             val d = hypot(dx, dy)
@@ -194,11 +198,14 @@ class CartSim(val maxItems: Int = 48, seed: Int = 7) {
                     if (sp > 0f) { val k = max(0f, sp - drag * dt) / sp; vx[i] *= k; vy[i] *= k }
                 }
                 x[i] += vx[i] * dt; y[i] += vy[i] * dt
+                // Things in a basket slide, they don't roll: the floor soaks up any turn quickly, and
+                // all of it once the item has slowed down.
                 ang[i] += spin[i] * dt
-                spin[i] *= 1f - min(1f, 2.6f * dt)
+                val slow = z[i] <= 0f && hypot(vx[i], vy[i]) < 0.05f * ppm
+                spin[i] *= 1f - min(1f, (if (slow) 14f else 5f) * dt)
             }
             repeat(ITERATIONS) { collide() }
-            for (i in 0 until count) keepInside(i, record = true)
+            for (i in 0 until count) { keepInside(i, record = true); spin[i] = spin[i].coerceIn(-MAX_SPIN, MAX_SPIN) }
         }
         compact()
         for (i in 0 until count) {
@@ -229,10 +236,12 @@ class CartSim(val maxItems: Int = 48, seed: Int = 7) {
                     val jn = -(1f + BOUNCE) * vn
                     vx[i] -= nx * jn * wi; vy[i] -= ny * jn * wi
                     vx[j] += nx * jn * wj; vy[j] += ny * jn * wj
-                    // Rubbing sideways turns them a little.
-                    val vt = rvx * -ny + rvy * nx
-                    spin[i] -= vt / max(1f, r[i]) * 0.25f
-                    spin[j] -= vt / max(1f, r[j]) * 0.25f
+                    // Only a real knock turns them a little; resting contact while sliding doesn't.
+                    if (-vn > KNOCK * ppm) {
+                        val vt = rvx * -ny + rvy * nx
+                        spin[i] -= vt / max(1f, r[i]) * 0.05f
+                        spin[j] -= vt / max(1f, r[j]) * 0.05f
+                    }
                     impact = max(impact, -vn / ppm)
                 }
             }
@@ -243,10 +252,12 @@ class CartSim(val maxItems: Int = 48, seed: Int = 7) {
         val ri = r[i]
         val l = left + ri; val rr = right - ri; val t = top + ri; val b = bottom - ri
         fun hit(v: Float) { if (record) impact = max(impact, abs(v) / ppm) }
-        if (x[i] < l) { x[i] = min(l, (left + right) / 2); if (vx[i] < 0f) { hit(vx[i]); spin[i] += vy[i] / max(1f, ri) * 0.3f; vx[i] = -vx[i] * BOUNCE } }
-        if (x[i] > rr) { x[i] = max(rr, (left + right) / 2); if (vx[i] > 0f) { hit(vx[i]); spin[i] -= vy[i] / max(1f, ri) * 0.3f; vx[i] = -vx[i] * BOUNCE } }
-        if (y[i] < t) { y[i] = min(t, (top + bottom) / 2); if (vy[i] < 0f) { hit(vy[i]); spin[i] -= vx[i] / max(1f, ri) * 0.3f; vy[i] = -vy[i] * BOUNCE } }
-        if (y[i] > b) { y[i] = max(b, (top + bottom) / 2); if (vy[i] > 0f) { hit(vy[i]); spin[i] += vx[i] / max(1f, ri) * 0.3f; vy[i] = -vy[i] * BOUNCE } }
+        // A wall only turns an item that hits it hard, not one sliding along it.
+        fun turn(k: Int, normal: Float, along: Float) { if (abs(normal) > KNOCK * ppm) spin[k] += along / max(1f, r[k]) * 0.06f }
+        if (x[i] < l) { x[i] = min(l, (left + right) / 2); if (vx[i] < 0f) { hit(vx[i]); turn(i, vx[i], vy[i]); vx[i] = -vx[i] * BOUNCE } }
+        if (x[i] > rr) { x[i] = max(rr, (left + right) / 2); if (vx[i] > 0f) { hit(vx[i]); turn(i, vx[i], -vy[i]); vx[i] = -vx[i] * BOUNCE } }
+        if (y[i] < t) { y[i] = min(t, (top + bottom) / 2); if (vy[i] < 0f) { hit(vy[i]); turn(i, vy[i], -vx[i]); vy[i] = -vy[i] * BOUNCE } }
+        if (y[i] > b) { y[i] = max(b, (top + bottom) / 2); if (vy[i] > 0f) { hit(vy[i]); turn(i, vy[i], vx[i]); vy[i] = -vy[i] * BOUNCE } }
     }
 
     /** Drops items that have finished fading out. */

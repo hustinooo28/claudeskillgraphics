@@ -19,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,7 +43,8 @@ import app.bitz.data.*
 
 private fun pct(p: Float) = "${(p.coerceIn(0f, 1f) * 100).toInt()}%"
 
-/** "Your Debt Progress": principal repaid against the principal of the loans still open. */
+/** Debts at a glance: what's left, how far along, and the next two things to pay. Tap for Loans. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DebtProgressCard(data: AppData, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
@@ -52,77 +52,48 @@ fun DebtProgressCard(data: AppData, modifier: Modifier = Modifier) {
     val sum = remember(data) { data.debtSummary() }
     val week = remember(data) { data.planWeek() }
     val sim = remember(data) { data.activePaySim() }
-    var open by rememberSaveable { mutableStateOf(false) }
 
     BCard(modifier, onClick = { ui.go(Route.Debts) }) {
-        CardHeading("Your Debt Progress")
         if (sum.openLoans == 0) {
-            EmptyRow(
-                if (data.debts.isEmpty()) "No loans tracked. Add one and Bitz plans the payoff." else "Every loan is paid off. Debt-free!",
-                if (data.debts.isEmpty()) "Add a loan" else null,
-            ) { ui.sheet(Sheet.EditDebt()) }
+            CardHeading("Debts")
+            if (data.debts.isEmpty()) EmptyRow("No loans yet", "Add a loan") { ui.sheet(Sheet.EditDebt()) }
+            else EmptyRow("All paid off 🎉", null) {}
             return@BCard
         }
-        Row(Modifier.padding(top = 14.dp)) {
-            Stat("Principal left", sum.outstandingPrincipal, cur, Modifier.weight(1f))
-            Stat("Principal repaid", sum.principalRepaid, cur, Modifier.weight(1f), MaterialTheme.colorScheme.primary)
-        }
-        // The bar opens a per-loan breakdown.
-        Column(
-            Modifier.padding(top = 12.dp).fillMaxWidth().pressable(scaleTo = 0.98f) { open = !open }
-                .semantics { contentDescription = "${pct(sum.principalProgress)} of principal repaid. Tap for each loan." },
-        ) {
-            Bar(sum.principalProgress, MaterialTheme.colorScheme.primary, height = 10.dp)
-            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${pct(sum.principalProgress)} of ${money(sum.principal, cur, false)} repaid · ${sum.openLoans} active loan${if (sum.openLoans == 1) "" else "s"}",
-                    style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(18.dp), tint = extra.muted)
+        HeadlineRow("Debts", sum.principalProgress)
+        BigFigure(sum.outstandingPrincipal, cur, "left", Modifier.padding(top = 8.dp))
+        Bar(sum.principalProgress, MaterialTheme.colorScheme.primary, Modifier.padding(top = 10.dp)
+            .semantics { contentDescription = "${pct(sum.principalProgress)} of principal repaid" }, height = 10.dp)
+        FlowRow(Modifier.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            sum.next?.let { n ->
+                val late = n.epochDay < today()
+                Pill(Icons.Outlined.Event, "${money(n.amount, cur, false)} · ${if (late) "late" else n.epochDay.short()}", warn = late,
+                    description = "Next installment ${money(n.amount, cur, false)}, ${n.title}, ${n.epochDay.pretty()}") { ui.go(Route.DebtDetail(n.refId)) }
             }
-        }
-        AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-            Column(Modifier.padding(top = 6.dp)) {
-                data.debts.filter { !it.isCleared() }.forEach { d ->
-                    val p = if (d.principal > 0) (d.principalRepaid() / d.principal).toFloat() else 0f
-                    Row(Modifier.fillMaxWidth().pressable(scaleTo = 0.98f) { ui.go(Route.DebtDetail(d.id)) }.padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(d.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Bar(p, MaterialTheme.colorScheme.primary, Modifier.padding(top = 4.dp), height = 4.dp)
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Text("${money(d.outstandingPrincipal(), cur, false)} left", style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                    }
+            val plan = data.payPlan
+            if (plan != null && week != null) {
+                val day = weekdayName(plan.payDay).take(3)
+                val (text, warn) = when (week.status) {
+                    WeekStatus.PAID -> "✓ paid" to false
+                    WeekStatus.PARTIALLY_PAID -> "${money(week.left, cur, false)} left" to false
+                    WeekStatus.PAUSED -> "paused" to true
+                    WeekStatus.MISSED -> "missed" to true
+                    WeekStatus.PENDING -> (if (week.isDue(today())) "today" else day) to false
                 }
+                Pill(Icons.Outlined.Repeat, "${money(week.due, cur, false)} · $text", warn = warn,
+                    description = "Weekly repayment ${money(week.due, cur, false)} every ${weekdayName(plan.payDay)}, $text") { ui.go(Route.Debts) }
+            }
+            // Debt-free date is always an estimate: the "~" says so, and the description spells it out.
+            (sim?.doneDay ?: sum.debtFreeDay)?.let { free ->
+                Pill(Icons.Outlined.Flag, "~${free.monthYear()}", quiet = true,
+                    description = "Estimated debt-free around ${free.monthLabel()}" + if (sim != null) ", if every weekly payment is made" else ", on the lender's schedule") { ui.go(Route.Debts) }
             }
         }
-        // Next installment (what's left of it) and the weekly payment.
-        sum.next?.let { n ->
-            InfoRow(Icons.Outlined.Event, "Next installment",
-                "${money(n.amount, cur, false)} · ${n.title} · ${if (n.epochDay < today()) "late" else n.epochDay.relative()}",
-                warn = n.epochDay < today()) { ui.go(Route.DebtDetail(n.refId)) }
-        }
-        val plan = data.payPlan
-        if (plan != null && week != null) {
-            val status = when (week.status) {
-                WeekStatus.PAID -> "paid this week"
-                WeekStatus.PARTIALLY_PAID -> "${money(week.left, cur, false)} left this week"
-                WeekStatus.PAUSED -> "paused: jar is short"
-                WeekStatus.MISSED -> "missed this week"
-                WeekStatus.PENDING -> if (week.isDue(today())) "due today" else "pending"
-            }
-            InfoRow(Icons.Outlined.Repeat, "Weekly repayment", "${money(week.due, cur, false)} every ${weekdayName(plan.payDay)} · $status",
-                warn = week.status == WeekStatus.PAUSED || week.status == WeekStatus.MISSED) { ui.go(Route.Debts) }
-        }
-        // Debt-free date: from the plan if there is one, otherwise the lender's schedule. Always an estimate.
-        val free = sim?.doneDay ?: sum.debtFreeDay
-        if (free != null) Text(
-            "Estimated debt-free by ${free.pretty()}" + if (sim != null) " (if every weekly payment is made)" else " (on the lender's schedule)",
-            style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 10.dp),
-        )
     }
 }
 
-/** "Your Savings Goals": what's saved across goals, the next weekly amount and the closest finish. */
+/** Savings at a glance: saved against the targets, the next contribution, and each goal's bar. */
 @Composable
 fun SavingsProgressCard(data: AppData, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
@@ -130,58 +101,89 @@ fun SavingsProgressCard(data: AppData, modifier: Modifier = Modifier) {
     val sum = remember(data) { data.goalSummary() }
 
     BCard(modifier, onClick = { ui.go(Route.Goals) }) {
-        CardHeading("Your Savings Goals")
         if (sum.ordered.isEmpty()) {
-            EmptyRow("No savings goals yet. Start one, even ₱20 a week adds up.", "New goal") { ui.sheet(Sheet.EditGoal()) }
+            CardHeading("Savings")
+            EmptyRow("No goals yet", "New goal") { ui.sheet(Sheet.EditGoal()) }
             return@BCard
         }
-        Row(Modifier.padding(top = 14.dp)) {
-            Stat("Saved", sum.saved, cur, Modifier.weight(1f), MaterialTheme.colorScheme.primary)
-            Stat("Target", sum.target, cur, Modifier.weight(1f))
-        }
-        Bar(sum.progress, MaterialTheme.colorScheme.primary, Modifier.padding(top = 12.dp), height = 10.dp)
-        Text(
-            "${pct(sum.progress)} saved · ${sum.active} active goal${if (sum.active == 1) "" else "s"}" +
-                (if (sum.completed > 0) " · ${sum.completed} reached" else ""),
-            style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp),
-        )
+        HeadlineRow("Savings", sum.progress)
+        BigFigure(sum.saved, cur, "of ${money(sum.target, cur, false)}", Modifier.padding(top = 8.dp))
+        Bar(sum.progress, MaterialTheme.colorScheme.primary, Modifier.padding(top = 10.dp)
+            .semantics { contentDescription = "${pct(sum.progress)} saved" }, height = 10.dp)
         sum.next?.let { n ->
-            InfoRow(Icons.Outlined.Savings, "Next contribution",
-                "${money(n.amount, cur, false)} to ${n.goal.name} · ${n.day.relative()}") {
-                ui.sheet(Sheet.Contribute(n.goal.id, amount = n.amount))
+            Row(Modifier.padding(top = 12.dp)) {
+                Pill(Icons.Outlined.Savings, "${money(n.amount, cur, false)} → ${n.goal.name} · ${n.day.short()}",
+                    description = "Next contribution ${money(n.amount, cur, false)} to ${n.goal.name}, ${n.day.relative()}") {
+                    ui.sheet(Sheet.Contribute(n.goal.id, amount = n.amount))
+                }
             }
         }
-        sum.nearest?.let { (g, day) ->
-            InfoRow(Icons.Outlined.Flag, "Closest to done", "${g.name} · about ${day.pretty()} (estimate)") { ui.sheet(Sheet.EditGoal(g)) }
+        // One goal is already the big bar; with more, each gets a slim line.
+        if (sum.ordered.size > 1) Column(Modifier.padding(top = 6.dp)) {
+            sum.ordered.take(3).forEach { g -> GoalLine(g) { ui.sheet(Sheet.EditGoal(g)) } }
         }
-        Column(Modifier.padding(top = 8.dp)) {
-            sum.ordered.take(3).forEach { g -> GoalLine(g, cur) { ui.sheet(Sheet.EditGoal(g)) } }
-        }
-        if (sum.ordered.size > 3) Text(
-            "View all ${sum.ordered.size} goals ›", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(top = 6.dp).pressable { ui.go(Route.Goals) }.padding(vertical = 6.dp),
-        )
     }
 }
 
+/** Title on the left, the percentage big on the right. */
 @Composable
-private fun GoalLine(g: Goal, cur: String, onClick: () -> Unit) {
+private fun HeadlineRow(title: String, progress: Float) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        Text(pct(progress), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+/** "₱3,185 left": the figure that matters, with one muted word after it. */
+@Composable
+private fun BigFigure(value: Double, cur: String, tail: String, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.Bottom) {
+        MoneyText(value, cur, MaterialTheme.typography.headlineSmall, Color.Unspecified, decimals = false)
+        Text(" $tail", style = MaterialTheme.typography.bodyMedium, color = extra.muted, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 3.dp))
+    }
+}
+
+/** A small tappable chip: an icon and a few words. */
+@Composable
+private fun Pill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, warn: Boolean = false, quiet: Boolean = false,
+    description: String = text, onClick: () -> Unit,
+) {
+    val tint = when { warn -> extra.warn; quiet -> extra.muted; else -> MaterialTheme.colorScheme.primary }
+    Row(Modifier.clip(CircleShape).pressable(scaleTo = 0.96f, onClick = onClick)
+        .background(if (warn) extra.warn.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainer)
+        .semantics { contentDescription = description }
+        .padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(if (warn) Icons.Outlined.WarningAmber else icon, null, Modifier.size(15.dp), tint = tint)
+        Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = if (quiet) extra.muted else MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(start = 6.dp))
+    }
+}
+
+private val shortFmt = java.time.format.DateTimeFormatter.ofPattern("MMM d")
+private val monthYearFmt = java.time.format.DateTimeFormatter.ofPattern("MMM yyyy")
+
+/** "today", "tmrw" or "Jan 5": fits in a chip. */
+private fun Long.short(): String = when (this - today()) {
+    0L -> "today"
+    1L -> "tmrw"
+    else -> java.time.LocalDate.ofEpochDay(this).format(shortFmt)
+}
+
+private fun Long.monthYear(): String = java.time.LocalDate.ofEpochDay(this).format(monthYearFmt)
+
+@Composable
+private fun GoalLine(g: Goal, onClick: () -> Unit) {
     val done = g.saved >= g.target
-    Column(Modifier.fillMaxWidth().pressable(scaleTo = 0.98f, onClick = onClick).padding(vertical = 8.dp)) {
+    Column(Modifier.fillMaxWidth().pressable(scaleTo = 0.98f, onClick = onClick).padding(vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Text(g.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (done) { Spacer(Modifier.width(8.dp)); ReachedChip() }
-            }
-            Spacer(Modifier.width(8.dp))
-            Text(pct(g.progress()), style = MaterialTheme.typography.labelLarge, color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary)
+            Text(g.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (done) { Spacer(Modifier.width(8.dp)); ReachedChip() }
+            Spacer(Modifier.weight(1f))
+            Text(pct(g.progress()), style = MaterialTheme.typography.labelLarge, color = extra.muted)
         }
-        Bar(g.progress(), if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary, Modifier.padding(top = 6.dp), height = 6.dp)
-        Text(
-            if (done) "${money(g.saved, cur, false)} saved. Goal reached!"
-            else "${money(g.saved, cur, false)} of ${money(g.target, cur, false)} · ${money(g.target - g.saved, cur, false)} to go",
-            style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
+        Bar(g.progress(), MaterialTheme.colorScheme.primary, Modifier.padding(top = 5.dp), height = 4.dp)
     }
 }
 
@@ -262,28 +264,6 @@ private fun LegendStat(label: String, value: Double, cur: String, c: Color, modi
 @Composable
 private fun CardHeading(title: String) {
     Text(title, style = MaterialTheme.typography.titleLarge)
-}
-
-@Composable
-private fun Stat(label: String, value: Double, cur: String, modifier: Modifier, color: Color = Color.Unspecified) {
-    Column(modifier) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = extra.muted)
-        MoneyText(value, cur, MaterialTheme.typography.headlineSmall, color, decimals = false)
-    }
-}
-
-@Composable
-private fun InfoRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, value: String, warn: Boolean = false, onClick: () -> Unit) {
-    Row(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).pressable(scaleTo = 0.98f, onClick = onClick)
-        .background(if (warn) extra.warn.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainer)
-        .padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(if (warn) Icons.Outlined.WarningAmber else icon, null, Modifier.size(18.dp), tint = if (warn) extra.warn else extra.muted)
-        Column(Modifier.weight(1f).padding(start = 10.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = extra.muted)
-            Text(value, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        Icon(Icons.Outlined.ChevronRight, null, Modifier.size(16.dp), tint = extra.muted)
-    }
 }
 
 @Composable
