@@ -73,11 +73,12 @@ fun FormTitle(title: String, sub: String? = null) {
 val LocalClose = staticCompositionLocalOf<() -> Unit> { {} }
 
 @Composable
-fun FormActions(save: String, enabled: Boolean, sound: Feel.Kind = Feel.Kind.SELECT, onSave: () -> Unit, onDelete: (() -> Unit)? = null) {
+fun FormActions(save: String, enabled: Boolean, sound: Feel.Kind = Feel.Kind.SELECT, onSave: () -> Unit, onDelete: (() -> Unit)? = null,
+                onDone: (() -> Unit)? = null) {
     val close = LocalClose.current
     val feel = rememberFeel()
     Spacer(Modifier.height(22.dp))
-    MorphButton(save, enabled = enabled, sound = sound, onDone = close, action = onSave)
+    MorphButton(save, enabled = enabled, sound = sound, onDone = onDone ?: close, action = onSave)
     if (onDelete != null) {
         var confirm by remember { mutableStateOf(false) }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Text(
@@ -120,6 +121,10 @@ private fun TxnForm(s: Sheet.AddTxn, data: AppData) {
     // Taking out more than the jar holds isn't possible (editing an entry gives its own amount back first).
     val available = data.jar.balance + (e?.let { if (it.type == TxnType.OUT) it.amount else -it.amount } ?: 0.0)
     val tooMuch = type == TxnType.OUT && amt > available + 0.005
+    // After adding funds, the same sheet goes straight on to paying and saving with it.
+    var added by remember { mutableStateOf<Double?>(null) }
+    added?.let { PutToWork(it); return }
+    val close = LocalClose.current
 
     FormTitle(if (e != null) "Edit entry" else if (type == TxnType.OUT) "Take out" else "Add funds",
         if (type == TxnType.OUT) "Coins leave your jar." else "Coins drop into your jar.")
@@ -162,6 +167,9 @@ private fun TxnForm(s: Sheet.AddTxn, data: AppData) {
             }
         },
         onDelete = e?.let { { Repo.deleteTxn(it.id) } },
+        onDone = {
+            if (e == null && type == TxnType.IN && Repo.data.value.checkOffs().isNotEmpty()) added = amt else close()
+        },
     )
 }
 

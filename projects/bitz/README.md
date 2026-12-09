@@ -24,9 +24,9 @@ Bitz is a private, manual budget planner for Android. Your money lives in a glas
 
 ## Install
 
-Version 1.3.0. **[Download Bitz (bitz.apk)](https://github.com/hustinooo28/claudeskillgraphics/raw/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk)**. It runs on Android 8.0 or newer.
+Version 1.3.1. **[Download Bitz (bitz.apk)](https://github.com/hustinooo28/claudeskillgraphics/raw/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk)**. It runs on Android 8.0 or newer.
 
-SHA-256: `94a57964ec2ebaf2cf28fabf7bf6e7d6fd21bae76e19ccc9b43a664fdd021592` · signing certificate SHA-256: `d3c1753ad9b4bb0e61b2c0bff7ed7bf64f1bfed4104cf003c2ca0ef730631d5e`
+SHA-256: `71f3a864d017c7891efd45cb8dc90458d6f300d4806394ccd5539595a2f04e9e` · signing certificate SHA-256: `d3c1753ad9b4bb0e61b2c0bff7ed7bf64f1bfed4104cf003c2ca0ef730631d5e`
 
 1. Open the link on your phone and download `bitz.apk`.
 2. Open the file. If Android asks, allow your browser or Files app to "install unknown apps".
@@ -61,6 +61,7 @@ Your data stays in place across updates.
 - **Your coins:** the gold ₱ coin, coins earned from streaks, and up to three photo coins made from your own pictures (cropped and compressed on the phone).
 - **Streaks:** log something, save to a goal or just check in each day. Streaks of 3, 7, 14, 21, 30, 60 and 100 days unlock new coin designs (star, heart, moon, leaf, sun, crown, bolt).
 - **This week:** your goals, loans and bills turned into what to set aside this week, what's free to spend per day, and labels to filter by.
+- **The main flow: open → add funds → pay and save.** Right after you add money, the same sheet shows what's due and this week's goal amounts, already ticked (as much as your jar covers, payments first). One tap on "Pay and save" does them all; "Not now" leaves the money in the jar. Bitzy does the same after "got 500 allowance".
 - **"Did you do these?" on Home:** right under Add funds / Take out, Bitz asks about what's due this week and this week's goal amounts ("Did you pay SPayLater? ₱1,000"). Tap ✓ and it moves the money for you: the goal gets it, or the loan or bill is marked paid, and it comes out of your jar. Tap ✓ again to undo; tap the words to change the amount.
 - **Summary and check-up on Home:** money in, spent, saved, budget left, paid to loans and what's due in the next 7 days, for this week or this month. Below it, Bitzy's check-up lists the few things that matter most right now (a late payment, a budget at 80%, "you may run short before payday", a goal falling behind), each with one button that does it.
 - **Forecast:** "At your current pace, your jar may be at ₱9,085 before payday (Dec 15)." Bitz estimates your next income from your pay schedule and adds up your daily pace and the bills due before then.

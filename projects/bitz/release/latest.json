@@ -1,6 +1,6 @@
 {
-  "version": "1.3.0",
+  "version": "1.3.1",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "94a57964ec2ebaf2cf28fabf7bf6e7d6fd21bae76e19ccc9b43a664fdd021592",
-  "notes": "\"Did you do these?\" on Home: tick a goal or loan and Bitz moves the money from your jar (with Undo). Bitzy now understands typos, \"how much did I spend\", \"did I repay something\", \"what should I pay\", \"I paid SPayLater\", \"how much do I owe\" and \"how much have I saved\". A calmer Home."
+  "sha256": "71f3a864d017c7891efd45cb8dc90458d6f300d4806394ccd5539595a2f04e9e",
+  "notes": "Add funds, then put it to work: right after money goes in, Bitz shows what's due and this week's savings already ticked. One tap pays and saves them all."
 }

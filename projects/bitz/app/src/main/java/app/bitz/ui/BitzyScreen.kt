@@ -143,6 +143,11 @@ fun BitzyScreen(data: AppData) {
             }
         }
         if (idx >= 0) lines[idx] = line.copy(done = done)
+        // Money just came in: go straight on to paying and saving with it.
+        if (a is Bitzy.Action.AddTxn && a.type == TxnType.IN && Repo.data.value.checkOffs().isNotEmpty()) {
+            val next = Bitzy.reply("is there something i should pay", Repo.data.value)
+            lines += ChatLine(BitzyChat.id(), false, "Want to put it to work?\n" + next.text, next.action, next.chips)
+        }
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {

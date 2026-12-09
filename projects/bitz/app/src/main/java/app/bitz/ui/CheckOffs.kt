@@ -135,3 +135,70 @@ private fun CheckRow(c: CheckOff, cur: String, done: Boolean, onCheck: () -> Uni
         }
     }
 }
+
+/**
+ * The step right after "Add funds": what's due and this week's savings, already ticked
+ * (as much as the jar covers, payments first). One button pays and saves them all.
+ */
+@Composable
+fun PutToWork(added: Double) {
+    val ui = LocalUi.current
+    val close = app.bitz.ui.LocalClose.current
+    val feel = rememberFeel()
+    val data by Repo.data.collectAsState()
+    val cur = data.settings.currency
+    val items = remember { data.checkOffs() }
+    val picked = remember {
+        mutableStateListOf<String>().apply {
+            var room = data.jar.balance
+            for (c in items) if (c.amount <= room + 0.005) { add(c.key); room -= c.amount }
+        }
+    }
+    val total = items.filter { it.key in picked }.sumOf { it.amount }
+    val over = total > data.jar.balance + 0.005
+
+    FormTitle("${money(added, cur, false)} added. Put it to work?",
+        "Bitz ticked what's due and this week's savings. Untick anything you'd rather leave for later.")
+    Spacer(Modifier.height(6.dp))
+    ListCard {
+        items.forEachIndexed { i, c ->
+            if (i > 0) Hairline(56.dp)
+            val on = c.key in picked
+            Row(Modifier.fillMaxWidth().pressable(scaleTo = 0.98f) { if (on) picked.remove(c.key) else picked.add(c.key); feel.select() }
+                .padding(vertical = 12.dp).semantics { role = Role.Checkbox; stateDescription = if (on) "Ticked" else "Not ticked" },
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(28.dp).clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)
+                    .border(2.dp, if (on) MaterialTheme.colorScheme.primary else extra.hairline, CircleShape), contentAlignment = Alignment.Center) {
+                    if (on) Icon(Icons.Outlined.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text((if (c.kind == CheckOff.Kind.GOAL) "Save for " else "Pay ") + c.name, style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(c.sub.substringBefore(" · "), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = if (c.late) extra.negative else extra.muted)
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(money(c.amount, cur, false), style = MaterialTheme.typography.titleSmall)
+            }
+        }
+    }
+    Text(
+        if (over) "That's more than your jar has (${money(data.jar.balance, cur, false)}). Untick something."
+        else "${money(data.jar.balance - total, cur, false)} stays in your jar to spend.",
+        style = MaterialTheme.typography.bodyMedium, color = if (over) extra.negative else extra.muted, modifier = Modifier.padding(top = 12.dp),
+    )
+    FormActions(
+        if (total > 0) "Pay and save ${money(total, cur, false)}" else "Done", !over, sound = Feel.Kind.COIN,
+        onSave = {
+            val chosen = items.filter { it.key in picked }
+            chosen.forEach { Repo.checkOff(it) }
+            val paid = chosen.count { it.kind != CheckOff.Kind.GOAL }; val saved = chosen.size - paid
+            if (chosen.isNotEmpty()) ui.toast(listOfNotNull(
+                paid.takeIf { it > 0 }?.let { "$it paid" }, saved.takeIf { it > 0 }?.let { "$it saved" }).joinToString(", ").replaceFirstChar { it.uppercase() } + ". Nice!")
+        },
+    )
+    Text("Not now", style = MaterialTheme.typography.labelLarge, color = extra.muted,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).pressable(scaleTo = 0.95f) { close() }.padding(12.dp),
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+}

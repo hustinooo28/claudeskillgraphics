@@ -175,6 +175,10 @@ class ScreenshotTest {
             androidx.compose.material3.Text(r.text + "\n\n[" + r.action?.label + "]  " + r.chips.joinToString(" · "))
         }
     }
+    @Test fun putToWork() = shot("25-add-funds-put-to-work") {
+        app.bitz.data.Repo.setForPreview(sample)
+        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(20.dp)) { PutToWork(5000.0) }
+    }
     @Test fun analysis() = shot("19-your-money") { AnalysisScreen(sample) }
     @Test fun budgets() = shot("20-budgets") { BudgetsScreen(sample) }
     @Test fun activity() = shot("21-activity") { ActivityScreen(sample) }

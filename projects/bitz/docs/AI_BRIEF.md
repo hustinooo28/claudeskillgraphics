@@ -14,7 +14,9 @@ The idea: **your money is a glass jar.** You add money when it comes in and take
 
 It's native Kotlin + Jetpack Compose (minSdk 26), about 3 MB, offline-first. Data is encrypted on the phone with AES-256-GCM via the Android Keystore. There's no account, no server, no ads, no analytics. The only network call is an update check against a JSON file on GitHub.
 
-## Where we are (version 1.3.0)
+## Where we are (version 1.3.1)
+
+**The main flow:** open the app → add funds → pay and save. Right after "Add to jar", the same sheet shows what's due and this week's goal amounts, already ticked (as much as the jar covers, payments first). "Pay and save ₱X" does them all in one tap; "Not now" keeps the money in the jar.
 
 **Home**
 - Jar balance and the jar itself, then **Add funds** and **Take out** buttons.
