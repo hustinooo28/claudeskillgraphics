@@ -77,10 +77,4 @@ class CartSimTest {
         s.sync(listOf("i0" to 50f), animate = false)
         assertEquals(1, s.count)
     }
-
-    @Test fun tagsHangDownAtRest() {
-        val s = sim(3)
-        s.settle()
-        for (i in 0 until s.count) assertEquals(0f, s.tag[i], 0.05f)
-    }
 }

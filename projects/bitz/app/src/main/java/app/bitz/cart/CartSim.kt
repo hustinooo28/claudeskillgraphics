@@ -14,8 +14,7 @@ import kotlin.random.Random
  * The cart's physics, made like the coin jar's: the basket is seen from above, its items are discs
  * that slide toward whichever way the phone leans (the same [app.bitz.jar.Tilt] readings), knock
  * into each other and the basket's sides, spin when they rub, and settle and sleep when still.
- * A new item drops in from above (it has a height, [z], until it lands). Each item's price tag
- * hangs on a string and swings like a pendulum.
+ * A new item drops in from above (it has a height, [z], until it lands).
  *
  * Positions are in pixels; [gx]/[gy] are in m/s² on screen axes, like the jar's.
  */
@@ -33,8 +32,6 @@ class CartSim(val maxItems: Int = 48, seed: Int = 7) {
         private const val ITERATIONS = 5
         /** Height (m) a new item falls from. */
         const val DROP_HEIGHT = 0.22f
-        /** Length of the string that holds a price tag (fraction of the item's radius). */
-        const val STRING = 0.9f
     }
 
     private val rnd = Random(seed)
@@ -49,8 +46,6 @@ class CartSim(val maxItems: Int = 48, seed: Int = 7) {
     val z = FloatArray(maxItems); private val vz = FloatArray(maxItems)
     /** 1 while in the cart, falls to 0 while an item that was taken out fades away. */
     val life = FloatArray(maxItems); private val leaving = BooleanArray(maxItems)
-    /** Angle of each price tag's string, measured from straight "down" on the screen. */
-    val tag = FloatArray(maxItems); private val tagV = FloatArray(maxItems)
 
     var gx = 0f
     var gy = G
@@ -94,8 +89,7 @@ class CartSim(val maxItems: Int = 48, seed: Int = 7) {
             val i = count++
             ids[i] = id; r[i] = rad; leaving[i] = false; life[i] = 1f
             ang[i] = (rnd.nextFloat() - 0.5f) * 0.9f; spin[i] = 0f
-            tag[i] = restTag(); tagV[i] = 0f
-            vx[i] = 0f; vy[i] = 0f; lastVx[i] = 0f; lastVy[i] = 0f; accX[i] = 0f; accY[i] = 0f
+            vx[i] = 0f; vy[i] = 0f
             if (animate) {
                 // Falls in from above, near the middle, so it's seen landing.
                 val w = right - left; val h = bottom - top
@@ -130,7 +124,7 @@ class CartSim(val maxItems: Int = 48, seed: Int = 7) {
         for (i in 0 until count) { z[i] = 0f; vz[i] = 0f }
         wake()
         repeat(steps) { step(1f / 120f) }
-        for (i in 0 until count) { vx[i] = 0f; vy[i] = 0f; spin[i] = 0f; tagV[i] = 0f; tag[i] = restTag(); lastVx[i] = 0f; lastVy[i] = 0f; accX[i] = 0f; accY[i] = 0f }
+        for (i in 0 until count) { vx[i] = 0f; vy[i] = 0f; spin[i] = 0f }
         landings = 0; impact = 0f
     }
 
@@ -157,7 +151,6 @@ class CartSim(val maxItems: Int = 48, seed: Int = 7) {
         if (hit < 0) { kick(0.35f); return -1 }
         vz[hit] = max(vz[hit], 1.1f)
         spin[hit] += (if (px < x[hit]) 1 else -1) * 6f
-        tagV[hit] += (if (px < x[hit]) -1 else 1) * 7f
         for (j in 0 until count) if (j != hit) {
             val dx = x[j] - x[hit]; val dy = y[j] - y[hit]
             val d = hypot(dx, dy)
@@ -174,9 +167,6 @@ class CartSim(val maxItems: Int = 48, seed: Int = 7) {
     fun wake() { sleeping = false; quiet = 0 }
 
     fun shouldWake(): Boolean = sleeping && (abs(gx - sleepGx) > 0.35f || abs(gy - sleepGy) > 0.35f)
-
-    /** Which way a tag hangs when nothing moves: "down" as the phone is held. */
-    private fun restTag(): Float = if (hypot(gx, gy) < 0.8f) 0f else atan2(-gx, gy)
 
     fun step(dt0: Float) {
         landings = 0; impact = 0f
@@ -209,37 +199,12 @@ class CartSim(val maxItems: Int = 48, seed: Int = 7) {
             }
             repeat(ITERATIONS) { collide() }
             for (i in 0 until count) keepInside(i, record = true)
-            for (i in 0 until count) swingTag(i, ax, ay, dt)
         }
         compact()
         for (i in 0 until count) {
-            if (hypot(vx[i], vy[i]) > 0.012f * ppm || abs(spin[i]) > 0.15f || z[i] > 0f || vz[i] != 0f || abs(tagV[i]) > 0.08f || leaving[i]) moving = true
+            if (hypot(vx[i], vy[i]) > 0.012f * ppm || abs(spin[i]) > 0.15f || z[i] > 0f || vz[i] != 0f || leaving[i]) moving = true
         }
         if (moving) quiet = 0 else if (++quiet > 30) { sleeping = true; sleepGx = gx; sleepGy = gy }
-    }
-
-    private val lastVx = FloatArray(maxItems); private val lastVy = FloatArray(maxItems)
-    private val accX = FloatArray(maxItems); private val accY = FloatArray(maxItems)
-
-    /**
-     * The tag is a pendulum hanging from its item. It feels the lean of the phone minus how the item
-     * itself is speeding up (so it lags behind when the item slides and swings on when it stops).
-     */
-    private fun swingTag(i: Int, ax: Float, ay: Float, dt: Float) {
-        accX[i] = accX[i] * 0.75f + (vx[i] - lastVx[i]) / dt * 0.25f
-        accY[i] = accY[i] * 0.75f + (vy[i] - lastVy[i]) / dt * 0.25f
-        lastVx[i] = vx[i]; lastVy[i] = vy[i]
-        val len = max(1f, r[i] * STRING)
-        val gxP = ax - accX[i]; val gyP = ay - accY[i]
-        val gl = hypot(gxP, gyP)
-        if (gl > 0.05f * ppm) {
-            var d = atan2(-gxP, gyP) - tag[i]
-            while (d > Math.PI) d -= (2 * Math.PI).toFloat()
-            while (d < -Math.PI) d += (2 * Math.PI).toFloat()
-            tagV[i] += sin(d) * gl / len * dt
-        }
-        tagV[i] -= tagV[i] * min(1f, 3.2f * dt)
-        tag[i] += tagV[i] * dt
     }
 
     private fun collide() {
@@ -291,8 +256,7 @@ class CartSim(val maxItems: Int = 48, seed: Int = 7) {
             if (leaving[i] && life[i] <= 0f) continue
             if (k != i) {
                 ids[k] = ids[i]; x[k] = x[i]; y[k] = y[i]; vx[k] = vx[i]; vy[k] = vy[i]; ang[k] = ang[i]; spin[k] = spin[i]
-                r[k] = r[i]; z[k] = z[i]; vz[k] = vz[i]; life[k] = life[i]; leaving[k] = leaving[i]; tag[k] = tag[i]; tagV[k] = tagV[i]
-                lastVx[k] = lastVx[i]; lastVy[k] = lastVy[i]; accX[k] = accX[i]; accY[k] = accY[i]
+                r[k] = r[i]; z[k] = z[i]; vz[k] = vz[i]; life[k] = life[i]; leaving[k] = leaving[i]
             }
             k++
         }

@@ -70,12 +70,10 @@ object CartUi {
 
 /** The sticker outline: a warm cream, like the paper the receipt is printed on. */
 val StickerEdge = Color(0xFFFFF6EA)
-private val TagPaper = Color(0xFFFFF1DF)
-private val Ink = Color(0xFF3B2416)
 
 /**
- * The cart on Home's stage: a wire basket seen from above with this week's buys in it as stickers,
- * each with its price tag on a string. Lean the phone and they slide; shake it and they jump; tap
+ * The cart on Home's stage: a wire basket seen from above with this week's buys in it as stickers.
+ * Lean the phone and they slide; shake it and they jump; tap
  * one and it hops; hold one to see it. Monday the basket starts empty again.
  */
 @Composable
@@ -84,6 +82,7 @@ fun CartStage(data: AppData, active: Boolean, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val cur = data.settings.currency
     val items = remember(data.cart) { data.cartWeek() }
+    val total = remember(data) { data.cartTotalCents(items) }
     val ws = weekStartOf(today())
 
     if (!CartUi.tidied) LaunchedEffect(Unit) {
@@ -99,6 +98,7 @@ fun CartStage(data: AppData, active: Boolean, modifier: Modifier = Modifier) {
                     style = MaterialTheme.typography.titleMedium, maxLines = 1)
                 Text("${ws.pretty()} – ${(ws + 6).pretty()} · empties Monday", style = MaterialTheme.typography.labelSmall, color = extra.muted, maxLines = 1)
             }
+            if (total > 0) Text(money(total.pesos(), cur, false), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
         }
         Box(Modifier.fillMaxWidth().height(262.dp).padding(top = 8.dp)) {
             CartBasket(data, items, active, Modifier.fillMaxSize()) { ui.sheet(Sheet.CartItem(it.id)) }
@@ -149,11 +149,6 @@ private fun CartBasket(data: AppData, items: List<CartItem>, active: Boolean, mo
     var frame by remember { mutableIntStateOf(0) }
     val synced = remember { booleanArrayOf(false) }
     val paint = remember { Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG) }
-    val tagText = remember {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create("cursive", Typeface.BOLD); color = Ink.toArgb(); textAlign = Paint.Align.CENTER
-        }
-    }
     // Pictures load off the main thread; an emoji stands in until then (or for good, if a photo is gone).
     val photos = remember { mutableStateMapOf<String, Bitmap>() }
     LaunchedEffect(items) {
@@ -230,9 +225,7 @@ private fun CartBasket(data: AppData, items: List<CartItem>, active: Boolean, mo
         val edgePx = with(density) { 4.dp.toPx() }.toInt()
         val sizePx = (rad * 2.05f).toInt().coerceAtLeast(8)
         val shadow = if (dark) 0x66000000 else 0x33B23A00
-        val tagH = with(density) { 17.dp.toPx() }
         val bg = MaterialTheme.colorScheme.background
-        tagText.textSize = with(density) { 12.dp.toPx() }
 
         Canvas(
             Modifier.fillMaxSize()
@@ -258,7 +251,7 @@ private fun CartBasket(data: AppData, items: List<CartItem>, active: Boolean, mo
             @Suppress("UNUSED_EXPRESSION") frame
             drawBasket(geom, dark, bg)
             val nc = drawContext.canvas.nativeCanvas
-            // Items, oldest first: the sticker, turned with the item, bigger while it's still in the air.
+            // Items, oldest first (newer ones land on top): the sticker, turned with the item, bigger while it's still in the air.
             for (i in 0 until sim.count) {
                 val it = byId[sim.ids[i]] ?: continue
                 val bmp = sticker(it, photos, sizePx, edgePx, shadow)
@@ -270,9 +263,6 @@ private fun CartBasket(data: AppData, items: List<CartItem>, active: Boolean, mo
                 nc.scale(lift, lift)
                 nc.drawBitmap(bmp, -bmp.width / 2f, -bmp.height / 2f, paint)
                 nc.restore()
-                // Its price tag, hanging from its corner (items added later land on top of it).
-                val label = data.priceCents(it)?.let { c -> money(c.pesos(), data.settings.currency, c % 100 != 0L) } ?: it.name.take(10)
-                drawTag(sim, i, label, tagText, tagH, sim.life[i])
             }
         }
     }
@@ -300,53 +290,6 @@ fun CartSticker(item: CartItem, size: Dp, modifier: Modifier = Modifier) {
         sticker(item, map, (px * 0.84f).toInt(), edge, if (dark) 0x66000000 else 0x33B23A00).asImageBitmap()
     }
     Image(bmp, item.name, modifier.size(size))
-}
-
-private fun DrawScope.drawTag(sim: CartSim, i: Int, label: String, text: Paint, tagH: Float, life: Float) {
-    val r = sim.r[i]
-    // The string starts at the item's top-right corner, which turns with the item.
-    val a = sim.ang[i]
-    val lx = r * 0.62f; val ly = -r * 0.62f
-    val lift = 1f + sim.z[i] * 2.6f
-    val ax = sim.x[i] + (lx * cos(a) - ly * sin(a)) * lift
-    val ay = sim.y[i] + (lx * sin(a) + ly * cos(a)) * lift
-    val t = sim.tag[i]
-    val len = r * CartSim.STRING * 0.75f
-    val hx = ax - sin(t) * len; val hy = ay + cos(t) * len
-    val alpha = life.coerceIn(0f, 1f)
-    // String: a slight curve, like real twine.
-    val mid = Offset((ax + hx) / 2 + cos(t) * len * 0.12f, (ay + hy) / 2 + sin(t) * len * 0.12f)
-    drawPath(Path().apply { moveTo(ax, ay); quadraticBezierTo(mid.x, mid.y, hx, hy) }, Ink.copy(alpha = 0.75f * alpha), style = Stroke(1.6f * density))
-    drawCircle(Ink.copy(alpha = 0.8f * alpha), 2.2f * density, Offset(ax, ay))
-
-    val tw = text.measureText(label) + tagH * 0.9f
-    val nc = drawContext.canvas.nativeCanvas
-    nc.save()
-    nc.translate(hx, hy)
-    nc.rotate(Math.toDegrees(t.toDouble()).toFloat())
-    // The tag: a card with a pointed top, a hole for the string, and the price written by hand.
-    val p = android.graphics.Path().apply {
-        moveTo(0f, 0f)
-        lineTo(tw / 2f, tagH * 0.32f)
-        lineTo(tw / 2f, tagH * 1.32f)
-        lineTo(-tw / 2f, tagH * 1.32f)
-        lineTo(-tw / 2f, tagH * 0.32f)
-        close()
-    }
-    val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    fill.color = android.graphics.Color.argb((40 * alpha).toInt(), 80, 30, 0)
-    nc.save(); nc.translate(1.5f * density, 2.5f * density); nc.drawPath(p, fill); nc.restore()
-    fill.color = TagPaper.copy(alpha = alpha).toArgb()
-    nc.drawPath(p, fill)
-    fill.style = Paint.Style.STROKE; fill.strokeWidth = 1.2f * density
-    fill.color = Palette.Burnt.copy(alpha = 0.55f * alpha).toArgb()
-    nc.drawPath(p, fill)
-    fill.style = Paint.Style.FILL
-    fill.color = Ink.copy(alpha = 0.85f * alpha).toArgb()
-    nc.drawCircle(0f, tagH * 0.26f, 2.4f * density, fill)
-    text.alpha = (255 * alpha).toInt()
-    nc.drawText(label, 0f, tagH * 0.98f, text)
-    nc.restore()
 }
 
 /** Where the basket sits in a w × h box: rim, the floor (smaller: the sides slope in), and handles. */

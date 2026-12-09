@@ -125,16 +125,20 @@ fun ReceiptRule(modifier: Modifier = Modifier) = Canvas(modifier.fillMaxWidth().
         pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
 }
 
-/** ITEM ......... ₱120.00 */
+/** ITEM ......... ₱120.00 — the name on the left, dots across, the amount flush right. */
 @Composable
 fun ReceiptLine(left: String, right: String, bold: Boolean = false, modifier: Modifier = Modifier, color: Color = PaperInk) {
     Row(modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.Bottom) {
-        Text(left.uppercase(), style = mono(13, bold).copy(color = color), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        Canvas(Modifier.weight(1f).padding(horizontal = 6.dp).height(10.dp)) {
-            drawLine(PaperMuted.copy(alpha = 0.5f), Offset(0f, size.height - 2f), Offset(size.width, size.height - 2f), 1.dp.toPx(),
+        // The dotted leader runs under the whole left side; the name sits on top of it on clean paper.
+        Box(Modifier.weight(1f).drawBehind {
+            drawLine(PaperMuted.copy(alpha = 0.5f), Offset(0f, size.height - 5.dp.toPx()), Offset(size.width, size.height - 5.dp.toPx()), 1.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.5f.dp.toPx(), 3.dp.toPx())))
+        }) {
+            Text(left.uppercase(), style = mono(13, bold).copy(color = color), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.background(Paper).padding(end = 6.dp))
         }
-        Text(right, style = mono(13, bold).copy(color = color), maxLines = 1)
+        Text(right, style = mono(13, bold).copy(color = color, textAlign = TextAlign.End), maxLines = 1,
+            modifier = Modifier.padding(start = 6.dp))
     }
 }
 
