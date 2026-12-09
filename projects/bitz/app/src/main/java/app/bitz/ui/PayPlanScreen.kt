@@ -1,6 +1,7 @@
 package app.bitz.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeOut
@@ -136,7 +137,7 @@ fun PayPlanScreen(data: AppData, chooseOwn: Boolean = false) {
                         warn = sim.lateCount > 0 || overCap,
                     )
                     val picks = listOf("Gentle" to presets.gentle, "Balanced" to presets.balanced, "Fastest" to presets.fastest).distinctBy { it.second }
-                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         picks.forEach { (label, v) ->
                             val on = kotlin.math.abs(v - w) < 0.01
                             Text("$label ${money(every.of(v), cur, false)}", style = MaterialTheme.typography.labelMedium, maxLines = 1,

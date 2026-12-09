@@ -96,7 +96,7 @@ fun StreakFlame(days: Int, modifier: Modifier = Modifier, lit: Boolean = true) {
     Canvas(modifier.semantics { contentDescription = "${Flames.stage(days).name}, $days-day streak" }) {
         val w = size.width; val h = size.height
         val a = (2 * PI * t).toFloat()
-        val alpha = if (lit || level == 0) 1f else 0.5f
+        val alpha = if (lit || level == 0) 1f else 0.82f
         val grow = when (level) { 0 -> 0.62f; 1 -> 0.72f; 2 -> 0.8f; 3 -> 0.88f; 4 -> 0.94f; else -> 1f }
         val r = w * 0.34f * grow
         // Squash and stretch: the flame breathes.
