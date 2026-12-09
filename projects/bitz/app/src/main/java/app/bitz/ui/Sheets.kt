@@ -465,7 +465,7 @@ fun IncomeEditor(incomes: MutableList<Income>, cur: String, kind: ProfileKind) {
         BCard(Modifier.padding(bottom = 8.dp), padding = 14.dp) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Field(inc.label, { v -> incomes[i] = inc.copy(label = v.take(24)) }, "Source", modifier = Modifier.weight(1f))
-                Field(inc.amount.plain(), { v -> incomes[i] = inc.copy(amount = v.toAmount()) }, "Amount", number = true, prefix = cur, modifier = Modifier.weight(1f))
+                Field(inc.amount.plain(), { v -> incomes[i] = inc.copy(amount = v.toAmount()) }, "Amount ${inc.freq.each()}", number = true, prefix = cur, modifier = Modifier.weight(1f))
             }
             Spacer(Modifier.height(6.dp))
             ChoiceRow(Freq.values().toList(), inc.freq, { it.label }) { f -> incomes[i] = inc.copy(freq = f, days = emptyList()) }
@@ -479,9 +479,13 @@ fun IncomeEditor(incomes: MutableList<Income>, cur: String, kind: ProfileKind) {
                         else -> inc.copy(freq = Freq.DAILY, days = on.sorted())
                     }
                 }
-                Text("${money(inc.amount, cur, false)} × ${inc.allowanceDays().size} day${if (inc.allowanceDays().size == 1) "" else "s"} = ${money(inc.amount * inc.perWeek(), cur, false)} a week",
-                    style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp))
             }
+            // Always say how this becomes a weekly amount, so ₱400 a day is never mistaken for ₱400 a week.
+            if (inc.amount > 0) Text(
+                if (inc.allowanceDays().isNotEmpty())
+                    "${money(inc.amount, cur, false)} a day × ${inc.allowanceDays().size} day${if (inc.allowanceDays().size == 1) "" else "s"} = ${money(inc.amount * inc.perWeek(), cur, false)} a week"
+                else "${money(inc.amount, cur, false)} ${inc.freq.each()} ≈ ${money(inc.amount * inc.perWeek(), cur, false)} a week",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
             if (incomes.size > 1) Text("Remove", style = MaterialTheme.typography.labelMedium, color = extra.muted,
                 modifier = Modifier.padding(top = 6.dp).pressable { incomes.removeAt(i) }.padding(4.dp))
         }

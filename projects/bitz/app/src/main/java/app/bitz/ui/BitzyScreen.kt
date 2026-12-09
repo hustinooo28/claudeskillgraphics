@@ -30,7 +30,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import app.bitz.LocalUi
 import app.bitz.Route
+import app.bitz.assistant.AiModels
 import app.bitz.assistant.Bitzy
+import app.bitz.assistant.BitzyAi
+import app.bitz.assistant.LocalAi
 import app.bitz.data.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -38,7 +41,9 @@ import kotlinx.coroutines.launch
 /** One chat line. Kept in memory only: the conversation is never saved or sent anywhere. */
 data class ChatLine(val id: Long, val fromUser: Boolean, val text: String, val action: Bitzy.Action? = null,
                     val chips: List<String> = emptyList(), val done: String? = null,
-                    val mood: Bitzy.Mood = Bitzy.Mood.IDLE, val topic: String = "")
+                    val mood: Bitzy.Mood = Bitzy.Mood.IDLE, val topic: String = "",
+                    /** Set when Bitzy's on-device AI shaped this answer: "reworded" or "general". */
+                    val ai: String? = null)
 
 object BitzyChat {
     val lines = mutableStateListOf<ChatLine>()
@@ -67,6 +72,14 @@ fun BitzyScreen(data: AppData) {
             react = Bitzy.Mood.HAPPY
         }
     }
+    // Bitzy's on-device AI, if the user downloaded it: loaded while this screen is open, unloaded after.
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val aiState by LocalAi.state.collectAsState()
+    LaunchedEffect(data.settings.aiModel) {
+        LocalAi.refresh(ctx, data.settings.aiModel)
+        (LocalAi.state.value as? LocalAi.State.Ready)?.let { LocalAi.warmUp(ctx, it.model) }
+    }
+    DisposableEffect(Unit) { onDispose { LocalAi.unload() } }
     LaunchedEffect(lines.size, typing) { if (lines.isNotEmpty()) list.animateScrollToItem(lines.size + if (typing) 1 else 0) }
 
     fun run(line: ChatLine) {
@@ -212,11 +225,31 @@ fun BitzyScreen(data: AppData) {
         if (last?.action != null && last.done == null && Bitzy.isYes(q)) { run(last); return }
         scope.launch {
             typing = true
-            val r = Bitzy.reply(q, Repo.data.value, prev = last?.topic?.takeIf { it.isNotEmpty() })
-            // A moment to "think": longer answers take a little longer, never more than about a second.
-            delay(if (Motion.entrance) 380L + minOf(700, r.text.length * 3).toLong() else 0)
+            val prev = last?.topic?.takeIf { it.isNotEmpty() }
+            var r = Bitzy.reply(q, Repo.data.value, prev = prev)
+            var ai: String? = null
+            val model = (LocalAi.state.value as? LocalAi.State.Ready)?.model
+            if (model != null) {
+                // The engine's figures always win; the model only helps it understand and speak.
+                if (r.topic == "UNKNOWN" || r.mood == Bitzy.Mood.CONFUSED) {
+                    val route = BitzyAi.parseRoute(LocalAi.ask(ctx, model, BitzyAi.routePrompt, q, 6))
+                    if (route != null) r = Bitzy.reply(route, Repo.data.value, prev = prev)
+                    else BitzyAi.checkGeneral(q, LocalAi.ask(ctx, model, BitzyAi.GENERAL_PROMPT, q, 160))?.let {
+                        r = Bitzy.Reply(it, chips = r.chips, mood = Bitzy.Mood.IDLE, topic = "GENERAL"); ai = "general"
+                    }
+                }
+                // Short, single-paragraph answers get reworded in the user's language, numbers untouched.
+                if (ai == null && r.text.length <= 320 && '\n' !in r.text && r.mood != Bitzy.Mood.CONFUSED) {
+                    kotlinx.coroutines.withTimeoutOrNull(15_000) {
+                        BitzyAi.checkReword(r.text, LocalAi.ask(ctx, model, BitzyAi.REWORD_PROMPT, BitzyAi.rewordInput(q, r.text), 160))
+                    }?.let { r = r.copy(text = it); ai = "reworded" }
+                }
+            } else {
+                // A moment to "think": longer answers take a little longer, never more than about a second.
+                delay(if (Motion.entrance) 380L + minOf(700, r.text.length * 3).toLong() else 0)
+            }
             typing = false
-            lines += ChatLine(BitzyChat.id(), false, r.text, r.action, r.chips, mood = r.mood, topic = r.topic)
+            lines += ChatLine(BitzyChat.id(), false, r.text, r.action, r.chips, mood = r.mood, topic = r.topic, ai = ai)
             react = r.mood
             if (r.mood == Bitzy.Mood.WORRIED) feel.tap() else feel.select()
         }
@@ -239,7 +272,7 @@ fun BitzyScreen(data: AppData) {
                     when (mood) {
                         Bitzy.Mood.THINKING -> "Thinking…"
                         Bitzy.Mood.LISTENING -> "Listening…"
-                        else -> "Your money buddy · runs on your phone"
+                        else -> if (aiState is LocalAi.State.Ready) "Your money buddy · AI on your phone" else "Your money buddy · runs on your phone"
                     },
                     style = MaterialTheme.typography.bodySmall, color = extra.muted,
                 )
@@ -306,6 +339,9 @@ private fun Bubble(l: ChatLine, latest: Boolean, onAction: () -> Unit, onChip: (
                     .background(if (l.fromUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             )
+            if (l.ai != null && reveal.value >= 1f) Text(
+                if (l.ai == "general") "✨ General tip from Bitzy's AI, not from your records" else "✨ Worded by Bitzy's AI · figures from your records",
+                style = MaterialTheme.typography.labelSmall, color = extra.muted, modifier = Modifier.padding(start = 6.dp, top = 4.dp))
             val a = l.action
             if (a != null && reveal.value >= 1f) {
                 Spacer(Modifier.height(6.dp))

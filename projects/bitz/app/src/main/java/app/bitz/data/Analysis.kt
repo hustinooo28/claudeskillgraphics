@@ -91,6 +91,16 @@ fun AppData.compareWeeks(now: Long = today()): Comparison {
     return compare("vs the same days last week", mon..now, (mon - 7)..(now - 7))
 }
 
+/** What was spent on each thing so far this period, biggest first (only categories with spending). */
+fun Comparison.biggest(): List<CategoryChange> = byCategory.filter { it.now > 0 }.sortedByDescending { it.now }
+
+/** The top [n] categories, with everything else summed into one "Other" slice, for a share bar. */
+fun Comparison.slices(n: Int = 4): List<Pair<String, Double>> {
+    val all = biggest()
+    if (all.size <= n + 1) return all.map { it.category to it.now }
+    return all.take(n).map { it.category to it.now } + ("Other" to all.drop(n).sumOf { it.now })
+}
+
 // ---------- patterns ----------
 
 /** Something that seems to repeat: the same thing, about the same amount, at a steady interval. */

@@ -194,10 +194,10 @@ private fun CheckOffEmpty(data: AppData, modifier: Modifier) {
     val cur = data.settings.currency
     val nothingYet = data.goals.none { it.saved < it.target } && data.debts.none { !it.isCleared() } && data.bills.none { !it.done }
     Column(modifier) {
-        Text(if (nothingYet) "Pay and save from here" else "All done for now", style = MaterialTheme.typography.titleLarge)
-        Text(
-            if (nothingYet) "Add a goal or a loan. Bitz then asks here when it's time to save or pay, and one tap moves the money from your jar."
-            else data.upcoming(120).firstOrNull()?.let { "Nothing to pay or save right now. Next: ${it.title}, ${money(it.amount, cur, false)} on ${it.epochDay.pretty()}." }
+        Text(if (nothingYet) "Pay and save from here" else "All done for now", style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(bottom = if (nothingYet) 12.dp else 0.dp))
+        if (!nothingYet) Text(
+            data.upcoming(120).firstOrNull()?.let { "Nothing to pay or save right now. Next: ${it.title}, ${money(it.amount, cur, false)} on ${it.epochDay.pretty()}." }
                 ?: "Nothing to pay or save right now.",
             style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(bottom = 10.dp),
         )

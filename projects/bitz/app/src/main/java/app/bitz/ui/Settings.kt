@@ -144,6 +144,10 @@ fun SettingsScreen(data: AppData) {
                 modifier = Modifier.padding(top = 8.dp))
         }
         item {
+            SectionHeader("Bitzy's AI")
+            AiSettings(data)
+        }
+        item {
             SectionHeader("Privacy")
             BCard {
                 ToggleRow("Block screenshots", "Stops screenshots and screen recording of Bitz.", s.blockScreenshots) { v ->
@@ -159,7 +163,8 @@ fun SettingsScreen(data: AppData) {
                 }
             }
             Text("No account and no sign-in. Your data is encrypted on this phone and never sent anywhere. " +
-                if (app.bitz.BuildConfig.SELF_UPDATE) "Bitz only goes online to check GitHub for updates." else "Bitz doesn't go online at all.",
+                (if (app.bitz.BuildConfig.SELF_UPDATE) "Bitz only goes online to check GitHub for updates" else "Bitz doesn't go online") +
+                    ", and to download Bitzy's AI if you ask for it.",
                 style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 8.dp))
         }
         item {
@@ -233,6 +238,7 @@ fun PrivacySummary(onClose: () -> Unit) {
                     "Bitz only goes online to check GitHub for app updates, and sends nothing about you.",
                     "Your data is encrypted with a key kept in your phone's secure hardware.",
                     "Bitzy, the assistant, runs on your phone. What you type to it never leaves the phone.",
+                    "Bitzy's AI is optional. If you turn it on, Bitz downloads an open model (Gemma 4 E2B) once from Hugging Face. After that it runs on your phone; your questions and records are never sent anywhere.",
                     "You enter your money yourself. Bitz never asks for a GCash MPIN, OTP or any password, and never reads your messages.",
                     "Photo coins are shrunk and kept in Bitz's private storage. They're not in exported backups.",
                     "\"Erase all data\" deletes everything, including photo coins and the key.",
@@ -241,6 +247,7 @@ fun PrivacySummary(onClose: () -> Unit) {
                     "Nag-o-online lang ang Bitz para tingnan sa GitHub kung may update, at walang ipinapadalang impormasyon tungkol sa iyo.",
                     "Naka-encrypt ang data mo gamit ang key na nasa secure hardware ng phone mo.",
                     "Tumatakbo sa phone mo si Bitzy, ang assistant. Hindi lumalabas ng phone ang tina-type mo sa kanya.",
+                    "Optional ang AI ni Bitzy. Kapag binuksan mo ito, isang beses ida-download ng Bitz ang open model (Gemma 4 E2B) mula sa Hugging Face. Pagkatapos, sa phone mo na ito tumatakbo; hindi ipinapadala kahit saan ang mga tanong at record mo.",
                     "Ikaw ang naglalagay ng pera mo. Hindi kailanman hihingin ng Bitz ang GCash MPIN, OTP o kahit anong password, at hindi nito binabasa ang mga mensahe mo.",
                     "Pinaliliit ang photo coins at nasa private storage ng Bitz. Hindi kasama ang mga ito sa backup.",
                     "Ang \"Erase all data\" ay binubura ang lahat, pati photo coins at ang key.",

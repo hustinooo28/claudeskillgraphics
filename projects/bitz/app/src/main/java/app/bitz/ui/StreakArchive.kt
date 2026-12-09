@@ -144,12 +144,13 @@ fun StreakBadge(data: AppData, modifier: Modifier = Modifier) {
     Box(modifier) {
         Row(
             Modifier.height(44.dp).pressable(scaleTo = 0.9f) { ui.go(Route.Streak) }.lift(CircleShape, 6.dp).clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainer).padding(start = 6.dp, end = 14.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainer).padding(start = 10.dp, end = 16.dp)
                 .semantics(mergeDescendants = true) { contentDescription = "$cur-day streak. Open your streak." },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            StreakFlame(cur, Modifier.size(34.dp), lit = done || cur == 0)
-            Text("$cur", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 2.dp))
+            // Same height and padding as the Ask Bitzy pill next to it; the flame sits on the text's centre line.
+            StreakFlame(cur, Modifier.size(26.dp), lit = done || cur == 0)
+            Text("$cur", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 6.dp))
         }
         if (needsYou) Box(Modifier.align(Alignment.TopEnd).size(12.dp).clip(CircleShape).background(MaterialTheme.colorScheme.background).padding(2.dp)
             .clip(CircleShape).background(extra.warn))

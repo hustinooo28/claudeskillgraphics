@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -106,7 +107,8 @@ fun SavingsProgressCard(data: AppData, modifier: Modifier = Modifier) {
     BCard(modifier, onClick = { ui.go(Route.Goals) }) {
         if (sum.ordered.isEmpty()) {
             CardHeading("Savings")
-            EmptyRow("No goals yet", "New goal") { ui.sheet(Sheet.EditGoal()) }
+            if (data.goals.isEmpty()) EmptyRow("No goals yet", "New goal") { ui.sheet(Sheet.EditGoal()) }
+            else EmptyRow("Every goal reached 🎉", "New goal") { ui.sheet(Sheet.EditGoal()) }
             return@BCard
         }
         HeadlineRow("Savings", sum.progress, "saved")
@@ -205,37 +207,71 @@ private fun ReachedChip() {
     }
 }
 
-/** Where this week's income goes: living, loans and bills, goals. Same numbers as the Plan tab. */
+/**
+ * Analytics at a glance: what you spent this week, on what, and how that compares with last week.
+ * Only from what you recorded (compareWeeks), never from the income you planned. Tap for the full page.
+ */
 @Composable
-fun AllocationCard(
-    plan: WeeklyPlan, cur: String, modifier: Modifier = Modifier,
+fun AnalyticsCard(
+    data: AppData, modifier: Modifier = Modifier,
     brush: androidx.compose.ui.graphics.Brush? = null, radius: androidx.compose.ui.unit.Dp = 26.dp, onClick: () -> Unit,
 ) {
+    val cur = data.settings.currency
+    val cmp = remember(data) { data.compareWeeks() }
+    val slices = remember(cmp) { cmp.slices(3) }
     BCard(modifier, onClick = onClick, brush = brush, radius = radius) {
-        if (plan.health == Health.NO_INCOME) {
-            Text("Where your money goes", style = MaterialTheme.typography.titleMedium)
-            Text("Add your allowance or pay and Bitz splits it for the week.",
-                style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Analytics", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Icon(Icons.AutoMirrored.Outlined.ArrowForward, "Open analytics", Modifier.size(20.dp), tint = extra.muted)
+        }
+        if (cmp.current <= 0.0) {
+            Text("Nothing spent this week yet. Record what you buy and it shows up here.",
+                style = MaterialTheme.typography.bodyMedium, color = extra.muted, modifier = Modifier.padding(top = 8.dp))
             return@BCard
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Where your money goes", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            Text("of ${money(plan.income, cur, false)} a week", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Bottom) {
+            MoneyText(cmp.current, cur, MaterialTheme.typography.headlineMedium, decimals = false)
+            Text(" spent this week", style = MaterialTheme.typography.bodyMedium, color = extra.muted, modifier = Modifier.padding(bottom = 4.dp).weight(1f))
+            cmp.change?.let { ChangeChip(it) }
         }
-        AllocationBar(plan, cur, Modifier.padding(top = 12.dp))
-        if (plan.health == Health.OVER || plan.health == Health.TIGHT) {
-            val c = if (plan.health == Health.OVER) extra.negative else extra.warn
-            Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.copy(alpha = 0.14f))
-                .padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.Top) {
-                Icon(Icons.Outlined.WarningAmber, null, Modifier.padding(top = 1.dp).size(16.dp), tint = c)
-                Text(
-                    androidx.compose.ui.text.buildAnnotatedString {
-                        withStyle(androidx.compose.ui.text.SpanStyle(color = c, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)) { append(plan.health.title) }
-                        append("  ${plan.tip}")
-                    },
-                    style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 2,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp).weight(1f),
-                )
+        ShareBar(slices, Modifier.padding(top = 12.dp))
+    }
+}
+
+/** "▲ 12%" (spent more, red) or "▼ 8%" (spent less, green) against the same days before. */
+@Composable
+fun ChangeChip(change: Double) {
+    val up = change > 0
+    val c = if (up) extra.negative else extra.positive
+    Row(Modifier.clip(CircleShape).background(c.copy(alpha = 0.12f)).padding(horizontal = 9.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(if (up) Icons.Outlined.ArrowUpward else Icons.Outlined.ArrowDownward, null, Modifier.size(13.dp), tint = c)
+        Text("${kotlin.math.abs(change * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = c)
+    }
+}
+
+/** Shades of the one brand orange, biggest slice darkest. */
+@Composable
+fun sliceColors(): List<Color> = listOf(Palette.Burnt, MaterialTheme.colorScheme.primary, Palette.OrangeBright.copy(alpha = 0.6f),
+    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), extra.muted.copy(alpha = 0.35f))
+
+/** One bar split by category, with the names and amounts under it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ShareBar(slices: List<Pair<String, Double>>, modifier: Modifier = Modifier, cur: String? = null) {
+    val total = slices.sumOf { it.second }.coerceAtLeast(0.01)
+    val colors = sliceColors()
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(extra.panel), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            slices.forEachIndexed { i, (_, v) -> if (v / total > 0.004) Box(Modifier.weight((v / total).toFloat()).fillMaxHeight().background(colors[i % colors.size])) }
+        }
+        FlowRow(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            slices.forEachIndexed { i, (name, v) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(colors[i % colors.size]))
+                    Text(name, style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, modifier = Modifier.padding(start = 5.dp))
+                    Text(" ${(v / total * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
+                }
             }
         }
     }

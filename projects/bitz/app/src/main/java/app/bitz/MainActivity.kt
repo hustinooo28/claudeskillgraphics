@@ -155,9 +155,9 @@ private data class Tab(val route: Route, val label: String, val on: ImageVector,
 
 private val tabs = listOf(
     Tab(Route.Home, "Home", Icons.Outlined.Savings, Icons.Outlined.Savings),
-    Tab(Route.Plan, "This week", Icons.Outlined.CalendarMonth, Icons.Outlined.CalendarMonth, "Week"),
+    Tab(Route.Analysis, "Analytics", Icons.Outlined.Insights, Icons.Outlined.Insights),
     Tab(Route.Goals, "Goals", Icons.Outlined.Flag, Icons.Outlined.Flag),
-    Tab(Route.Debts, "Loans & bills", Icons.Outlined.ReceiptLong, Icons.Outlined.ReceiptLong, "Loans"),
+    Tab(Route.Debts, "Loans", Icons.Outlined.ReceiptLong, Icons.Outlined.ReceiptLong),
 )
 
 class Ui(
@@ -173,8 +173,9 @@ private data class Nav(val route: Route, val depth: Int, val tabIndex: Int)
 
 @Composable
 fun AppShell(data: AppData, startWithMenu: Boolean = false) {
-    if (!data.settings.tutorialSeen) { Tutorial { Repo.settings { it.copy(tutorialSeen = true) } }; return }
+    // First the setup questions (Get started → your name → …), then a quick look around, then Home.
     if (!data.settings.onboarded) { Welcome(); return }
+    if (!data.settings.tutorialSeen) { Tutorial { Repo.settings { it.copy(tutorialSeen = true) } }; return }
 
     val stack = remember { mutableStateListOf<Route>(Route.Home) }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
@@ -368,7 +369,11 @@ private fun BottomBar(data: AppData, current: Route, menuOpen: Boolean, onTab: (
                 Modifier.weight(1f).height(BAR_H).coachTarget("tabs").clip(CircleShape).background(pill).border(1.dp, pillEdge, CircleShape).padding(6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                tabs.forEach { t -> TabItem(t, current == t.route, dark, Modifier.weight(1f)) { onTab(t.route) } }
+                // Icons only; the open tab grows into a pill with its name. Closed tabs share what's left.
+                tabs.forEach { t ->
+                    val on = current == t.route
+                    TabItem(t, on, dark, if (on) Modifier else Modifier.weight(1f)) { onTab(t.route) }
+                }
             }
             Spacer(Modifier.width(10.dp))
             val fabSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -395,23 +400,31 @@ private fun BottomBar(data: AppData, current: Route, menuOpen: Boolean, onTab: (
     }
 }
 
-/** A tab: its icon over its name, always both, so nothing has to be guessed. The open one gets a soft pill behind the icon. */
+/** A tab: just its icon, until it's open; then it stretches into an orange pill that says its name. */
 @Composable
 private fun TabItem(t: Tab, selected: Boolean, dark: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val activeBg = if (dark) Color.White.copy(alpha = 0.16f) else extra.tint
+    val activeBg = if (dark) Palette.NightBright.copy(alpha = 0.22f) else extra.tint
     val activeFg = if (dark) Color.White else MaterialTheme.colorScheme.primary
     val idle = if (dark) Color(0xFFA0A0A0) else Color(0xFF7A7A7A)
     val bg by animateColorAsState(if (selected) activeBg else Color.Transparent, tween(220), label = "tabBg")
     val c by animateColorAsState(if (selected) activeFg else idle, tween(220), label = "tabC")
-    Column(
-        modifier.fillMaxHeight().clip(RoundedCornerShape(24.dp)).pressable(scaleTo = 0.9f, feedback = { it.select() }, onClick = onClick)
+    Box(
+        modifier.fillMaxHeight().clip(CircleShape).pressable(scaleTo = 0.9f, feedback = { it.select() }, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = t.label + if (selected) ", open" else "" },
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+        contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.clip(CircleShape).background(bg).padding(horizontal = 14.dp, vertical = 3.dp)) {
+        Row(
+            Modifier.clip(CircleShape).background(bg).animateContentSize(spring(dampingRatio = 0.8f, stiffness = 500f))
+                .padding(horizontal = if (selected) 14.dp else 10.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Icon(if (selected) t.on else t.off, null, tint = c, modifier = Modifier.size(22.dp))
+            AnimatedVisibility(selected, enter = fadeIn(tween(160, 60)) + expandHorizontally(spring(dampingRatio = 0.8f, stiffness = 500f)),
+                exit = fadeOut(tween(90)) + shrinkHorizontally(spring(dampingRatio = 0.9f, stiffness = 600f))) {
+                Text(t.short, style = MaterialTheme.typography.labelLarge, color = c, maxLines = 1, softWrap = false,
+                    modifier = Modifier.padding(start = 6.dp))
+            }
         }
-        Text(t.short, style = MaterialTheme.typography.labelSmall, color = c, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

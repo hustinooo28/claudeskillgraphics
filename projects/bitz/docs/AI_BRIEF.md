@@ -198,3 +198,29 @@ Testers said Bitz felt "like a multiple-choice test". 1.11 gives each task a cle
 - The repayment plan has "Choose my amount" with the keypad. Gentle, Balanced and Fastest are
   quick picks, and you see the loan-free date (or missed due dates) as you type. An amount above
   what Bitz thinks your income carries gets a warning but can still be saved: the user decides.
+
+## 1.13.0: Analytics tab, a plain onboarding, Bitzy's on-device AI
+
+- Navigation: icon-only tabs; the open one stretches into a pill with its name. The Week tab is now
+  **Analytics** (`AnalysisScreen`): spent this week/month vs the same days before, a share bar and a
+  per-category list (`Comparison.biggest`, `slices`), money in/saved/paid, the jar forecast, and a row
+  into the weekly plan. Only recorded entries; nothing assumed.
+- Home: the "Where your money goes" card (which showed the *planned* weekly income) is replaced by an
+  Analytics card with what was actually spent. Debt and Savings cards only show once a loan or goal
+  exists; "Pay and save from here" keeps its two buttons without the subtitle.
+- "₱2,000 coming in" came from the profile: an allowance of ₱400 set as *school days* is ₱400 × 5.
+  Income is now asked as "how often" first and "how much each time" second, and every place that
+  shows the weekly figure says how it was worked out ("Allowance: ₱400 a day × 5 days").
+- This week (`PlanScreen`, opened from Home or Analytics) is one sum: coming in − set aside = to spend,
+  then the set-aside list. The check-up, health pill, filter chips and spending card are gone.
+- Onboarding: Get started → name → what you do → how often → how much → what you have now →
+  reminders (Android 13+), one question per screen, then the tour, then Home.
+- Bitzy's AI (optional, `assistant/LocalAi.kt`, `assistant/BitzyAi.kt`): LiteRT-LM 0.20.1 running
+  Gemma 4 E2B (Apache 2.0, 2.6 GB, pinned commit + SHA-256) on the phone's CPU. Downloaded only when the
+  user asks (Settings → Bitzy's AI, Wi-Fi by default) through Android's DownloadManager, then checked.
+  The engine stays the source of every figure and every suggested action; the model only routes
+  questions the engine missed, rewords short answers (kept only if the numbers are identical), and
+  answers general money questions (kept only if it adds no figures). Answers it shaped are labelled.
+  ML Kit's Gemini Nano was not used: it is limited to recent flagship phones and its SDK sends usage
+  logs to Google. 64-bit ARM only; 32-bit phones keep the built-in engine. Not yet run on a real phone.
+- Kotlin 2.1 → 2.4.20 (LiteRT-LM is built with Kotlin 2.4).

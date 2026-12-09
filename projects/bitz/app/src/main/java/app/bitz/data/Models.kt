@@ -273,6 +273,8 @@ data class Settings(
     val noLoans: Boolean = false,
     /** Bitzy's heads-ups (budget at 80 %, may run short before payday…) as notifications. */
     val alertsOn: Boolean = true,
+    /** Bitzy's on-device AI: the id of the model the user chose to download ([app.bitz.assistant.AiModels]), or null (off). */
+    val aiModel: String? = null,
     /** Optional evening recap of today's spending. Off unless the user turns it on. */
     val recapOn: Boolean = false,
     /** Evening nudge when today isn't logged yet and a streak would break. */

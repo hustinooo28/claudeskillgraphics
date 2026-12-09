@@ -19,65 +19,54 @@ import app.bitz.LocalUi
 import app.bitz.Route
 import app.bitz.data.*
 
+/**
+ * This week's plan, as one sum: what comes in (from the income you entered), minus what to set aside
+ * for loans, bills and goals, leaves what you can spend. Every figure is the user's own: nothing is
+ * assumed, and the income line says exactly how its weekly amount was worked out.
+ */
 @Composable
 fun PlanScreen(data: AppData) {
     val ui = LocalUi.current
     val cur = data.settings.currency
     val plan = remember(data) { data.weeklyPlan() }
-    val labels = plan.lines.map { it.label }.distinct()
-    var filter by remember { mutableStateOf<String?>(null) }
-    val shown = plan.lines.filter { filter == null || it.label == filter }
-    val start = today() - (today().date().dayOfWeek.value - 1)
+    val start = weekStartOf(today())
+    val incomes = data.profile?.incomes.orEmpty().filter { it.amount > 0 }
 
     Page {
-        item {
-            ScreenTitle("This week", "${start.pretty()} – ${(start + 6).pretty()}", actions = {
-                RoundIcon(Icons.Outlined.Person, "Your income") { ui.sheet(Sheet.EditProfile) }
-                TabActions()
-            })
-        }
-        item {
-            // A plain card, not the orange hero: that is kept for the jar and safe to spend.
-            BCard(Modifier.rise(0), radius = 28.dp, padding = 20.dp) {
-                if (plan.health == Health.NO_INCOME) {
-                    Text("Let's plan your week", style = MaterialTheme.typography.headlineMedium)
-                    Text("Add your allowance, salary or other income and Bitz suggests what to save and pay every week.",
+        item { ScreenTitle("This week", "${start.pretty()} – ${(start + 6).pretty()}", onBack = ui.back) }
+        if (plan.health == Health.NO_INCOME) {
+            item {
+                BCard(radius = 28.dp, padding = 20.dp) {
+                    Text("Add your income first", style = MaterialTheme.typography.headlineSmall)
+                    Text("Tell Bitz what you get, like your allowance, and it splits it into saving, paying and spending.",
                         style = MaterialTheme.typography.bodyMedium, color = extra.muted, modifier = Modifier.padding(top = 6.dp))
                     Spacer(Modifier.height(16.dp))
                     PrimaryButton("Add income", Modifier.fillMaxWidth()) { ui.sheet(Sheet.EditProfile) }
-                    return@BCard
                 }
-                // The income plan: what this week's income should cover. What's safe to spend from the jar
-                // right now is one number, on Home and below; this is the plan behind it.
-                Text("Left for living from this week's income", style = MaterialTheme.typography.bodyMedium, color = extra.muted)
-                MoneyText(kotlin.math.max(0.0, plan.free), cur, MaterialTheme.typography.displayLarge, decimals = false,
-                    modifier = Modifier.padding(top = 4.dp))
-                val sts = remember(data) { data.safeToSpend() }
-                Row(Modifier.pressable { ui.sheet(Sheet.SafeToSpend) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (sts.short > 0) Icon(Icons.Outlined.WarningAmber, "Warning", Modifier.size(14.dp), tint = extra.negative)
-                    Text(
-                        "You can still spend: " + (if (sts.short > 0) "${money(sts.short, cur, false)} short" else "${money(sts.safe, cur, false)} (${money(sts.perDay, cur, false)}/day)") + " ›",
-                        style = MaterialTheme.typography.bodySmall, color = if (sts.short > 0) extra.negative else extra.muted)
+            }
+            return@Page
+        }
+        item {
+            BCard(Modifier.rise(0), radius = 28.dp, padding = 20.dp) {
+                val short = plan.free < 0
+                Eyebrow(if (short) "Short this week" else "Left to spend this week")
+                MoneyText(kotlin.math.abs(plan.free), cur, MaterialTheme.typography.displayMedium,
+                    if (short) extra.negative else MaterialTheme.colorScheme.onSurface, decimals = false)
+                Spacer(Modifier.height(16.dp))
+                // The sum, line by line.
+                SumLine("Coming in", money(plan.income, cur, false), onClick = { ui.sheet(Sheet.EditProfile) }) {
+                    incomes.forEach { Text(incomeLine(it, cur), style = MaterialTheme.typography.bodySmall, color = extra.muted) }
                 }
-                AllocationBar(plan, cur, Modifier.padding(top = 16.dp))
-                Spacer(Modifier.height(14.dp))
-                val hc = when (plan.health) { Health.OVER -> extra.negative; Health.TIGHT -> extra.warn; else -> MaterialTheme.colorScheme.primary }
-                Text("${plan.health.title} · ${money(plan.income, cur, false)} coming in", style = MaterialTheme.typography.labelLarge, color = hc,
-                    modifier = Modifier.clip(CircleShape).background(hc.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 7.dp))
+                if (plan.committed > 0) SumLine("Set aside", "− " + money(plan.committed, cur, false))
+                Hairline(); Spacer(Modifier.height(10.dp))
+                SumLine(if (short) "Short" else "To spend", money(plan.free, cur, false), bold = true)
             }
         }
-        item { CheckUp(data, Modifier.padding(top = 20.dp).rise(1), limit = 6) }
         if (plan.lines.isNotEmpty()) {
-            item {
-                SectionHeader("Set aside this week")
-                if (labels.size > 1) {
-                    ChoiceRow(listOf<String?>(null) + labels, filter, { it ?: "All" }) { filter = if (filter == it) null else it }
-                    Spacer(Modifier.height(10.dp))
-                }
-            }
+            item { SectionHeader("Set aside this week") }
             item {
                 ListCard(Modifier.rise(2)) {
-                    shown.forEachIndexed { i, l ->
+                    plan.lines.forEachIndexed { i, l ->
                         if (i > 0) Hairline(56.dp)
                         PlanRow(l, cur) {
                             when (l.kind) {
@@ -90,34 +79,34 @@ fun PlanScreen(data: AppData) {
                     }
                 }
             }
-        } else if (plan.health != Health.NO_INCOME) item {
-            Spacer(Modifier.height(16.dp))
-            EmptyNote("Nothing to set aside", "Add a savings goal or a loan and Bitz will split it into weekly amounts.", "New goal") { ui.sheet(Sheet.EditGoal()) }
         }
-        data.profile?.takeIf { it.incomes.isNotEmpty() }?.let { p ->
-            item {
-                SectionHeader("Your income", "Edit") { ui.sheet(Sheet.EditProfile) }
-                ListCard {
-                    p.incomes.forEachIndexed { i, inc ->
-                        if (i > 0) Hairline()
-                        ListRow(inc.label, inc.freq.label, money(inc.amount, cur, false), "≈ ${money(inc.amount * inc.perWeek(), cur, false)}/week") { ui.sheet(Sheet.EditProfile) }
-                    }
-                }
-            }
+        item {
+            Text("Change your income anytime: tap Coming in.", style = MaterialTheme.typography.bodySmall, color = extra.muted,
+                modifier = Modifier.padding(top = 14.dp))
         }
-        plan.spending?.let { sp ->
-            item {
-                SectionHeader("Your spending")
-                BCard {
-                    Text("About ${money(sp, cur, false)} a week", style = MaterialTheme.typography.titleMedium)
-                    Text("Average of the last 4 weeks, not counting savings and loan payments.", style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                    Spacer(Modifier.height(10.dp))
-                    Bar((sp / kotlin.math.max(plan.free, 1.0)).toFloat(), if (sp > plan.free) extra.negative else MaterialTheme.colorScheme.primary, height = 6.dp)
-                    Text(if (sp > plan.free) "More than what's free after your plan" else "Within what's free after your plan",
-                        style = MaterialTheme.typography.bodySmall, color = if (sp > plan.free) extra.negative else extra.muted, modifier = Modifier.padding(top = 6.dp))
-                }
-            }
+    }
+}
+
+/** How one income becomes a weekly amount, in plain words: "Allowance: ₱400 a day × 5 days". */
+fun incomeLine(inc: Income, cur: String): String {
+    val days = inc.allowanceDays().size
+    val m = money(inc.amount, cur, false)
+    return when {
+        days > 0 -> "${inc.label}: $m a day × $days day${if (days == 1) "" else "s"}"
+        inc.freq == Freq.WEEKLY -> "${inc.label}: $m a week"
+        else -> "${inc.label}: $m ${inc.freq.label.lowercase()} ≈ ${money(inc.amount * inc.perWeek(), cur, false)} a week"
+    }
+}
+
+@Composable
+private fun SumLine(label: String, value: String, bold: Boolean = false, onClick: (() -> Unit)? = null, detail: @Composable ColumnScope.() -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.pressable(scaleTo = 0.98f, onClick = onClick) else Modifier)
+        .padding(bottom = 10.dp), verticalAlignment = Alignment.Top) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = if (bold) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge)
+            detail()
         }
+        Text(value, style = if (bold) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge)
     }
 }
 
@@ -127,17 +116,13 @@ private fun PlanRow(l: PlanLine, cur: String, onClick: () -> Unit) {
         Monogram(l.title)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(l.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                Spacer(Modifier.width(6.dp)); LabelChip(l.label)
-            }
-            Text(l.note, style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 2)
+            Text(l.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(l.note, style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(12.dp))
         Column(horizontalAlignment = Alignment.End) {
             Text(money(l.weekly, cur, false), style = MaterialTheme.typography.titleSmall,
                 color = if (l.kind == PlanLine.Kind.GOAL || l.kind == PlanLine.Kind.SAVE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-            Text("/ week", style = MaterialTheme.typography.bodySmall, color = extra.muted)
         }
     }
 }

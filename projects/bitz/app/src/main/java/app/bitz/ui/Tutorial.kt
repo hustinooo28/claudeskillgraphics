@@ -67,7 +67,7 @@ fun Tutorial(onDone: () -> Unit) {
                 Box(Modifier.weight(1f).padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
                     Image(
                         painterResource(p.image), null, contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxHeight().aspectRatio(540f / 864f)
+                        modifier = Modifier.fillMaxHeight().aspectRatio(864f / 1382f)
                             .shadow(18.dp, RoundedCornerShape(28.dp))
                             .clip(RoundedCornerShape(28.dp))
                             .border(6.dp, MaterialTheme.colorScheme.onBackground.copy(alpha = 0.9f), RoundedCornerShape(28.dp)),

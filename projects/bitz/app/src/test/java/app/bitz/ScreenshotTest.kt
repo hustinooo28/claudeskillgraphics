@@ -124,6 +124,11 @@ class ScreenshotTest {
     @Test fun recordSmall() = shot("02h-record-small-phone") { app.bitz.data.Repo.setForPreview(sample); col { TxnForm(Sheet.AddTxn(TxnType.OUT, amount = 1234567.0), sample) } }
     @Test fun plan() = shot("03-this-week") { PlanScreen(sample) }
     @Test fun planEmpty() = shot("03b-this-week-no-income") { PlanScreen(sample.copy(profile = null)) }
+    /** A student on ₱400 a school day: the sum shows ₱400 × 5 days = ₱2,000, so the figure is never a mystery. */
+    @Test fun planStudent() = shot("03c-this-week-student") {
+        PlanScreen(AppData(schema = 3, profile = Profile(ProfileKind.STUDENT, "Jo", listOf(Income(label = "Allowance", amount = 400.0, freq = Freq.SCHOOL_DAYS))),
+            settings = Settings(onboarded = true)))
+    }
     @Test fun debts() = shot("03c-loans-bills") { DebtsScreen(sample) }
     @Test fun debtDetail() = shot("04-schedule") { DebtDetailScreen(sample, sample.debts[1].id) }
     @Test fun payPlan() = shot("05-payment-plan") { PayPlanScreen(sample) }
@@ -197,9 +202,14 @@ class ScreenshotTest {
     @Test fun widgetGoalWide() = widgetShot("14-widget-goal-wide", app.bitz.widget.GoalWidget(), 300, 150)
 
     @Test fun welcome() = shot("00-welcome") { Welcome() }
+    @Test fun welcomeName() = shot("00d-welcome-name") { Welcome(startStep = app.bitz.ui.WelcomeStep.NAME) }
+    @Test fun welcomeKind() = shot("00e-welcome-kind") { Welcome(startStep = app.bitz.ui.WelcomeStep.KIND) }
+    @Test fun welcomeOften() = shot("00f-welcome-often") { Welcome(startStep = app.bitz.ui.WelcomeStep.OFTEN) }
+    @Test fun welcomeAmount() = shot("00g-welcome-amount") { Welcome(startStep = app.bitz.ui.WelcomeStep.AMOUNT) }
+    @Test fun welcomeHave() = shot("00h-welcome-have") { Welcome(startStep = app.bitz.ui.WelcomeStep.HAVE) }
     @Test fun tour() = shot("00a-tour") { Tutorial {} }
     /** Before Android's permission prompt: what Bitz would send. */
-    @Test fun welcomeReminders() = shot("00b-welcome-reminders") { Welcome(startStep = 3) }
+    @Test fun welcomeReminders() = shot("00b-welcome-reminders") { Welcome(startStep = app.bitz.ui.WelcomeStep.REMIND) }
     /** The first-time walkthrough of Home, on its first tip. */
     @Test fun homeTips() = shot("00c-home-tips") {
         androidx.compose.foundation.layout.Box { AppShell(sample); CoachMarks(homeTips) {} }
@@ -240,7 +250,7 @@ class ScreenshotTest {
     @Test fun dashboard() = shot("22-home-dashboard") {
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(20.dp),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
-            DebtProgressCard(sample); SavingsProgressCard(sample); AllocationCard(sample.weeklyPlan(), "₱") {}
+            DebtProgressCard(sample); SavingsProgressCard(sample); AnalyticsCard(sample) {}
         }
     }
     @Test fun dashboardEmpty() = shot("22b-home-progress-empty") {
@@ -307,7 +317,10 @@ class ScreenshotTest {
             }
         }
     }
-    @Test fun analysis() = shot("19-your-money") { AnalysisScreen(sample) }
+    @Config(qualifiers = "w393dp-h1900dp-xxhdpi")
+    @Test fun analysis() = shot("19-analytics") { AnalysisScreen(sample) }
+    @Test fun analysisEmpty() = shot("19b-analytics-empty") { AnalysisScreen(AppData(schema = 3, settings = Settings(onboarded = true))) }
+    @Test fun aiSettings() = shot("09b-settings-ai") { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(20.dp)) { AiSettings(sample) } }
     @Test fun budgets() = shot("20-budgets") { BudgetsScreen(sample) }
     @Test fun activity() = shot("21-activity") { ActivityScreen(sample) }
     @Test fun loansEmpty() = shot("03d-loans-empty") { DebtsScreen(sample.copy(debts = emptyList(), bills = emptyList())) }

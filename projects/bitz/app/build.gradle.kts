@@ -22,8 +22,8 @@ android {
         applicationId = "app.bitz"
         minSdk = 26
         targetSdk = 35
-        versionCode = 25
-        versionName = "1.12.0"
+        versionCode = 26
+        versionName = "1.13.0"
     }
 
     // Two versions of the same app (same id, same features):
@@ -71,8 +71,15 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
+    packaging {
+        jniLibs {
+            // Bitzy's AI engine runs on 64-bit ARM phones only (unsupportedReason() says so on others), so
+            // its 32-bit and x86_64 copies are left out. Compressed, to keep the download small.
+            excludes += listOf("lib/armeabi-v7a/libLiteRt*.so", "lib/x86_64/libLiteRt*.so", "lib/x86_64/liblitertlm_jni.so")
+            useLegacyPackaging = true
+        }
+    }
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
@@ -80,6 +87,10 @@ android {
             it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
         }
     }
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
 dependencies {
@@ -98,6 +109,9 @@ dependencies {
     implementation("androidx.core:core-splashscreen:1.0.1")
     // Installs the baseline profiles shipped with Compose so scrolling/animations are smooth from first launch.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    // Bitzy's optional on-device language model (LiteRT-LM, Apache 2.0). Runs fully offline; the model
+    // file is downloaded only if the user turns it on. No network calls, analytics or Play services.
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
     // Play version only: the optional one-time "Support Bitz" purchase.
     "playImplementation"("com.android.billingclient:billing:8.3.0")
     // Billing pulls in Fragment 1.1 via Play services; the permission request needs 1.3+.

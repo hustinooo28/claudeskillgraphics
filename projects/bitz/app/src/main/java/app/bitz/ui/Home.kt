@@ -113,13 +113,14 @@ fun HomeScreen(data: AppData, stagePage: Int = 0) {
         item { GetStarted(data, Modifier.padding(top = 12.dp).rise(2)) }
         item { CheckOffCard(data, Modifier.padding(top = 24.dp).rise(2)) }
         item { WeekMoneyCard(data, Modifier.padding(top = 24.dp).rise(3)) }
-        item { DebtProgressCard(data, Modifier.padding(top = 12.dp).rise(3)) }
-        item { SavingsProgressCard(data, Modifier.padding(top = 12.dp).rise(3)) }
-        // The streak and where the week's money goes, in one swipeable stack.
-        // Where the week's money goes. (The streak lives in the top-left corner now: tap the flame.)
+        // Loans and savings only once there's something to show: until then "Pay and save from here"
+        // above already has the buttons to add them.
+        if (data.debts.isNotEmpty()) item { DebtProgressCard(data, Modifier.padding(top = 12.dp).rise(3)) }
+        if (data.goals.isNotEmpty()) item { SavingsProgressCard(data, Modifier.padding(top = 12.dp).rise(3)) }
+        // Analytics: what you spent this week and on what. Tap for the whole picture.
         item {
             Box(Modifier.padding(top = 24.dp).rise(3)) { OnWarm {
-                AllocationCard(remember(data) { data.weeklyPlan() }, data.settings.currency, brush = WarmBrush, radius = 36.dp) { ui.go(Route.Plan) }
+                AnalyticsCard(data, brush = WarmBrush, radius = 36.dp) { ui.go(Route.Analysis) }
             } }
         }
 
