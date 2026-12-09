@@ -1,6 +1,6 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "dc34fd241f823055735998749d7cfde8a74e96f0eb24937e50d4825bb0acb55e",
-  "notes": "Bitz is now a glass jar: add and take out money by hand, weekly plans, a loan payment plan, streaks that unlock new 3D coins, and real coin physics."
+  "sha256": "5573cb8074e23b4b68a06014d26ba6cf853db8daf73aced8c750b863df649c61",
+  "notes": "Bitz is now a smart budget manager: a money summary and check-up on Home, a forecast of your jar by payday, spending compared with last week, budgets by day/week/month with rollover, search, repeating entries, money alerts, and step-by-step loan, goal and repayment-plan setup that suggests how much to save around your loans."
 }

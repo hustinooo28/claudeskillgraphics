@@ -24,9 +24,9 @@ Bitz is a private, manual budget planner for Android. Your money lives in a glas
 
 ## Install
 
-Version 1.1.0. **[Download Bitz (bitz.apk)](https://github.com/hustinooo28/claudeskillgraphics/raw/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk)**. It runs on Android 8.0 or newer.
+Version 1.2.0. **[Download Bitz (bitz.apk)](https://github.com/hustinooo28/claudeskillgraphics/raw/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk)**. It runs on Android 8.0 or newer.
 
-SHA-256: `dc34fd241f823055735998749d7cfde8a74e96f0eb24937e50d4825bb0acb55e` · signing certificate SHA-256: `d3c1753ad9b4bb0e61b2c0bff7ed7bf64f1bfed4104cf003c2ca0ef730631d5e`
+SHA-256: `5573cb8074e23b4b68a06014d26ba6cf853db8daf73aced8c750b863df649c61` · signing certificate SHA-256: `d3c1753ad9b4bb0e61b2c0bff7ed7bf64f1bfed4104cf003c2ca0ef730631d5e`
 
 1. Open the link on your phone and download `bitz.apk`.
 2. Open the file. If Android asks, allow your browser or Files app to "install unknown apps".
@@ -61,9 +61,17 @@ Your data stays in place across updates.
 - **Your coins:** the gold ₱ coin, coins earned from streaks, and up to three photo coins made from your own pictures (cropped and compressed on the phone).
 - **Streaks:** log something, save to a goal or just check in each day. Streaks of 3, 7, 14, 21, 30, 60 and 100 days unlock new coin designs (star, heart, moon, leaf, sun, crown, bolt).
 - **This week:** your goals, loans and bills turned into what to set aside this week, what's free to spend per day, and labels to filter by.
-- **Payment plan:** pick a weekly budget for your loans (or let Bitzy pick one that finishes by a date you choose), choose "highest interest first" or "smallest first", and see when each loan is done and every week's payments. Bitzy keeps its suggestion within your income minus living costs, bills and a 5% cushion. If even the installments due don't fit in that, it tells you so.
+- **Summary and check-up on Home:** money in, spent, saved, budget left, paid to loans and what's due in the next 7 days, for this week or this month. Below it, Bitzy's check-up lists the few things that matter most right now (a late payment, a budget at 80%, "you may run short before payday", a goal falling behind), each with one button that does it.
+- **Forecast:** "At your current pace, your jar may be at ₱9,085 before payday (Dec 15)." Bitz estimates your next income from your pay schedule and adds up your daily pace and the bills due before then.
+- **Your money (analysis):** this week or month against the same days last time, by category; your habits (busiest day, biggest category, small buys that add up); things that repeat that aren't bills yet (one tap turns them into a bill); and spending that stood out.
+- **Budgets:** daily, weekly or monthly limits per category, with optional rollover of what's left. Bitz suggests a limit from your recent spending.
+- **Activity:** search notes, categories and amounts across all months; filter money in or taken out. An entry can repeat weekly or monthly; a repeating expense becomes a bill and repeating income becomes part of your pay.
+- **Money alerts:** at most one a day, only for things that need you (late, running short, a budget used up), and the same alert isn't repeated within 3 days. You can turn them off in Settings.
+- **Step-by-step setup:** adding a loan or a goal asks one question at a time with tap-to-pick answers, then shows a review you can tap to change. A Get started checklist on Home shows what to do next.
+- **Smart goals:** when you add a goal, Bitzy works out what's free after your living costs, bills and loan payments, and suggests an easy, steady or fastest pace with a finish date. If a loan costs a lot of interest it suggests the easy pace until the loan is paid, then moves that money to the goal.
+- **Repayment plan:** pick a weekly budget for your loans (or let Bitzy pick one that finishes by a date you choose), choose "highest interest first" or "smallest first", and see when each loan is done and every week's payments. Bitzy keeps its suggestion within your income minus living costs, bills and a 5% cushion. If even the installments due don't fit in that, it tells you so.
 - **Goals:** each goal has its own mini jar, a weekly amount and a target date.
-- **Bitzy:** an assistant that runs entirely on your phone. Ask "how much can I spend today?", "plan my loans in 6 months" or "save for a phone by June" in English or Taglish.
+- **Bitzy:** an assistant that runs entirely on your phone. Ask "how much can I spend this week?", "why am I running out of money?", "will my money last until payday?", "how much should I save every month?", "can I afford a new phone?" or "plan my loans in 6 months" in English or Taglish.
 - **Launch coin flip:** heads — "Treat yourself a bitzy today"; tails — "A bitz for this day".
 - **Widgets and reminders:** a jar widget (balance, how full, free per day), a goal widget, and a heads-up before dues.
 
@@ -78,7 +86,7 @@ If you want a smarter assistant later, the safe option is a "bring your own key"
 | Permission | Why |
 |---|---|
 | `INTERNET` | Only to read `release/latest.json` from GitHub over HTTPS for the update check. Sends nothing about you. |
-| `POST_NOTIFICATIONS` | Due-date reminders. Android asks you first. |
+| `POST_NOTIFICATIONS` | Due-date reminders and money alerts, both created on the phone. Android asks you first. |
 | `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`, `ACCESS_NETWORK_STATE` | Added by WorkManager so reminders survive a restart. All are "normal" permissions with no prompt. |
 
 Photo coins use Android's photo picker, which needs no storage permission: Bitz only sees the picture you choose.

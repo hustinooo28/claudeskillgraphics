@@ -1,0 +1,268 @@
+package app.bitz.data
+
+import java.time.DayOfWeek
+import java.time.format.TextStyle
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/*
+ * Spending analysis and forecasting. Everything here reads the entries you logged; nothing is guessed
+ * from outside data, and nothing leaves the phone. Where Bitz has to estimate (your next payday, your
+ * usual daily spending), the result says so.
+ */
+
+private fun AppData.spending(from: Long, to: Long): List<Txn> =
+    txns.filter { it.type == TxnType.OUT && it.epochDay in from..to && it.category !in notSpending }
+
+// ---------- periods and budgets ----------
+
+/** Days of the [p] period that contains [now]. Weeks start on Monday. */
+fun periodRange(p: BudgetPeriod, now: Long): LongRange = when (p) {
+    BudgetPeriod.DAY -> now..now
+    BudgetPeriod.WEEK -> now.date().with(DayOfWeek.MONDAY).toEpochDay().let { it..it + 6 }
+    BudgetPeriod.MONTH -> monthStart(now)..monthEnd(now)
+}
+
+private fun previousRange(p: BudgetPeriod, now: Long): LongRange = when (p) {
+    BudgetPeriod.DAY -> (now - 1)..(now - 1)
+    BudgetPeriod.WEEK -> periodRange(p, now).first.let { (it - 7)..(it - 1) }
+    BudgetPeriod.MONTH -> periodRange(p, monthStart(now) - 1)
+}
+
+data class BudgetStatus(
+    val budget: Budget,
+    val spent: Double,
+    /** Unused limit carried over from last period (rollover budgets only). */
+    val carried: Double,
+    val limit: Double,
+    val daysLeft: Int,
+) {
+    val left: Double get() = limit - spent
+    val used: Double get() = if (limit <= 0) 0.0 else spent / limit
+    /** A fair amount per day for the rest of the period. */
+    val perDayLeft: Double get() = max(0.0, left) / max(1, daysLeft)
+}
+
+fun AppData.budgetStatus(b: Budget, now: Long = today()): BudgetStatus {
+    val r = periodRange(b.period, now)
+    val spent = spending(r.first, now).filter { it.category == b.category }.sumOf { it.amount }
+    val carried = if (b.rollover) {
+        val pr = previousRange(b.period, now)
+        // Only once the budget existed long enough to have a previous period worth counting.
+        val before = spending(pr.first, pr.last).filter { it.category == b.category }.sumOf { it.amount }
+        if (txns.any { it.epochDay <= pr.last }) max(0.0, b.limit - before).coerceAtMost(b.limit) else 0.0
+    } else 0.0
+    return BudgetStatus(b, spent, carried, b.limit + carried, (r.last - now + 1).toInt())
+}
+
+// ---------- comparisons ----------
+
+data class CategoryChange(val category: String, val now: Double, val before: Double) {
+    val diff: Double get() = now - before
+}
+
+/** Spending in two equal windows, e.g. this month so far vs the same days last month. */
+data class Comparison(val label: String, val current: Double, val previous: Double, val byCategory: List<CategoryChange>) {
+    /** +0.25 = 25 % more than before. Null when there's nothing to compare with. */
+    val change: Double? get() = if (previous < 1) null else (current - previous) / previous
+}
+
+private fun AppData.compare(label: String, cur: LongRange, prev: LongRange): Comparison {
+    val a = spending(cur.first, cur.last); val b = spending(prev.first, prev.last)
+    val cats = (a.map { it.category } + b.map { it.category }).distinct().map { c ->
+        CategoryChange(c, a.filter { it.category == c }.sumOf { it.amount }, b.filter { it.category == c }.sumOf { it.amount })
+    }.sortedByDescending { abs(it.diff) }
+    return Comparison(label, a.sumOf { it.amount }, b.sumOf { it.amount }, cats)
+}
+
+/** This month so far vs the same number of days of last month (fair even early in the month). */
+fun AppData.compareMonths(now: Long = today()): Comparison {
+    val s = monthStart(now); val day = (now - s).toInt()
+    val ps = monthStart(s - 1); val pe = min(ps + day, s - 1)
+    return compare("vs the same days last month", s..now, ps..pe)
+}
+
+/** This week so far vs last week up to the same weekday. */
+fun AppData.compareWeeks(now: Long = today()): Comparison {
+    val mon = periodRange(BudgetPeriod.WEEK, now).first
+    return compare("vs the same days last week", mon..now, (mon - 7)..(now - 7))
+}
+
+// ---------- patterns ----------
+
+/** Something that seems to repeat: the same thing, about the same amount, at a steady interval. */
+data class RepeatingExpense(val name: String, val category: String, val amount: Double, val everyDays: Int, val times: Int, val next: Long) {
+    val perMonth: Double get() = amount * 30.4 / everyDays
+    val interval: String get() = when { everyDays <= 9 -> "weekly"; everyDays <= 18 -> "every 2 weeks"; everyDays <= 45 -> "monthly"; else -> "every ${everyDays / 30} months" }
+}
+
+/**
+ * Entries with the same note, within 15 % of each other in amount, at least twice, at a steady interval
+ * (weekly to every few months). Things already set up as bills are left out.
+ */
+fun AppData.repeatingExpenses(now: Long = today()): List<RepeatingExpense> {
+    val billNames = bills.map { it.name.lowercase().trim() }.toSet()
+    return spending(now - 200, now).filter { it.note.isNotBlank() }
+        .groupBy { it.note.lowercase().trim() }
+        .filterKeys { it !in billNames }
+        .mapNotNull { (_, list) ->
+            if (list.size < 2) return@mapNotNull null
+            val sorted = list.sortedBy { it.epochDay }
+            val avg = sorted.map { it.amount }.average()
+            if (sorted.any { abs(it.amount - avg) > avg * 0.15 }) return@mapNotNull null
+            val gaps = sorted.zipWithNext { a, b -> (b.epochDay - a.epochDay).toInt() }
+            val gap = gaps.average()
+            if (gap < 6 || gap > 100 || gaps.any { abs(it - gap) > max(3.0, gap * 0.25) }) return@mapNotNull null
+            val last = sorted.last()
+            RepeatingExpense(last.note, last.category, avg, gap.roundToInt(), sorted.size, last.epochDay + gap.roundToInt())
+        }.sortedByDescending { it.perMonth }
+}
+
+/** A recent entry far above what you usually spend in that category. */
+data class Unusual(val txn: Txn, val typical: Double) { val times: Double get() = txn.amount / typical }
+
+fun AppData.unusualSpending(now: Long = today()): List<Unusual> {
+    val history = spending(now - 120, now)
+    return history.filter { it.epochDay >= now - 13 }.mapNotNull { t ->
+        val same = history.filter { it.category == t.category && it.id != t.id }.map { it.amount }.sorted()
+        if (same.size < 4) return@mapNotNull null
+        val median = same[same.size / 2]
+        if (t.amount >= 300 && t.amount >= median * 3) Unusual(t, median) else null
+    }.sortedByDescending { it.times }
+}
+
+/** Plain-language habits from the last eight weeks. */
+fun AppData.habits(now: Long = today()): List<String> {
+    val recent = spending(now - 55, now)
+    if (recent.size < 8) return emptyList()
+    val out = ArrayList<String>()
+    val total = recent.sumOf { it.amount }
+    val m = { v: Double -> money(v, settings.currency, false) }
+    // Busiest day of the week.
+    val byDay = recent.groupBy { it.epochDay.date().dayOfWeek }.mapValues { (_, l) -> l.sumOf { it.amount } / 8.0 }
+    val avgDay = total / 56.0
+    byDay.maxByOrNull { it.value }?.takeIf { it.value >= avgDay * 1.6 }?.let { (d, v) ->
+        out += "You spend the most on ${d.getDisplayName(TextStyle.FULL, Locale.ENGLISH)}s: about ${m(v)}, vs ${m(avgDay)} on a usual day."
+    }
+    // Biggest category.
+    recent.groupBy { it.category }.mapValues { (_, l) -> l.sumOf { it.amount } }.maxByOrNull { it.value }?.let { (c, v) ->
+        if (v / total >= 0.3) out += "$c is ${(v / total * 100).roundToInt()}% of your spending (${m(v / 8)} a week)."
+    }
+    // Lots of small spends.
+    val small = recent.filter { it.amount < 150 }
+    if (small.size >= 15 && small.sumOf { it.amount } >= total * 0.15)
+        out += "Small buys under ₱150 add up: ${small.size} of them, ${m(small.sumOf { it.amount })} in 8 weeks."
+    return out
+}
+
+/** What you usually spend on [category] in a week, from the last four weeks; null without enough history. */
+fun AppData.recentCategorySpend(category: String, now: Long = today()): Double? {
+    val first = txns.minOfOrNull { it.epochDay } ?: return null
+    if (now - first < 6) return null
+    val days = min(28L, now - first + 1)
+    val total = spending(now - 27, now).filter { it.category == category }.sumOf { it.amount }
+    return if (total <= 0) null else total / days * 7.0
+}
+
+/** Average daily spending over the last four weeks (or since the first entry). */
+fun AppData.dailySpending(now: Long = today()): Double? = recentWeeklySpending(now)?.div(7.0)
+
+// ---------- forecast ----------
+
+/** When money is next expected in, worked out from your income sources and the entries you logged. */
+data class NextIncome(val day: Long, val amount: Double, val label: String, val estimated: Boolean)
+
+fun AppData.nextIncome(now: Long = today()): NextIncome? {
+    val incomes = profile?.incomes?.filter { it.amount > 0 } ?: return null
+    return incomes.mapNotNull { inc ->
+        val logged = txns.filter { it.type == TxnType.IN && it.epochDay <= now && (it.category == inc.label || incomes.size == 1) }.maxOfOrNull { it.epochDay }
+        val day: Long = when (inc.freq) {
+            Freq.DAILY -> now + 1
+            Freq.SCHOOL_DAYS -> (now + 1).let { d -> if (d.date().dayOfWeek.value >= 6) d + (8 - d.date().dayOfWeek.value) else d }
+            Freq.SEMI_MONTHLY -> {
+                val d = now.date()
+                if (d.dayOfMonth < 15) d.withDayOfMonth(15).toEpochDay()
+                else d.withDayOfMonth(min(30, d.lengthOfMonth())).toEpochDay().let { if (it > now) it else d.plusMonths(1).withDayOfMonth(15).toEpochDay() }
+            }
+            Freq.WEEKLY, Freq.BIWEEKLY -> {
+                val step = if (inc.freq == Freq.WEEKLY) 7L else 14L
+                var d = (logged ?: (now - 1)) + step
+                while (d <= now) d += step
+                d
+            }
+            Freq.MONTHLY, Freq.VARIES -> {
+                if (logged != null) {
+                    var d = logged.date().plusMonths(1)
+                    while (d.toEpochDay() <= now) d = d.plusMonths(1)
+                    d.toEpochDay()
+                } else now.date().withDayOfMonth(min(30, now.date().lengthOfMonth())).toEpochDay().let { if (it > now) it else monthEnd(it + 1) }
+            }
+        }
+        NextIncome(day, inc.amount, inc.label, estimated = logged == null || inc.freq == Freq.VARIES)
+    }.minByOrNull { it.day }
+}
+
+data class Forecast(
+    val start: Double,
+    val until: Long,
+    /** What that day is: "payday", "your next allowance"… or null when no income is set up. */
+    val untilWhat: String?,
+    val dailySpend: Double,
+    val dues: Double,
+    val end: Double,
+    val lowest: Double,
+    val lowestDay: Long,
+    /** Balance at the end of each day, for a chart. */
+    val path: List<Pair<Long, Double>>,
+) {
+    val runsShort: Boolean get() = lowest < 0
+}
+
+/**
+ * Your jar from today until your next income: usual daily spending plus every bill and installment
+ * that falls due on the way. With no income set up, it looks two weeks ahead.
+ */
+fun AppData.forecast(now: Long = today()): Forecast? {
+    val daily = dailySpending(now) ?: return null
+    val inc = nextIncome(now)
+    val until = (inc?.day ?: (now + 14)).coerceAtMost(now + 31)
+    val dueList = upcoming((until - now).toInt()).filter { it.epochDay >= now }
+    // Spending already logged today counts; the forecast starts from tomorrow.
+    var bal = jar.balance
+    var low = bal; var lowDay = now
+    val path = ArrayList<Pair<Long, Double>>()
+    path += now to bal
+    for (d in (now + 1)..until) {
+        bal -= daily
+        bal -= dueList.filter { it.epochDay == d }.sumOf { it.amount }
+        path += d to bal
+        if (bal < low) { low = bal; lowDay = d }
+    }
+    // Installments already overdue are owed now too.
+    val overdue = upcoming(0).filter { it.epochDay < now }.sumOf { it.amount }
+    if (overdue > 0) { low -= overdue; bal -= overdue }
+    val what = inc?.let { if (it.label.equals("Allowance", true)) "your next allowance" else if (it.label.equals("Salary", true)) "payday" else "your next ${it.label.lowercase()}" }
+    return Forecast(jar.balance, until, what, daily, dueList.sumOf { it.amount } + overdue, bal, low, lowDay, path)
+}
+
+// ---------- summaries ----------
+
+data class Summary(val label: String, val range: LongRange, val income: Double, val spent: Double, val saved: Double, val paid: Double) {
+    val net: Double get() = income - spent - saved - paid
+}
+
+/** Money in and out for this week or this month: income, spending (bills included), saved to goals, paid to loans. */
+fun AppData.summary(month: Boolean, now: Long = today()): Summary {
+    val r = periodRange(if (month) BudgetPeriod.MONTH else BudgetPeriod.WEEK, now)
+    val inRange = txns.filter { it.epochDay in r.first..now }
+    return Summary(
+        if (month) now.date().month.getDisplayName(TextStyle.FULL, Locale.ENGLISH) else "This week", r,
+        income = inRange.filter { it.type == TxnType.IN && it.category != "Savings" }.sumOf { it.amount },
+        spent = inRange.filter { it.type == TxnType.OUT && it.category !in notSpending }.sumOf { it.amount },
+        saved = goals.flatMap { it.history }.filter { it.epochDay in r.first..now }.sumOf { it.amount },
+        paid = inRange.filter { it.type == TxnType.OUT && it.category == "Loan payment" }.sumOf { it.amount },
+    )
+}

@@ -119,6 +119,7 @@ fun BitzyScreen(data: AppData) {
                     "newgoal" -> ui.sheet(Sheet.EditGoal())
                     "plan" -> ui.go(Route.Plan)
                     "payplan" -> ui.go(Route.Planner)
+                    "analysis" -> ui.go(Route.Analysis)
                 }
                 "Opened."
             }

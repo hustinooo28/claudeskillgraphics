@@ -9,6 +9,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.PieChart
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,8 +25,16 @@ fun ActivityScreen(data: AppData) {
     val ui = LocalUi.current
     val cur = data.settings.currency
     var month by remember { mutableStateOf(monthStart()) }
+    var query by remember { mutableStateOf("") }
+    var kind by remember { mutableStateOf<TxnType?>(null) }
     val start = month; val end = monthEnd(month)
-    val txns = data.txns.filter { it.epochDay in start..end }.sortedByDescending { it.epochDay }
+    val q = query.trim().lowercase()
+    // Searching looks through everything; otherwise it's one month at a time.
+    val txns = data.txns.filter { t ->
+        (if (q.isEmpty()) t.epochDay in start..end
+        else t.note.lowercase().contains(q) || t.category.lowercase().contains(q) || money(t.amount, "", false).replace(",", "").contains(q.replace(",", "")))
+            && (kind == null || t.type == kind)
+    }.sortedByDescending { it.epochDay }
     val out = txns.filter { it.type == TxnType.OUT }.sumOf { it.amount }
     val inn = txns.filter { it.type == TxnType.IN }.sumOf { it.amount }
     val byCat = txns.filter { it.type == TxnType.OUT }.groupBy { it.category }
@@ -34,9 +43,14 @@ fun ActivityScreen(data: AppData) {
     Page {
         item {
             ScreenTitle("Activity", actions = {
+                RoundIcon(Icons.Outlined.Insights, "Your money", ink = false) { ui.go(Route.Analysis) }
+                Spacer(Modifier.width(8.dp))
                 RoundIcon(Icons.Outlined.PieChart, "Budgets", ink = false) { ui.go(Route.Budgets) }
             })
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Field(query, { query = it }, "Search notes, categories, amounts")
+            Spacer(Modifier.height(10.dp))
+            ChoiceRow(listOf<TxnType?>(null, TxnType.IN, TxnType.OUT), kind, { when (it) { null -> "All"; TxnType.IN -> "Money in"; TxnType.OUT -> "Taken out" } }) { kind = it }
+            if (q.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                 RoundIcon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Previous month", ink = false) { month = monthStart(addMonths(month, -1)) }
                 Text(month.monthLabel(), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 IconButton(onClick = { month = monthStart(addMonths(month, 1)) }, enabled = month < monthStart()) {
@@ -71,12 +85,13 @@ fun ActivityScreen(data: AppData) {
         }
         if (txns.isEmpty()) item {
             Spacer(Modifier.height(16.dp))
-            EmptyNote("No entries this month", "Every time you add funds or take some out of your jar, it shows up here.",
+            if (q.isNotEmpty()) EmptyNote("Nothing matches \"$query\"", "Try a shorter word, a category like Food, or an amount like 150.")
+            else EmptyNote("No entries this month", "Every time you add funds or take some out of your jar, it shows up here.",
                 "Add funds") { ui.sheet(Sheet.AddTxn(TxnType.IN)) }
         }
         txns.groupBy { it.epochDay }.forEach { (day, list) ->
             item(key = "h$day") {
-                Text(day.relative().replaceFirstChar { it.uppercase() } + (if (day.relative() != day.pretty()) " · ${day.pretty()}" else ""),
+                Text(day.ago().replaceFirstChar { it.uppercase() } + (if (day.ago() != day.pretty()) " · ${day.pretty()}" else ""),
                     style = MaterialTheme.typography.labelMedium, color = extra.muted, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
             }
             items(list, key = { it.id }) { t ->
@@ -96,32 +111,39 @@ fun ActivityScreen(data: AppData) {
 fun BudgetsScreen(data: AppData) {
     val ui = LocalUi.current
     val cur = data.settings.currency
-    val total = data.budgets.sumOf { it.monthlyLimit }
-    val spent = data.budgets.sumOf { data.spentThisMonth(it.category) }
+    val status = remember(data) { data.budgets.map { data.budgetStatus(it) } }
     Page {
         item {
-            ScreenTitle("Budgets", "Monthly caps per category · ${monthStart().monthLabel()}", onBack = ui.back, actions = {
+            ScreenTitle("Budgets", "Spending limits per category", onBack = ui.back, actions = {
                 RoundIcon(Icons.Outlined.Add, "Add budget", ink = false) { ui.sheet(Sheet.EditBudget()) }
             })
         }
         if (data.budgets.isEmpty()) item {
-            EmptyNote("No budgets yet", "Try Food ₱6,000, Transport ₱2,500, Shopping ₱1,500 — then watch the bars.",
+            EmptyNote("No budgets yet", "Try Food ₱1,500 a week, Transport ₱100 a day, Shopping ₱1,500 a month. Bitzy warns you at 80%, before it's gone.",
                 "Set a budget") { ui.sheet(Sheet.EditBudget()) }
         } else {
             item {
+                val left = status.sumOf { max(0.0, it.left) }
+                val near = status.count { it.used >= 0.8 }
                 HeroCard {
-                    Eyebrow("Left to spend in budgets")
-                    Text(money(total - spent, cur), style = MaterialTheme.typography.displaySmall)
-                    Spacer(Modifier.height(8.dp))
-                    Bar((spent / total).toFloat())
-                    Text("${money(spent, cur, false)} of ${money(total, cur, false)} used", style = MaterialTheme.typography.bodySmall,
-                        color = extra.muted, modifier = Modifier.padding(top = 6.dp))
+                    Text("Left in your budgets", style = MaterialTheme.typography.bodyMedium, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f))
+                    MoneyText(left, cur, MaterialTheme.typography.displayLarge, androidx.compose.ui.graphics.Color.White, decimals = false)
+                    Text(if (near == 0) "All ${status.size} on track" else "$near of ${status.size} at 80% or more",
+                        style = MaterialTheme.typography.bodySmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f))
                 }
                 Spacer(Modifier.height(12.dp))
             }
-            items(data.budgets, key = { it.id }) { b ->
-                BCard(Modifier.padding(bottom = 10.dp)) { BudgetLine(b, data.spentThisMonth(b.category), cur) { ui.sheet(Sheet.EditBudget(b)) } }
+            BudgetPeriod.values().forEach { p ->
+                val list = status.filter { it.budget.period == p }
+                if (list.isNotEmpty()) {
+                    item { SectionHeader(p.label) }
+                    items(list, key = { it.budget.id }) { st ->
+                        BCard(Modifier.padding(bottom = 10.dp)) { BudgetLine(st, cur) { ui.sheet(Sheet.EditBudget(st.budget)) } }
+                    }
+                }
             }
         }
     }
 }
+
+private fun max(a: Double, b: Double) = kotlin.math.max(a, b)

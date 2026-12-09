@@ -107,6 +107,7 @@ fun SettingsScreen(data: AppData) {
         item {
             SectionHeader("Reminders")
             BCard {
+                ToggleRow("Money alerts", "Bitzy warns you before you overspend a budget or run short before payday.", s.alertsOn) { v -> Repo.settings { it.copy(alertsOn = v) } }
                 ToggleRow("Payment reminders", "A heads-up before loans and bills are due.", s.remindersOn) { v -> Repo.settings { it.copy(remindersOn = v) } }
                 if (s.remindersOn) {
                     FieldLabel("Remind me before it's due")

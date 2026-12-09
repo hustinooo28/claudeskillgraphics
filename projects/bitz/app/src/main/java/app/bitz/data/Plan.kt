@@ -62,7 +62,7 @@ fun AppData.weeklyPlan(now: Long = today()): WeeklyPlan {
     // With a payment plan, loans become one steady weekly amount.
     val paySim = activePaySim(now)
     if (paySim != null) {
-        lines += PlanLine(PlanLine.Kind.LOAN, PLAN_ID, "Loan payment plan", "Loans", paySim.weekly,
+        lines += PlanLine(PlanLine.Kind.LOAN, PLAN_ID, "Loan repayment plan", "Loans", paySim.weekly,
             paySim.doneDay?.let { "All loans done by ${it.pretty()}" + if (paySim.lateCount > 0) " · ${paySim.lateCount} due date(s) at risk" else "" }
                 ?: "This amount doesn't clear your loans. Raise it in the plan.")
     }

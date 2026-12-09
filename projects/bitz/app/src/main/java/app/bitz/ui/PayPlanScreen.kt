@@ -3,6 +3,10 @@ package app.bitz.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -17,11 +21,12 @@ import app.bitz.LocalUi
 import app.bitz.data.*
 
 /** Timeframes Bitzy can plan for. Null = "whatever is comfortable". */
-private val frames = listOf<Pair<Int?, String>>(null to "Comfortable", 3 to "3 months", 6 to "6 months", 12 to "1 year")
+private val frames = listOf<Pair<Int?, String>>(null to "Comfortable pace", 3 to "3 months", 6 to "6 months", 12 to "1 year")
 
 /**
- * Loans, week by week. You pick a weekly budget (or let Bitzy pick one for a timeframe) and see
- * exactly which installment gets paid when, which ones go early, and when you're done.
+ * One weekly amount for all your loans. The screen asks one question (when do you want to be done?),
+ * shows Bitzy's answer, and has one button to use it. Fine-tuning and the week-by-week detail are
+ * there for those who want them, folded away for everyone else.
  */
 @Composable
 fun PayPlanScreen(data: AppData) {
@@ -35,30 +40,35 @@ fun PayPlanScreen(data: AppData) {
     val room = remember(data) { data.loanRoom(now) }
 
     var strategy by remember { mutableStateOf(saved?.strategy ?: Strategy.AVALANCHE) }
-    var frame by remember { mutableStateOf<Int?>(null) }
-    var advice by remember { mutableStateOf<PayAdvice?>(null) }
-    var weekly by remember { mutableStateOf((saved?.weekly ?: presets.balanced).plain()) }
+    // No plan yet: start from Bitzy's comfortable suggestion, so there's an answer before any input.
+    val first = remember { if (saved == null && dues.isNotEmpty()) data.optimizePayPlan(null, strategy, now) else null }
+    var frame by remember { mutableIntStateOf(if (first != null) 0 else -1) }
+    var advice by remember { mutableStateOf(first) }
+    var weekly by remember { mutableStateOf((saved?.weekly ?: first?.weekly ?: presets.balanced).plain()) }
+    var tune by remember { mutableStateOf(false) }
+    var weeks by remember { mutableStateOf(false) }
     val w = weekly.toAmount()
     val sim = remember(dues, w, strategy) { simulatePayPlan(dues, w, strategy, now) }
     val isSaved = saved != null && saved.weekly == w && saved.strategy == strategy
+    val openLoans = data.debts.filter { !it.isCleared() }
 
     Page {
-        item { ScreenTitle("Payment plan", "Your loans, week by week", onBack = ui.back) }
+        item { ScreenTitle("Repayment plan", "One weekly amount for all your loans", onBack = ui.back) }
         if (dues.isEmpty()) {
             item {
-                EmptyNote("No loans to plan", "Add a loan or pay-later and Bitz works out a weekly amount that fits.", "Add a loan") {
-                    ui.sheet(Sheet.EditDebt())
-                }
+                EmptyNote("Add a loan first", "Tell Bitz what you're paying (pay-later, loans, money you owe someone). Then come back here and Bitzy plans one weekly amount for all of them.",
+                    "Add a loan") { ui.sheet(Sheet.EditDebt()) }
             }
             return@Page
         }
 
+        // The answer: what to set aside and when you're done.
         item {
             HeroCard(Modifier.rise(0)) {
                 Text("Set aside every week", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
                 MoneyText(w, cur, MaterialTheme.typography.displayLarge, Color.White, decimals = false, modifier = Modifier.padding(top = 4.dp))
                 Text(
-                    sim.doneDay?.let { "All loans done by ${it.pretty()}" } ?: "Not enough to clear your loans",
+                    sim.doneDay?.let { "${if (openLoans.size > 1) "All ${openLoans.size} loans" else "Loan"} done by ${it.pretty()}" } ?: "Not enough to clear your loans",
                     style = MaterialTheme.typography.titleSmall, color = Color.White,
                 )
                 room?.let { r ->
@@ -73,38 +83,23 @@ fun PayPlanScreen(data: AppData) {
                 Text("${money(paidSoFar, cur, false)} paid of ${money(total, cur, false)}", style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(top = 6.dp))
                 Spacer(Modifier.height(14.dp))
-                Text(if (isSaved) "Your plan" else if (saved != null) "Not saved · your plan is ${money(saved.weekly, cur, false)}/week" else "Not saved yet",
+                Text(if (isSaved) "✓ This is your plan" else if (saved != null) "Changed · your plan is ${money(saved.weekly, cur, false)}/week" else "Not saved yet",
                     style = MaterialTheme.typography.labelLarge, color = Color.White,
                     modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.2f)).padding(horizontal = 12.dp, vertical = 7.dp))
             }
         }
 
-        if (sim.lateCount > 0) item {
-            BCard(Modifier.padding(top = 12.dp), color = extra.tint) {
-                Text("${sim.lateCount} due date${if (sim.lateCount == 1) "" else "s"} would be missed", style = MaterialTheme.typography.titleSmall, color = extra.negative)
-                Text("The gentlest amount that never misses one is ${money(presets.gentle, cur, false)} a week.",
-                    style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 2.dp))
-                Spacer(Modifier.height(10.dp))
-                HeroPill("Use ${money(presets.gentle, cur, false)}", solid = false) { weekly = presets.gentle.plain(); feel.select() }
-            }
-        }
-
-        // Bitzy picks an amount for a timeframe.
+        // The one question.
         item {
             BCard(Modifier.padding(top = 12.dp).rise(1), color = extra.tint) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     BitzyAvatar(30.dp); Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Let Bitzy plan it", style = MaterialTheme.typography.titleSmall)
-                        Text("Pick when you'd like to be done. Bitzy finds the steadiest weekly amount that won't leave you short.",
-                            style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                    }
+                    Text("When do you want to be loan-free?", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(12.dp))
-                ChoiceRow(frames, frames.firstOrNull { it.first == frame }?.takeIf { advice != null }, { it.second }) { f ->
-                    frame = f.first
-                    val target = f.first?.let { addMonths(now, it) }
-                    advice = data.optimizePayPlan(target, strategy, now)
+                ChoiceRow(frames.indices.toList(), frame.takeIf { it >= 0 }, { frames[it].second }) { i ->
+                    frame = i
+                    advice = data.optimizePayPlan(frames[i].first?.let { addMonths(now, it) }, strategy, now)
                     advice?.let { weekly = it.weekly.plain() }
                     feel.play(Feel.Kind.POP)
                 }
@@ -118,25 +113,53 @@ fun PayPlanScreen(data: AppData) {
             }
         }
 
+        if (sim.lateCount > 0) item {
+            BCard(Modifier.padding(top = 12.dp), color = extra.tint) {
+                Text("${sim.lateCount} due date${if (sim.lateCount == 1) "" else "s"} would be missed", style = MaterialTheme.typography.titleSmall, color = extra.negative)
+                Text("The gentlest amount that never misses one is ${money(presets.gentle, cur, false)} a week.",
+                    style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 2.dp))
+                Spacer(Modifier.height(10.dp))
+                HeroPill("Use ${money(presets.gentle, cur, false)}", solid = false) { weekly = presets.gentle.plain(); frame = -1; advice = null; feel.select() }
+            }
+        }
+
+        // The one action.
         item {
-            SectionHeader("Your weekly budget for loans")
-            Field(weekly, { weekly = it; advice = null }, "Per week", number = true, prefix = cur,
-                supporting = room?.let { "Most that still feels comfortable: ${money(presets.fastest, cur, false)}" }
-                    ?: "Add your income in the Plan tab to see what's comfortable")
-            FieldLabel("Quick picks")
-            val picks = listOf("Gentle" to presets.gentle, "Balanced" to presets.balanced, "Fastest" to presets.fastest).distinctBy { it.second }
-            ChoiceRow(picks, picks.firstOrNull { it.second == w }, { "${it.first} ${money(it.second, cur, false)}" }) { weekly = it.second.plain(); advice = null }
-            FieldLabel("Extra money goes to")
-            Segmented(Strategy.values().toList(), strategy, { it.label }) { strategy = it; advice = null }
-            Text(strategy.blurb, style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PrimaryButton(if (isSaved) "Plan saved" else "Use this plan", Modifier.weight(1f), enabled = !isSaved && w > 0) {
-                    Repo.setPayPlan(PayPlan(w, strategy, frame?.let { addMonths(now, it) }))
+            if (isSaved) {
+                BCard(color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Text("You're set", style = MaterialTheme.typography.titleSmall)
+                    Text("Set aside ${money(w, cur, false)} each week. It's in This week, and Bitz reminds you before each payment.",
+                        style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                }
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text("Stop this plan", style = MaterialTheme.typography.labelLarge, color = extra.muted,
+                        modifier = Modifier.padding(top = 6.dp).pressable {
+                            Repo.setPayPlan(null); feel.close(); ui.toast("Plan stopped. Loans are back to their own due dates.")
+                        }.padding(10.dp))
+                }
+            } else {
+                PrimaryButton(if (saved != null) "Update my plan to ${money(w, cur, false)} a week" else "Use this plan", Modifier.fillMaxWidth(), enabled = w > 0) {
+                    Repo.setPayPlan(PayPlan(w, strategy, frames.getOrNull(frame)?.first?.let { addMonths(now, it) }))
                     feel.success(); ui.toast("Plan saved. It's in This week now.")
                 }
-                if (saved != null) GhostButton("Stop", Modifier.width(100.dp)) {
-                    Repo.setPayPlan(null); feel.close(); ui.toast("Plan stopped. Loans are back to their own due dates.")
+            }
+        }
+
+        // Fine-tuning, folded away.
+        item {
+            Disclosure("Fine-tune", "Pick your own weekly amount, or which loan gets extra money", tune) { tune = !tune }
+            AnimatedVisibility(tune, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                Column {
+                    Field(weekly, { weekly = it; frame = -1; advice = null }, "Per week", number = true, prefix = cur,
+                        supporting = room?.let { "Most that still feels comfortable: ${money(presets.fastest, cur, false)}" }
+                            ?: "Add what you earn (Settings → You) to see what's comfortable")
+                    FieldLabel("Quick picks")
+                    val picks = listOf("Gentle" to presets.gentle, "Balanced" to presets.balanced, "Fastest" to presets.fastest).distinctBy { it.second }
+                    ChoiceRow(picks, picks.firstOrNull { it.second == w }, { "${it.first} ${money(it.second, cur, false)}" }) { weekly = it.second.plain(); frame = -1; advice = null }
+                    FieldLabel("Extra money goes to")
+                    Segmented(Strategy.values().toList(), strategy, { it.label }) { strategy = it; advice = null }
+                    Text(strategy.blurb, style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp))
                 }
             }
         }
@@ -144,7 +167,7 @@ fun PayPlanScreen(data: AppData) {
         item {
             SectionHeader("When each loan is done")
             ListCard {
-                data.debts.filter { !it.isCleared() }.forEachIndexed { i, d ->
+                openLoans.forEachIndexed { i, d ->
                     if (i > 0) Hairline(56.dp)
                     val done = sim.debtDone[d.id]
                     val sched = d.schedule().last().dueEpochDay
@@ -156,24 +179,46 @@ fun PayPlanScreen(data: AppData) {
                     ) { ui.go(app.bitz.Route.DebtDetail(d.id)) }
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            GhostButton("Add another loan", Modifier.fillMaxWidth()) { ui.sheet(Sheet.EditDebt()) }
         }
 
-        item { SectionHeader("Week by week") }
         item {
-            val shown = sim.weeks.filter { it.payments.isNotEmpty() || it.late.isNotEmpty() || it.week < 2 }.take(14)
-            ListCard {
-                shown.forEachIndexed { i, wk ->
-                    if (i > 0) Hairline()
-                    WeekRow(wk, cur)
+            Spacer(Modifier.height(8.dp))
+            Disclosure("Week by week", "Which payment comes out of which week", weeks) { weeks = !weeks }
+            AnimatedVisibility(weeks, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                Column {
+                    val shown = sim.weeks.filter { it.payments.isNotEmpty() || it.late.isNotEmpty() || it.week < 2 }.take(14)
+                    ListCard {
+                        shown.forEachIndexed { i, wk ->
+                            if (i > 0) Hairline()
+                            WeekRow(wk, cur)
+                        }
+                    }
+                    if (sim.weeks.size > 0 && shown.size < sim.weeks.count { it.payments.isNotEmpty() || it.late.isNotEmpty() })
+                        Text("…and more after that.", style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Text("Paying early ends a loan sooner, but some lenders (most pay-later and add-on loans) still charge the full interest. " +
+                        "Ask yours about early payment before paying ahead.",
+                        style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 }
             }
-            if (sim.weeks.size > 0 && shown.size < sim.weeks.count { it.payments.isNotEmpty() || it.late.isNotEmpty() })
-                Text("…and more after that.", style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp))
-            Spacer(Modifier.height(12.dp))
-            Text("Paying early ends a loan sooner, but some lenders (most pay-later and add-on loans) still charge the full interest. " +
-                "Ask yours about early payment before paying ahead.",
-                style = MaterialTheme.typography.bodySmall, color = extra.muted)
         }
+    }
+}
+
+/** A row that opens and closes the section under it. */
+@Composable
+fun Disclosure(title: String, sub: String, open: Boolean, onToggle: () -> Unit) {
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, label = "chev")
+    Row(Modifier.fillMaxWidth().padding(top = 16.dp).pressable(scaleTo = 0.98f, onClick = onToggle).padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = extra.muted)
+        }
+        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.ExpandMore, if (open) "Hide" else "Show", tint = extra.muted,
+            modifier = Modifier.graphicsLayer { rotationZ = turn })
     }
 }
 

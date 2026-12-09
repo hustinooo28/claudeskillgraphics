@@ -37,8 +37,8 @@ class ScreenshotTest {
             Txn(epochDay = t - 9, amount = 2100.0, type = TxnType.OUT, category = "Food", note = "Groceries"),
             Txn(epochDay = t - 16, amount = 1800.0, type = TxnType.OUT, category = "Food", note = "Groceries"),
         ),
-        budgets = listOf(Budget(category = "Food", monthlyLimit = 6000.0), Budget(category = "Shopping", monthlyLimit = 1500.0),
-            Budget(category = "Transport", monthlyLimit = 2500.0)),
+        budgets = listOf(Budget(category = "Food", monthlyLimit = 1500.0, period = BudgetPeriod.WEEK, rollover = true),
+            Budget(category = "Shopping", monthlyLimit = 1500.0), Budget(category = "Transport", monthlyLimit = 150.0, period = BudgetPeriod.DAY)),
         debts = listOf(
             Debt(name = "Phone on installment", kind = DebtKind.BNPL, label = "Gadget", principal = 3800.0,
                 rateType = RateType.FLAT_MONTHLY, ratePct = 2.95, termMonths = 3, firstDueEpochDay = t + 4, paid = listOf()),
@@ -133,4 +133,39 @@ class ScreenshotTest {
     @Test fun widgetGoalWide() = widgetShot("14-widget-goal-wide", app.bitz.widget.GoalWidget(), 300, 150)
 
     @Test fun welcome() = shot("00-welcome") { Welcome() }
+
+    private fun wizard(name: String, step: Int) = shot(name) {
+        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) {
+            CompositionLocalProvider(LocalClose provides {}) {
+                LoanWizard(Sheet.EditDebt(name = if (step > 1) "SPayLater" else "", kind = DebtKind.BNPL), sample, startStep = step,
+                    startEach = if (step > 2) "1250" else "", startCount = if (step > 2) "6" else "")
+            }
+        }
+    }
+    @Test fun loanType() = wizard("17a-add-loan-what", 0)
+    @Test fun loanName() = wizard("17b-add-loan-name", 1)
+    @Test fun loanHow() = wizard("17c-add-loan-how", 2)
+    @Test fun loanAmount() = wizard("17d-add-loan-amount", 3)
+    @Test fun loanDue() = wizard("17e-add-loan-due", 4)
+    @Test fun loanCheck() = wizard("17f-add-loan-check", 5)
+    @Test fun loanDone() = wizard("17g-add-loan-done", 6)
+    private fun goalWizard(name: String, step: Int) = shot(name) {
+        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) {
+            CompositionLocalProvider(LocalClose provides {}) {
+                GoalWizard(Sheet.EditGoal(template = if (step > 0) goalTemplates.last() else null), sample, startStep = step)
+            }
+        }
+    }
+    @Test fun goalWhat() = goalWizard("18a-new-goal-what", 0)
+    @Test fun goalHowFast() = goalWizard("18b-new-goal-how-fast", 2)
+    @Test fun dashboard() = shot("22-home-dashboard") {
+        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(20.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
+            SummaryCard(sample); CheckUp(sample, limit = 3) {}
+        }
+    }
+    @Test fun analysis() = shot("19-your-money") { AnalysisScreen(sample) }
+    @Test fun budgets() = shot("20-budgets") { BudgetsScreen(sample) }
+    @Test fun activity() = shot("21-activity") { ActivityScreen(sample) }
+    @Test fun loansEmpty() = shot("03d-loans-empty") { DebtsScreen(sample.copy(debts = emptyList(), bills = emptyList())) }
 }

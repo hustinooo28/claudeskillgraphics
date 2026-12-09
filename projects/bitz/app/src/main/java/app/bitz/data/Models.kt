@@ -92,11 +92,22 @@ data class Txn(
 )
 
 @Serializable
+enum class BudgetPeriod(val label: String, val per: String) { DAY("Daily", "a day"), WEEK("Weekly", "a week"), MONTH("Monthly", "a month") }
+
+/**
+ * A spending limit for one category. [monthlyLimit] keeps its old name so saved data still loads;
+ * it is the limit for one [period]. With [rollover], what's left of last period's limit carries over.
+ */
+@Serializable
 data class Budget(
     val id: String = newId(),
     val category: String,
     val monthlyLimit: Double,
-)
+    val period: BudgetPeriod = BudgetPeriod.MONTH,
+    val rollover: Boolean = false,
+) {
+    val limit: Double get() = monthlyLimit
+}
 
 @Serializable
 enum class DebtKind(val label: String) {
@@ -190,6 +201,12 @@ data class Settings(
     val designsOn: List<String> = emptyList(),
     /** Just unlocked, waiting to be celebrated. */
     val freshUnlocks: List<String> = emptyList(),
+    /** The "Get started" checklist on Home was closed. */
+    val guideHidden: Boolean = false,
+    /** Said "I have no loans" in the checklist. */
+    val noLoans: Boolean = false,
+    /** Bitzy's heads-ups (budget at 80 %, may run short before payday…) as notifications. */
+    val alertsOn: Boolean = true,
 )
 
 @Serializable

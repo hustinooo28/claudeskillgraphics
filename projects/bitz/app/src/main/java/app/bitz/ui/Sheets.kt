@@ -20,9 +20,9 @@ sealed interface Sheet {
     data class AddTxn(val type: TxnType = TxnType.OUT, val amount: Double = 0.0, val note: String = "", val edit: Txn? = null) : Sheet
     data class EditDebt(val debt: Debt? = null, val name: String = "", val amount: Double = 0.0, val due: Long? = null,
                         val kind: DebtKind = DebtKind.LOAN) : Sheet
-    data class EditBill(val bill: Bill? = null) : Sheet
+    data class EditBill(val bill: Bill? = null, val prefill: Bill? = null) : Sheet
     data class EditGoal(val goal: Goal? = null, val template: GoalTemplate? = null) : Sheet
-    data class Contribute(val goalId: String, val withdraw: Boolean = false) : Sheet
+    data class Contribute(val goalId: String, val withdraw: Boolean = false, val amount: Double? = null) : Sheet
     data class EditBudget(val budget: Budget? = null) : Sheet
     data class Pay(val item: DueItem) : Sheet
     data object EditProfile : Sheet
@@ -49,9 +49,9 @@ fun SheetHost(sheet: Sheet, data: AppData, dismiss: () -> Unit) {
         ) {
             when (sheet) {
                 is Sheet.AddTxn -> TxnForm(sheet, data)
-                is Sheet.EditDebt -> DebtForm(sheet, data)
+                is Sheet.EditDebt -> if (sheet.debt == null) LoanWizard(sheet, data) else DebtForm(sheet, data)
                 is Sheet.EditBill -> BillForm(sheet, data)
-                is Sheet.EditGoal -> GoalForm(sheet, data)
+                is Sheet.EditGoal -> if (sheet.goal == null) GoalWizard(sheet, data) else GoalForm(sheet, data)
                 is Sheet.Contribute -> ContributeForm(sheet, data)
                 is Sheet.EditBudget -> BudgetForm(sheet, data)
                 is Sheet.Pay -> PayForm(sheet, data)
@@ -113,6 +113,8 @@ private fun TxnForm(s: Sheet.AddTxn, data: AppData) {
     if (category !in cats) category = cats.first()
     var note by remember { mutableStateOf(e?.note ?: s.note) }
     var day by remember { mutableStateOf(e?.epochDay ?: today()) }
+    var repeat by remember { mutableStateOf(Repeat.NONE) }
+    val ui = LocalUi.current
     val cur = data.settings.currency
     val amt = amount.toAmount()
     // Taking out more than the jar holds isn't possible (editing an entry gives its own amount back first).
@@ -130,12 +132,34 @@ private fun TxnForm(s: Sheet.AddTxn, data: AppData) {
     Spacer(Modifier.height(12.dp))
     Field(note, { note = it }, "Note (optional)")
     DateField("Date", day, { day = it ?: today() })
+    if (e == null) {
+        // Something regular? Spending becomes a bill (planned and reminded), income becomes an income source.
+        FieldLabel("Does it repeat?")
+        ChoiceRow(listOf(Repeat.NONE, Repeat.WEEKLY, Repeat.MONTHLY), repeat, { if (it == Repeat.NONE) "Just once" else it.label }) { repeat = it }
+        if (repeat != Repeat.NONE) Text(
+            if (type == TxnType.OUT) "Bitz adds it to your bills, plans for it each ${if (repeat == Repeat.WEEKLY) "week" else "month"} and reminds you before it's due."
+            else "Bitz adds it to your income, so weekly plans and forecasts count on it.",
+            style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp))
+    }
     FormActions(
         if (type == TxnType.IN) "Add to jar" else "Take out", amt > 0 && !tooMuch,
         sound = if (type == TxnType.IN) Feel.Kind.INCOME else Feel.Kind.COIN,
         onSave = {
             if (e != null) Repo.deleteTxn(e.id)
             Repo.addTxn(Txn(id = e?.id ?: newId(), epochDay = day, amount = amt, type = type, category = category, note = note.trim()))
+            if (e == null && repeat != Repeat.NONE) {
+                val next = if (repeat == Repeat.WEEKLY) day + 7 else addMonths(day, 1)
+                if (type == TxnType.OUT) {
+                    Repo.upsertBill(Bill(name = note.trim().ifBlank { category }, amount = amt, dueEpochDay = next, repeat = repeat, category = category))
+                    ui.toast("Saved. Next one is planned for ${next.pretty()}.")
+                } else {
+                    val p = data.profile ?: Profile()
+                    val freq = if (repeat == Repeat.WEEKLY) Freq.WEEKLY else Freq.MONTHLY
+                    if (p.incomes.none { it.label.equals(category, true) && it.freq == freq })
+                        Repo.setProfile(p.copy(incomes = p.incomes + Income(label = category, amount = amt, freq = freq)))
+                    ui.toast("Saved, and added to your income.")
+                }
+            }
         },
         onDelete = e?.let { { Repo.deleteTxn(it.id) } },
     )
@@ -156,7 +180,7 @@ private fun DebtForm(s: Sheet.EditDebt, data: AppData) {
     var fees by remember { mutableStateOf(d?.fees?.plain() ?: "") }
     val cur = data.settings.currency
 
-    FormTitle(if (d == null) "New pay plan" else "Edit pay plan", "A loan, pay-later purchase, or money you owe.")
+    FormTitle(if (d == null) "New loan" else "Edit loan", "A loan, pay-later purchase, or money you owe.")
     Field(name, { name = it }, "What is it?", supporting = "e.g. Phone installment, tuition loan, money owed to Tita")
     FieldLabel("Type")
     ChoiceRow(DebtKind.values().toList(), kind, { it.label }) { kind = it }
@@ -194,11 +218,11 @@ private fun DebtForm(s: Sheet.EditDebt, data: AppData) {
         }
     }
     FormActions(
-        "Save plan", name.isNotBlank() && principal.toAmount() > 0,
+        "Save loan", name.isNotBlank() && principal.toAmount() > 0,
         onSave = {
             Repo.upsertDebt(preview.copy(id = d?.id ?: newId(), name = name.trim(), kind = kind, label = label.trim(),
                 paid = d?.paid?.filter { it < preview.termMonths } ?: emptyList(), note = d?.note ?: ""))
-            ui.toast("Pay plan saved")
+            ui.toast("Loan saved")
         },
         onDelete = d?.let { { Repo.deleteDebt(it.id); ui.back() } },
     )
@@ -207,11 +231,12 @@ private fun DebtForm(s: Sheet.EditDebt, data: AppData) {
 @Composable
 private fun BillForm(s: Sheet.EditBill, data: AppData) {
     val b = s.bill
-    var name by remember { mutableStateOf(b?.name ?: "") }
-    var amount by remember { mutableStateOf(b?.amount?.plain() ?: "") }
-    var due by remember { mutableStateOf(b?.dueEpochDay ?: today()) }
-    var repeat by remember { mutableStateOf(b?.repeat ?: Repeat.MONTHLY) }
-    var category by remember { mutableStateOf(b?.category ?: "Bills") }
+    val f = b ?: s.prefill
+    var name by remember { mutableStateOf(f?.name ?: "") }
+    var amount by remember { mutableStateOf(f?.amount?.plain() ?: "") }
+    var due by remember { mutableStateOf(f?.dueEpochDay ?: today()) }
+    var repeat by remember { mutableStateOf(f?.repeat ?: Repeat.MONTHLY) }
+    var category by remember { mutableStateOf(f?.category ?: "Bills") }
     var label by remember { mutableStateOf(b?.label ?: "") }
 
     FormTitle(if (b == null) "New bill" else "Edit bill", "Rent, load, internet, tuition, subscriptions…")
@@ -258,19 +283,14 @@ private fun GoalForm(s: Sheet.EditGoal, data: AppData) {
     Spacer(Modifier.height(10.dp))
     Field(saved, { saved = it }, "Already saved", number = true, prefix = "₱")
     DateField("Target date (optional)", deadline, { deadline = it }, allowClear = true)
+    if (target.toAmount() > saved.toAmount()) {
+        val advice = remember(target, saved, deadline, data) { data.goalAdvice(target.toAmount(), saved.toAmount(), deadline, name, exceptGoal = g?.id) }
+        Spacer(Modifier.height(14.dp))
+        GoalAdviceCard(advice, data.settings.currency, deadline) { deadline = it }
+    }
     LabelPicker(label) { label = it }
     FieldLabel("Jar lid")
     ChoiceRow(LidStyle.values().toList(), lid, { it.label }) { lid = it }
-    val preview = Goal(name = name, target = target.toAmount(), saved = saved.toAmount(), deadlineEpochDay = deadline)
-    if (preview.target > 0 && deadline != null && preview.saved < preview.target) {
-        Spacer(Modifier.height(14.dp))
-        BCard(color = extra.tint) {
-            Eyebrow("Your plan")
-            Text("${money(preview.monthlyNeeded() / 4.33, "₱", false)} a week", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 4.dp))
-            Text("≈ ${money(preview.monthlyNeeded(), "₱", false)} a month, or ${money(preview.monthlyNeeded() / 30.4, "₱", false)} a day",
-                style = MaterialTheme.typography.bodySmall, color = extra.muted)
-        }
-    }
     FormActions(
         "Save goal", name.isNotBlank() && target.toAmount() > 0,
         onSave = {
@@ -291,7 +311,7 @@ private fun ContributeForm(s: Sheet.Contribute, data: AppData) {
     val ui = LocalUi.current
     val g = data.goals.find { it.id == s.goalId } ?: return
     val weekly = remember { data.weeklyPlan().lines.find { it.refId == g.id }?.weekly ?: 0.0 }
-    var amount by remember { mutableStateOf(if (s.withdraw) "" else weekly.takeIf { it > 0 }?.let { "%.0f".format(kotlin.math.ceil(it)) } ?: "") }
+    var amount by remember { mutableStateOf(if (s.withdraw) "" else s.amount?.let { "%.0f".format(it) } ?: weekly.takeIf { it > 0 }?.let { "%.0f".format(kotlin.math.ceil(it)) } ?: "") }
     var fromJar by remember { mutableStateOf(true) }
     FormTitle(if (s.withdraw) "Take out from ${g.name}" else "Add to ${g.name}",
         "${money(g.saved, data.settings.currency)} of ${money(g.target, data.settings.currency)} saved")
@@ -316,15 +336,33 @@ private fun BudgetForm(s: Sheet.EditBudget, data: AppData) {
     val b = s.budget
     var category by remember { mutableStateOf(b?.category ?: Categories.expense.first { c -> data.budgets.none { it.category == c } }) }
     var limit by remember { mutableStateOf(b?.monthlyLimit?.plain() ?: "") }
-    FormTitle(if (b == null) "Set a budget" else "Edit budget", "A monthly spending cap for one category.")
+    var period by remember { mutableStateOf(b?.period ?: BudgetPeriod.MONTH) }
+    var rollover by remember { mutableStateOf(b?.rollover ?: false) }
+    val cur = data.settings.currency
+    FormTitle(if (b == null) "Set a budget" else "Edit budget", "A spending limit for one category. Bitzy warns you at 80%.")
     FieldLabel("Category")
     ChoiceRow(Categories.expense, category, { it }) { category = it }
+    FieldLabel("Every")
+    Segmented(BudgetPeriod.values().toList(), period, { it.label }) { period = it }
     Spacer(Modifier.height(12.dp))
-    Field(limit, { limit = it }, "Monthly limit", number = true, prefix = data.settings.currency,
-        supporting = "Spent so far this month: ${money(data.spentThisMonth(category), data.settings.currency)}")
+    val st = data.budgetStatus(Budget(category = category, monthlyLimit = limit.toAmount().coerceAtLeast(0.01), period = period))
+    // A starting point from what you actually spend: the last four weeks, scaled to the period.
+    val usual = data.recentCategorySpend(category)?.let { it * when (period) { BudgetPeriod.DAY -> 1.0 / 7; BudgetPeriod.WEEK -> 1.0; BudgetPeriod.MONTH -> 4.33 } }
+    Field(limit, { limit = it }, "Limit ${period.per}", number = true, prefix = cur,
+        supporting = "Spent so far ${when (period) { BudgetPeriod.DAY -> "today"; BudgetPeriod.WEEK -> "this week"; BudgetPeriod.MONTH -> "this month" }}: ${money(st.spent, cur, false)}" +
+            (usual?.let { " · you usually spend ${money(it, cur, false)} ${period.per}" } ?: ""))
+    if (usual != null && usual > 0) {
+        FieldLabel("Suggestions")
+        val picks = listOf("Same as usual" to usual, "10% less" to usual * 0.9, "20% less" to usual * 0.8)
+            .map { it.first to kotlin.math.ceil(it.second / 10) * 10 }.distinctBy { it.second }
+        ChoiceRow(picks, picks.firstOrNull { it.second == limit.toAmount() }, { "${it.first} ${money(it.second, cur, false)}" }) { limit = it.second.plain() }
+    }
+    Spacer(Modifier.height(8.dp))
+    val unit = when (period) { BudgetPeriod.DAY -> "day"; BudgetPeriod.WEEK -> "week"; BudgetPeriod.MONTH -> "month" }
+    ToggleRow("Roll over what's left", "What you don't spend one $unit is added to the next", rollover) { rollover = it }
     FormActions(
         "Save budget", limit.toAmount() > 0,
-        onSave = { Repo.upsertBudget(Budget(id = b?.id ?: newId(), category = category, monthlyLimit = limit.toAmount())) },
+        onSave = { Repo.upsertBudget(Budget(id = b?.id ?: newId(), category = category, monthlyLimit = limit.toAmount(), period = period, rollover = rollover)) },
         onDelete = b?.let { { Repo.deleteBudget(it.id) } },
     )
 }

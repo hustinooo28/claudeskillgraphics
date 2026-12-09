@@ -1,0 +1,85 @@
+package app.bitz
+
+import app.bitz.assistant.Bitzy
+import app.bitz.data.*
+import org.junit.Assert.*
+import org.junit.Test
+
+/** Spending analysis, budgets with periods, forecasting and the questions Bitzy answers from them. */
+class AnalysisTest {
+    private val now = today()
+    private val monday = periodRange(BudgetPeriod.WEEK, now).first
+    private val salary = Profile(ProfileKind.EMPLOYEE, "", listOf(Income(label = "Salary", amount = 10000.0, freq = Freq.SEMI_MONTHLY)))
+    private fun out(day: Long, amt: Double, cat: String = "Food", note: String = "") =
+        Txn(epochDay = day, amount = amt, type = TxnType.OUT, category = cat, note = note)
+
+    @Test fun weeklyBudgetCountsOnlyThisWeekAndRollsOver() {
+        val b = Budget(category = "Food", monthlyLimit = 1000.0, period = BudgetPeriod.WEEK, rollover = true)
+        val d = AppData(budgets = listOf(b), txns = listOf(out(monday - 3, 600.0), out(monday, 300.0)))
+        val st = d.budgetStatus(b, now)
+        assertEquals(300.0, st.spent, 0.01)
+        assertEquals(400.0, st.carried, 0.01)   // 1000 − 600 left over from last week
+        assertEquals(1400.0, st.limit, 0.01)
+        assertEquals(1100.0, st.left, 0.01)
+    }
+
+    @Test fun eightyPercentOfABudgetRaisesAnAlertBeforeItsGone() {
+        val b = Budget(category = "Food", monthlyLimit = 1000.0, period = BudgetPeriod.DAY)
+        val d = AppData(profile = salary, budgets = listOf(b), txns = listOf(out(now, 850.0)))
+        val i = d.insights(now).first { it.id == "budget-${b.id}" }
+        assertTrue(i.title, i.title.contains("85%"))
+    }
+
+    @Test fun findsThingsThatRepeat() {
+        val txns = listOf(0L, 30L, 61L).map { out(now - 70 + it, 549.0, "Fun", "Netflix") } + out(now - 20, 120.0, "Food", "Lunch")
+        val r = AppData(txns = txns).repeatingExpenses(now)
+        assertEquals("Netflix", r.single().name)
+        assertEquals("monthly", r.single().interval)
+        // Once it's a bill, it's planned for and no longer flagged.
+        assertTrue(AppData(txns = txns, bills = listOf(Bill(name = "Netflix", amount = 549.0, dueEpochDay = now + 5))).repeatingExpenses(now).isEmpty())
+    }
+
+    @Test fun flagsUnusualSpending() {
+        val usual = (1..6).map { out(now - 10L * it, 150.0) }
+        val d = AppData(txns = usual + out(now - 1, 900.0, note = "Samgyup"))
+        assertEquals("Samgyup", d.unusualSpending(now).single().txn.note)
+    }
+
+    @Test fun comparesWithTheSameDaysLastWeek() {
+        val d = AppData(txns = listOf(out(now, 1000.0), out(now - 7, 500.0), out(now - 1 - (now - monday) - 1, 9999.0)))
+        val c = d.compareWeeks(now)
+        assertEquals(1000.0, c.current, 0.01)
+        assertTrue(c.previous <= 500.0 + (if (now == monday) 0.0 else 9999.0))
+    }
+
+    @Test fun semiMonthlyPayIsOnThe15thOr30th() {
+        val n = AppData(profile = salary).nextIncome(now)!!
+        assertTrue(n.day > now)
+        assertTrue(n.day.date().dayOfMonth == 15 || n.day.date().dayOfMonth >= 28)
+    }
+
+    @Test fun forecastWarnsBeforeTheJarRunsOut() {
+        val heavy = (0..20).map { out(now - it, 400.0) }
+        val d = AppData(profile = salary, jar = Jar(balance = 1500.0), txns = heavy)
+        val f = d.forecast(now)!!
+        assertTrue(f.runsShort)
+        assertTrue(d.insights(now).first().id == "forecast-short" || d.insights(now).any { it.id == "forecast-short" })
+        val calm = d.copy(jar = Jar(balance = 50000.0)).forecast(now)!!
+        assertFalse(calm.runsShort)
+    }
+
+    @Test fun summaryCountsGoalDepositsAsSaved() {
+        val g = Goal(name = "Trip", target = 5000.0, saved = 700.0, history = listOf(Deposit(now, 700.0)))
+        val s = AppData(goals = listOf(g), txns = listOf(out(now, 200.0), Txn(epochDay = now, amount = 3000.0, type = TxnType.IN, category = "Salary"))).summary(true, now)
+        assertEquals(3000.0, s.income, 0.01); assertEquals(200.0, s.spent, 0.01); assertEquals(700.0, s.saved, 0.01)
+    }
+
+    @Test fun bitzyExplainsWhereTheMoneyGoes() {
+        val txns = (0..25).map { out(now - it, 300.0, if (it % 3 == 0) "Shopping" else "Food") }
+        val d = AppData(profile = salary, jar = Jar(balance = 2000.0), txns = txns)
+        assertTrue(Bitzy.reply("why am I running out of money?", d, now).text.startsWith("Here's what I see"))
+        assertTrue(Bitzy.reply("how much can I spend this week?", d, now).text.contains("week"))
+        assertTrue(Bitzy.reply("will my money last until payday?", d, now).text.let { it.startsWith("Yes") || it.startsWith("Not at this pace") })
+        assertTrue(Bitzy.reply("how much should I save every month?", d, now).text.contains("a month"))
+    }
+}

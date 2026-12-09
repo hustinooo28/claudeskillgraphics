@@ -71,14 +71,7 @@ fun PlanScreen(data: AppData) {
                     modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.2f)).padding(horizontal = 12.dp, vertical = 7.dp))
             }
         }
-        item {
-            BCard(Modifier.padding(top = 12.dp).rise(1), color = extra.tint, onClick = { ui.go(Route.Bitzy) }) {
-                Row(verticalAlignment = Alignment.Top) {
-                    BitzyAvatar(30.dp); Spacer(Modifier.width(12.dp))
-                    Text(plan.tip, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                }
-            }
-        }
+        item { CheckUp(data, Modifier.padding(top = 20.dp).rise(1), limit = 6) }
         if (plan.lines.isNotEmpty()) {
             item {
                 SectionHeader("Set aside this week")

@@ -45,6 +45,17 @@ fun Long.relative(): String {
     }
 }
 
+/** For things that already happened (history): "today", "yesterday", "3 days ago". */
+fun Long.ago(): String {
+    val n = today() - this
+    return when {
+        n <= 0L -> "today"
+        n == 1L -> "yesterday"
+        n < 7 -> "$n days ago"
+        else -> pretty()
+    }
+}
+
 fun addMonths(epochDay: Long, months: Int): Long = epochDay.date().plusMonths(months.toLong()).toEpochDay()
 
 fun monthStart(epochDay: Long = today()): Long = epochDay.date().withDayOfMonth(1).toEpochDay()

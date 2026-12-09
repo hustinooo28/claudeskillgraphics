@@ -145,6 +145,7 @@ sealed interface Route {
     data object Settings : Route
     data object Coins : Route
     data object Bitzy : Route
+    data object Analysis : Route
     data class DebtDetail(val id: String) : Route
 }
 
@@ -259,6 +260,7 @@ fun AppShell(data: AppData, startWithMenu: Boolean = false) {
                         Route.Debts -> DebtsScreen(data)
                         Route.Goals -> GoalsScreen(data)
                         Route.Budgets -> BudgetsScreen(data)
+                        Route.Analysis -> AnalysisScreen(data)
                         Route.Planner -> PayPlanScreen(data)
                         Route.Settings -> SettingsScreen(data)
                         is Route.DebtDetail -> DebtDetailScreen(data, r.id)
@@ -384,16 +386,14 @@ private fun QuickAddGrid(data: AppData, modifier: Modifier, onRoute: (Route) -> 
     val items = listOf(
         Q("Add funds", Icons.Outlined.SouthWest) { onPick(Sheet.AddTxn(TxnType.IN)) },
         Q("Take out", Icons.Outlined.ArrowOutward) { onPick(Sheet.AddTxn(TxnType.OUT)) },
-        Q("Save", Icons.Outlined.Savings) { onPick(saveTo?.let { Sheet.Contribute(it) } ?: Sheet.EditGoal()) },
-        Q("Goal", Icons.Outlined.Flag) { onPick(Sheet.EditGoal()) },
-        Q("Loan", Icons.Outlined.AccountBalance) { onPick(Sheet.EditDebt(kind = DebtKind.LOAN)) },
-        Q("Pay later", Icons.Outlined.CreditCard) { onPick(Sheet.EditDebt(kind = DebtKind.BNPL)) },
-        Q("Bill", Icons.Outlined.ReceiptLong) { onPick(Sheet.EditBill()) },
-        Q("Ask Bitzy", Icons.Outlined.AutoAwesome) { onRoute(Route.Bitzy) },
+        Q("Save to goal", Icons.Outlined.Savings) { onPick(saveTo?.let { Sheet.Contribute(it) } ?: Sheet.EditGoal()) },
+        Q("New goal", Icons.Outlined.Flag) { onPick(Sheet.EditGoal()) },
+        Q("Add loan", Icons.Outlined.AccountBalance) { onPick(Sheet.EditDebt()) },
+        Q("Add bill", Icons.Outlined.ReceiptLong) { onPick(Sheet.EditBill()) },
     )
     Column(modifier.fillMaxSize().padding(18.dp)) {
         Text("Quick add", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp, bottom = 14.dp))
-        items.chunked(4).forEach { row ->
+        items.chunked(3).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
                 row.forEach { q -> ActionTile(q.label, q.icon, Modifier.weight(1f), onClick = q.go) }
             }

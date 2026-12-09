@@ -103,11 +103,13 @@ fun HomeScreen(data: AppData) {
                 SoftButton("Take out", Icons.Outlined.Remove, Modifier.weight(1f)) { ui.sheet(Sheet.AddTxn(TxnType.OUT)) }
             }
         }
+        item { GetStarted(data, Modifier.padding(top = 20.dp).rise(2)) }
+        item { SummaryCard(data, Modifier.padding(top = 20.dp).rise(2)) }
         item {
             SectionHeader("This week", "Plan") { ui.go(Route.Plan) }
             WeekCard(plan, cur, Modifier.rise(3)) { ui.go(Route.Plan) }
         }
-        item { BitzyNudge(data, Modifier.padding(top = 12.dp).rise(3)) }
+        item { CheckUp(data, Modifier.padding(top = 22.dp).rise(3), limit = 2) { ui.go(Route.Plan) } }
 
         item { SectionHeader("Coming up", if (due.size > 3) "See all" else null) { ui.go(Route.Debts) } }
         if (due.isEmpty()) item {
@@ -131,7 +133,7 @@ fun HomeScreen(data: AppData) {
                 recent.forEachIndexed { i, t ->
                     if (i > 0) Hairline(56.dp)
                     ListRow(
-                        t.note.ifBlank { t.category }, t.epochDay.relative().replaceFirstChar { it.uppercase() },
+                        t.note.ifBlank { t.category }, t.epochDay.ago().replaceFirstChar { it.uppercase() },
                         (if (t.type == TxnType.IN) "+" else "−") + money(t.amount, cur),
                         trailingColor = if (t.type == TxnType.IN) extra.positive else MaterialTheme.colorScheme.onSurface,
                         leading = { TxnIcon(t.type) },
@@ -239,15 +241,26 @@ fun DueRow(d: DueItem, cur: String, onPay: () -> Unit) {
 }
 
 @Composable
-fun BudgetLine(b: Budget, spent: Double, cur: String, onClick: (() -> Unit)? = null) {
-    val p = (spent / b.monthlyLimit).toFloat()
+fun BudgetLine(st: BudgetStatus, cur: String, onClick: (() -> Unit)? = null) {
+    val p = st.used.toFloat()
+    val color = when { p >= 1f -> extra.negative; p >= 0.8f -> extra.warn; else -> MaterialTheme.colorScheme.primary }
+    val per = when (st.budget.period) { BudgetPeriod.DAY -> "today"; BudgetPeriod.WEEK -> "this week"; BudgetPeriod.MONTH -> "this month" }
     Column(if (onClick != null) Modifier.pressable(scaleTo = 0.98f, onClick = onClick) else Modifier) {
-        Row {
-            Text(b.category, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            Text("${money(spent, cur, false)} / ${money(b.monthlyLimit, cur, false)}", style = MaterialTheme.typography.bodySmall,
-                color = if (p > 1f) extra.negative else extra.muted)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(st.budget.category, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text("${money(st.spent, cur, false)} / ${money(st.limit, cur, false)}", style = MaterialTheme.typography.bodySmall,
+                color = if (p >= 0.8f) color else extra.muted)
         }
         Spacer(Modifier.height(6.dp))
-        Bar(p, if (p > 1f) extra.negative else MaterialTheme.colorScheme.primary)
+        Bar(p, color)
+        Text(
+            when {
+                p >= 1f -> "Over by ${money(-st.left, cur, false)} $per"
+                st.daysLeft > 1 -> "${money(st.left, cur, false)} left $per · ${money(st.perDayLeft, cur, false)}/day" +
+                    (if (st.carried > 0.5) " · ${money(st.carried, cur, false)} rolled over" else "")
+                else -> "${money(st.left, cur, false)} left $per" + (if (st.carried > 0.5) " · ${money(st.carried, cur, false)} rolled over" else "")
+            },
+            style = MaterialTheme.typography.bodySmall, color = if (p >= 1f) extra.negative else extra.muted, modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }

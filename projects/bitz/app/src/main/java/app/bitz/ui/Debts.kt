@@ -26,7 +26,7 @@ fun DebtsScreen(data: AppData) {
     Page {
         item {
             ScreenTitle("Loans & bills", actions = {
-                RoundIcon(Icons.Outlined.Add, "Add a loan, pay-later or bill") { ui.sheet(Sheet.EditDebt()) }
+                RoundIcon(Icons.Outlined.Add, "Add a loan") { ui.sheet(Sheet.EditDebt()) }
             })
         }
         item {
@@ -34,19 +34,22 @@ fun DebtsScreen(data: AppData) {
                 Text("Total you owe", style = MaterialTheme.typography.bodyMedium, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f))
                 MoneyText(data.totalDebt(), cur, MaterialTheme.typography.displayLarge, androidx.compose.ui.graphics.Color.White, decimals = false,
                     modifier = Modifier.padding(top = 4.dp))
-                Text("${money(thisMonth, cur, false)} due before ${monthEnd().pretty()}", style = MaterialTheme.typography.bodySmall,
+                Text(if (open.isEmpty() && thisMonth == 0.0) "No loans yet. Add one and Bitz plans the rest."
+                    else "${money(thisMonth, cur, false)} due before ${monthEnd().pretty()}", style = MaterialTheme.typography.bodySmall,
                     color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f))
-                if (open.isNotEmpty()) {
-                    Spacer(Modifier.height(20.dp))
-                    HeroPill("Payment plan", Icons.Outlined.Insights, solid = true) { ui.go(Route.Planner) }
+                Spacer(Modifier.height(20.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HeroPill("Add a loan", Icons.Outlined.Add, solid = true) { ui.sheet(Sheet.EditDebt()) }
+                    if (open.isNotEmpty()) HeroPill("Repayment plan", Icons.Outlined.Insights) { ui.go(Route.Planner) }
                 }
             }
         }
-        if (open.isNotEmpty()) item { PayPlanCard(data, Modifier.padding(top = 12.dp)) }
-        item { SectionHeader("Loans & pay later") }
-        if (open.isEmpty()) item {
-            EmptyNote("No active pay plans", "Add a loan, pay-later, salary loan or money you owe a friend. Bitz builds the schedule and tells you how much to set aside each week.")
+        // The way to a repayment plan stays in view until there is one; then the plan itself does.
+        item {
+            if (data.payPlan == null || open.isEmpty()) LoanSteps(data, Modifier.padding(top = 12.dp))
+            else PayPlanCard(data, Modifier.padding(top = 12.dp))
         }
+        if (open.isNotEmpty()) item { SectionHeader("Your loans", "Add") { ui.sheet(Sheet.EditDebt()) } }
         items(open, key = { it.id }) { d -> DebtCard(d, cur) { ui.go(Route.DebtDetail(d.id)) } }
 
         item { SectionHeader("Bills", "Add bill") { ui.sheet(Sheet.EditBill()) } }
@@ -147,7 +150,7 @@ fun DebtDetailScreen(data: AppData, id: String) {
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text("${i + 1}. ${inst.dueEpochDay.pretty()}", style = MaterialTheme.typography.titleSmall)
-                            Text(if (inst.paid) "Paid" else if (late) "Late — ${inst.dueEpochDay.relative()}" else inst.dueEpochDay.relative(),
+                            Text(if (inst.paid) "Paid" else if (late) "Late · was due ${inst.dueEpochDay.pretty()}" else inst.dueEpochDay.relative(),
                                 style = MaterialTheme.typography.bodySmall, color = if (late) extra.negative else extra.muted)
                         }
                         Text(money(inst.amount, cur), style = MaterialTheme.typography.titleSmall,
@@ -161,7 +164,7 @@ fun DebtDetailScreen(data: AppData, id: String) {
     }
 }
 
-/** The loan payment plan at a glance (or an invitation to make one). */
+/** The repayment plan at a glance (or an invitation to make one). */
 @Composable
 fun PayPlanCard(data: AppData, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
@@ -172,10 +175,11 @@ fun PayPlanCard(data: AppData, modifier: Modifier = Modifier) {
             BitzyAvatar(30.dp); Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 if (sim == null) {
-                    Text("Make a payment plan", style = MaterialTheme.typography.titleSmall)
+                    Text("Make a repayment plan", style = MaterialTheme.typography.titleSmall)
                     Text("Pick a weekly budget or a finish date. Bitzy fits it to your income so you're never short.",
                         style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 } else {
+                    Eyebrow("Your repayment plan")
                     Text("${money(sim.weekly, cur, false)} a week", style = MaterialTheme.typography.titleSmall)
                     Text(sim.doneDay?.let { "All loans done by ${it.pretty()}" } ?: "Not enough to finish. Tap to adjust.",
                         style = MaterialTheme.typography.bodySmall, color = if (sim.lateCount > 0 || sim.doneDay == null) extra.negative else extra.muted)

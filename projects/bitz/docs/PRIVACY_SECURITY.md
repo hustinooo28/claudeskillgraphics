@@ -9,6 +9,11 @@ loans / pay-later plans, savings goals and online orders. It never sends money, 
 > share-in, captures, the Inbox (A2–A6, D1, D4, C2) and the app lock (L1–L5b) are kept as history and
 > as the analysis behind that decision. What still applies: Keystore encryption at rest, no cloud
 > backup, no third-party SDKs, the update check as the only network call, and "Erase all data".
+> **Update for v1.2.0.** The new summary, check-up, forecast, spending analysis, budgets and
+> money alerts are all computed on the phone from the data the user typed in. Nothing is sent to a
+> server or an AI service; Bitzy is rules-based code inside the app. Money alerts are local
+> notifications scheduled by WorkManager (at most one a day) and can be turned off in Settings.
+> No new permissions were added.
 > New in v1.1.0:
 > - **Photo coins:** up to three pictures, chosen through the system photo picker (no storage
 >   permission). They're decoded small, centre-cropped and re-encoded as WebP in app-private storage,
