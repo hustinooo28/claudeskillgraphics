@@ -1,6 +1,6 @@
 {
-  "version": "1.10.2",
+  "version": "1.11.0",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "84a867457b398366469ebe7d4ac7d5e3b611521763d91f25c4c4e433a7dcd845",
-  "notes": "A cleaner jar card: your balance in bold with the Bitz coin beside it, and Expense and Add money right under it. Tap the card to see what you can still spend. Also in 1.10: easier to find your way: every tab and the + button have names, and there's an Ask Bitzy button. Under the coin jar and cart, Home now shows your money in plain words: what's in your jar, what you can still spend, this week's spending money, your next payment, debt left to pay and savings. A short walkthrough the first time. Bitz asks before a check-off moves money, says late when something is late, stays quiet from 9 pm to 8 am, and adds a savings nudge. Money entries are checked and saved before they show, and a double tap never records twice. New app icon."
+  "sha256": "6100bfaf644b0483bb450aea0900d04b48e35d2b9dbc2304b4c44b55a3471ae0",
+  "notes": "One thing at a time. Recording money now has three short steps: how much (on Bitz's own keypad, so the phone keyboard never covers it), what it was for (tap an icon), then a receipt to check and save. Your usual entries go straight to the receipt. The + menu asks \"What happened?\" with two big buttons, I spent and I got money. Home shows your next setup step only, and today's to-dos before the rest. Your streak is now a flame in the top corner that grows the longer you go: tap it to see every month as day cards, with that day's cart and spending, and tap a day for its receipt. Fixed: the amount being cut off, and the old \"Take out\" label."
 }
