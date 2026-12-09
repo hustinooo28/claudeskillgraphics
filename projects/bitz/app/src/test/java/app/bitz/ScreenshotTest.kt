@@ -93,8 +93,15 @@ class ScreenshotTest {
     /** The whole Home, top to bottom, on a very tall screen. */
     @Config(qualifiers = "w393dp-h2900dp-xxhdpi")
     @Test fun homeFull() = shot("01c-home-full") { HomeScreen(sample) }
-    @Test fun homeStreakPage() = shot("01d-home-stack-streak") { HomeScreen(sample, stackCard = 0) }
-    @Test fun homeWeekPage() = shot("01e-home-stack-week") { HomeScreen(sample, stackCard = 1) }
+    /** The streak, opened from the flame: the flame, today's check-in and every month as day cards. */
+    @Config(qualifiers = "w393dp-h2200dp-xxhdpi")
+    @Test fun streakArchive() = shot("01d-streak-archive") { StreakScreen(sample) }
+    @Test fun streakArchiveDark() = shot("01e-streak-archive-dark", dark = true) { StreakScreen(sample) }
+    @Test fun flames() = shot("01k-streak-flames") {
+        androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.padding(16.dp)) {
+            listOf(0, 1, 3, 7, 14, 30, 60, 100).forEach { StreakFlame(it, androidx.compose.ui.Modifier.size(44.dp)) }
+        }
+    }
     @Test fun homeCart() = shot("01f-home-cart") { HomeScreen(sample, stagePage = 1) }
     @Test fun homeCartEmpty() = shot("01g-home-cart-empty") { HomeScreen(sample.copy(cart = emptyList()), stagePage = 1) }
     @Test fun addToCart() = shot("40-add-to-cart-receipt") { app.bitz.data.Repo.setForPreview(sample); col { AddToCartForm(sample) } }
@@ -106,7 +113,13 @@ class ScreenshotTest {
     @Test fun homeDark() = shot("02-home-dark", dark = true) { AppShell(sample) }
     @Test fun homeCartDark() = shot("02b-home-cart-dark", dark = true) { HomeScreen(sample, stagePage = 1) }
     @Test fun debtsDark() = shot("02c-loans-dark", dark = true) { DebtsScreen(sample) }
-    @Test fun takeOutDark() = shot("02d-take-out-dark", dark = true) { app.bitz.data.Repo.setForPreview(sample); col { TxnForm(Sheet.AddTxn(TxnType.OUT), sample) } }
+    @Test fun takeOutDark() = shot("02d-expense-dark", dark = true) { app.bitz.data.Repo.setForPreview(sample); col { TxnForm(Sheet.AddTxn(TxnType.OUT, amount = 250.0), sample) } }
+    /** Recording an expense, one question at a time: how much, what for, then check and save. */
+    @Test fun recordAmount() = shot("02e-record-1-amount") { app.bitz.data.Repo.setForPreview(sample); col { TxnForm(Sheet.AddTxn(TxnType.OUT, amount = 5666.0), sample) } }
+    @Test fun recordWhatFor() = shot("02f-record-2-what-for") { app.bitz.data.Repo.setForPreview(sample); col { TxnForm(Sheet.AddTxn(TxnType.OUT, amount = 250.0), sample, startStep = 1) } }
+    @Test fun recordReview() = shot("02g-record-3-review") { app.bitz.data.Repo.setForPreview(sample); col { TxnForm(Sheet.AddTxn(TxnType.OUT, amount = 250.0, note = "Lunch"), sample, startStep = 2) } }
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    @Test fun recordSmall() = shot("02h-record-small-phone") { app.bitz.data.Repo.setForPreview(sample); col { TxnForm(Sheet.AddTxn(TxnType.OUT, amount = 1234567.0), sample) } }
     @Test fun plan() = shot("03-this-week") { PlanScreen(sample) }
     @Test fun planEmpty() = shot("03b-this-week-no-income") { PlanScreen(sample.copy(profile = null)) }
     @Test fun debts() = shot("03c-loans-bills") { DebtsScreen(sample) }
@@ -189,6 +202,7 @@ class ScreenshotTest {
     @Test fun homeTips() = shot("00c-home-tips") {
         androidx.compose.foundation.layout.Box { AppShell(sample); CoachMarks(homeTips) {} }
     }
+    @Test fun nextUp() = shot("01j-home-next-up") { col { GetStarted(sample.copy(settings = sample.settings.copy(guideHidden = false), goals = emptyList())) } }
     /** A small phone (320 × 640): nothing important cut off. */
     @Config(qualifiers = "w320dp-h640dp-xhdpi")
     @Test fun homeSmall() = shot("01h-home-small") { AppShell(sample) }
@@ -263,8 +277,6 @@ class ScreenshotTest {
     }
     @Test fun moneyJourney() = shot("33-streak-one-coin-to-cash") {
         col {
-            StreakCalendar(sample.copy(settings = sample.settings.copy(checkIns = (1L..9L).map { t - it })))
-            androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.padding(10.dp))
             MoneyJourney(sample.copy(settings = sample.settings.copy(bestStreak = 35)))
         }
     }

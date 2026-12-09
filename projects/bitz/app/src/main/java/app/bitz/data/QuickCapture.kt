@@ -7,7 +7,7 @@ data class Template(val category: String, val amount: Double, val note: String) 
 
 private fun Double.plainAmount(): String = if (this % 1.0 == 0.0) "%.0f".format(this) else "%.2f".format(this)
 
-/** Quick amounts on "Take out": small cash spends are the most common. */
+/** Quick amounts when recording an expense: small cash spends are the most common. */
 val quickAmounts = listOf(10.0, 20.0, 50.0, 100.0)
 
 /** Everyday entries the user typed themselves (not payments, savings or transfers). */

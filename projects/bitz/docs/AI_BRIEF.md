@@ -162,3 +162,25 @@ See USER_TESTING_AUDIT.md. In short:
   workers only send it. Quiet hours are 9 pm to 8 am. The permission is asked at the end of setup, after
   an explainer. Settings shows a banner when notifications are off.
 - New app icon (the coin face). `bitz_logo` is the brand mark; `bitz_coin` is still the jar's coin.
+
+## 1.11.0: one thing at a time
+
+Testers said Bitz felt "like a multiple-choice test". 1.11 gives each task a clear path.
+- Recording money (ui/Record.kt) has three steps. First "How much?" on Bitz's own keypad, so the
+  phone keyboard never covers the form (`keypadInput`, `groupedAmount`). Then "What was it for?" as a
+  grid of icons: tap one and the form moves on. Last, "Check and save": a receipt where each line can
+  be changed. Usual entries ("Same as last", repeated spends, income sources) jump straight to the
+  receipt. Editing an entry opens on the receipt. Saving is unchanged: validated, then persisted, then
+  shown (`Repo.addTxn` / `editTxn`).
+- The + menu asks "What happened?". It has two big buttons, "I spent" and "I got money", and a quiet
+  "More" row underneath (Save, To cart, Loan, Bill).
+- Home's setup checklist shows one step at a time ("Next up · step 2 of 5") and lists every step on
+  a tap. Things to do come before status: Next up, then To do today, then the week's money, debt and
+  savings cards.
+- The streak moved to Home's top-left corner as an animated flame that grows with the streak
+  (`Flames`: ember, spark, flame, blaze, bonfire, then blue, purple and sun flames). Tapping it opens
+  the streak archive (`StreakScreen`, Route.Streak). That screen has the big flame, today's check-in
+  and every month as a calendar of day cards, like a stories archive. Each card shows that day's
+  cart picture or what was spent (`streakArchive()`, data/StreakArchive.kt, read from the records).
+  Tapping a day opens its receipt, which covers that day and that week. The old streak calendar card
+  is gone.

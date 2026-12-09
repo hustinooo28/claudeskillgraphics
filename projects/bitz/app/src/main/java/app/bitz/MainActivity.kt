@@ -145,6 +145,7 @@ sealed interface Route {
     data object Planner : Route
     data object Settings : Route
     data object Coins : Route
+    data object Streak : Route
     data object Bitzy : Route
     data object Analysis : Route
     data class DebtDetail(val id: String) : Route
@@ -207,6 +208,7 @@ fun AppShell(data: AppData, startWithMenu: Boolean = false) {
             "out" -> ui.sheet(Sheet.AddTxn(TxnType.OUT))
             "bitzy" -> ui.go(Route.Bitzy)
             "coins" -> ui.go(Route.Coins)
+            "streak" -> ui.go(Route.Streak)
             "safe" -> ui.sheet(Sheet.SafeToSpend)
             "goals" -> ui.go(Route.Goals)
             "pay" -> ui.go(Route.Debts)
@@ -269,6 +271,7 @@ fun AppShell(data: AppData, startWithMenu: Boolean = false) {
                         Route.Home -> HomeScreen(data)
                         Route.Plan -> PlanScreen(data)
                         Route.Coins -> CoinsScreen(data)
+                        Route.Streak -> StreakScreen(data)
                         Route.Bitzy -> BitzyScreen(data)
                         Route.Activity -> ActivityScreen(data)
                         Route.Debts -> DebtsScreen(data)
@@ -419,20 +422,53 @@ private fun QuickAddGrid(data: AppData, modifier: Modifier, onRoute: (Route) -> 
     val saveTo = remember(data) {
         data.weeklyPlan().lines.firstOrNull { it.kind == app.bitz.data.PlanLine.Kind.GOAL }?.refId ?: data.goals.firstOrNull { it.saved < it.target }?.id
     }
-    val items = listOf(
-        Q("Add expense", Icons.Outlined.ArrowOutward) { onPick(Sheet.AddTxn(TxnType.OUT)) },
-        Q("Add money", Icons.Outlined.SouthWest) { onPick(Sheet.AddTxn(TxnType.IN)) },
-        Q("Save to goal", Icons.Outlined.Savings) { onPick(saveTo?.let { Sheet.Contribute(it) } ?: Sheet.EditGoal()) },
-        Q("New goal", Icons.Outlined.Flag) { onPick(Sheet.EditGoal()) },
-        Q("Add loan", Icons.Outlined.CreditCard) { onPick(Sheet.EditDebt()) },
-        Q("Add bill", Icons.Outlined.ReceiptLong) { onPick(Sheet.EditBill()) },
+    // The two things people do every day get big buttons; the rest sit quietly underneath.
+    val more = listOf(
+        Q("Save", Icons.Outlined.Savings) { onPick(saveTo?.let { Sheet.Contribute(it) } ?: Sheet.EditGoal()) },
+        Q("To cart", Icons.Outlined.ShoppingBasket) { onPick(Sheet.AddToCart) },
+        Q("Loan", Icons.Outlined.CreditCard) { onPick(Sheet.EditDebt()) },
+        Q("Bill", Icons.Outlined.ReceiptLong) { onPick(Sheet.EditBill()) },
     )
     Column(modifier.fillMaxSize().padding(18.dp)) {
-        Text("What do you want to add?", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp, bottom = 14.dp))
-        items.chunked(3).forEach { row ->
-            Row(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-                row.forEach { q -> ActionTile(q.label, q.icon, Modifier.weight(1f), onClick = q.go) }
-            }
+        Text("What happened?", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp, bottom = 12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BigAdd("I spent", "Record an expense", Icons.Outlined.ArrowOutward, true, Modifier.weight(1f)) { onPick(Sheet.AddTxn(TxnType.OUT)) }
+            BigAdd("I got money", "Add to your jar", Icons.Outlined.SouthWest, false, Modifier.weight(1f)) { onPick(Sheet.AddTxn(TxnType.IN)) }
         }
+        Text("More", style = MaterialTheme.typography.labelMedium, color = extra.muted, modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp))
+        Row(Modifier.fillMaxWidth()) {
+            more.forEach { q -> SmallAdd(q.label, q.icon, Modifier.weight(1f), q.go) }
+        }
+    }
+}
+
+/** One of the two everyday actions: a big card that says what it does. */
+@Composable
+private fun BigAdd(title: String, sub: String, icon: ImageVector, warm: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(24.dp)
+    Column(
+        modifier.height(112.dp).pressable(scaleTo = 0.95f, onClick = onClick).clip(shape)
+            .then(if (warm) Modifier.background(Palette.Gradient) else Modifier.background(MaterialTheme.colorScheme.background))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        val fg = if (warm) Color.White else MaterialTheme.colorScheme.onSurface
+        Box(Modifier.size(36.dp).clip(CircleShape).background(if (warm) Color.White.copy(alpha = 0.2f) else extra.tint), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = if (warm) Color.White else MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        }
+        Column {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = fg, maxLines = 1)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = fg.copy(alpha = 0.8f), maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun SmallAdd(label: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.pressable(scaleTo = 0.9f, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+            Icon(icon, null, modifier = Modifier.size(22.dp))
+        }
+        Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp), maxLines = 1)
     }
 }

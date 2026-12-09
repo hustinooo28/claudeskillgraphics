@@ -339,7 +339,7 @@ data class CartItem(
  */
 @Serializable
 data class LocalStats(
-    /** Seconds from opening "Take out" to saving, last 50. */
+    /** Seconds from opening an expense to saving, last 50. */
     val captureSecs: List<Int> = emptyList(),
     /** Safe-to-spend forecasts to check later: what we expected the jar to hold on a day. */
     val forecastChecks: List<ForecastCheck> = emptyList(),

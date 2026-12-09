@@ -1,5 +1,6 @@
 package app.bitz.ui
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -46,19 +47,28 @@ fun GetStarted(data: AppData, modifier: Modifier = Modifier) {
     if (done == steps.size) return
     val next = steps.indexOfFirst { !it.done }
 
-    BCard(modifier, padding = 18.dp) {
+    // One step at a time: the next thing to do, big, with one button. The full list is a tap away.
+    val st = steps[next]
+    var all by remember { mutableStateOf(false) }
+    BCard(modifier.animateContentSize(), padding = 18.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Get started", style = MaterialTheme.typography.titleMedium)
-                Text("$done of ${steps.size} done", style = MaterialTheme.typography.bodySmall, color = extra.muted)
-            }
-            Icon(Icons.Outlined.Close, "Hide this list", tint = extra.muted,
-                modifier = Modifier.clip(CircleShape).pressable { Repo.settings { it.copy(guideHidden = true) } }.padding(8.dp).size(18.dp))
+            Text("Next up · step ${next + 1} of ${steps.size}", style = MaterialTheme.typography.labelMedium, color = extra.muted, modifier = Modifier.weight(1f))
+            Icon(Icons.Outlined.Close, "Hide setup steps", tint = extra.muted,
+                modifier = Modifier.clip(CircleShape).pressable { Repo.settings { it.copy(guideHidden = true) } }.padding(6.dp).size(18.dp))
         }
-        Spacer(Modifier.height(10.dp))
-        Bar(done / steps.size.toFloat(), height = 6.dp)
         Spacer(Modifier.height(6.dp))
-        steps.forEachIndexed { i, st -> StepRow(i + 1, st.title, st.sub, st.done, i == next, st.go, st.skip) }
+        Bar(done / steps.size.toFloat(), height = 6.dp)
+        Text(st.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 14.dp))
+        Text(st.sub, style = MaterialTheme.typography.bodyMedium, color = extra.muted)
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PrimaryButton("Do it now", Modifier.weight(1f), onClick = st.go)
+            if (st.skip != null) Text(st.skip.first, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 8.dp).clip(CircleShape).pressable(onClick = st.skip.second).padding(horizontal = 10.dp, vertical = 12.dp))
+        }
+        Text(if (all) "Hide all steps" else "See all steps", style = MaterialTheme.typography.labelLarge, color = extra.muted,
+            modifier = Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally).clip(CircleShape).pressable { all = !all }.padding(8.dp))
+        if (all) steps.forEachIndexed { i, x -> StepRow(i + 1, x.title, x.sub, x.done, i == next, x.go, x.skip) }
     }
 }
 

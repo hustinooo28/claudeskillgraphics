@@ -598,7 +598,7 @@ internal fun DayForm(s: Sheet.Day, data: AppData) {
 
 /** Today's check-in, with the same rules as before: today's list first, then this week's loan payment. */
 @Composable
-private fun TodayStreakAction(data: AppData, feel: FeelHandle, ui: app.bitz.Ui, close: () -> Unit) {
+internal fun TodayStreakAction(data: AppData, feel: FeelHandle, ui: app.bitz.Ui, close: () -> Unit) {
     val now = today()
     val week = remember(data) { data.planWeek(now) }
     val pending = week != null && week.isDue(now) && !week.jarShort

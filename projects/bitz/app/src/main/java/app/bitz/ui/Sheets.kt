@@ -18,10 +18,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CalendarToday
-import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.Payments
-import androidx.compose.material.icons.outlined.Repeat
 import kotlinx.coroutines.launch
 import app.bitz.LocalUi
 import app.bitz.data.*
@@ -128,149 +124,6 @@ fun JarSwitch(data: AppData, amount: Double, on: Boolean, title: String, onChang
         ToggleRow(title, "${data.jar.name} has ${money(data.jar.balance, cur)}", on, onChange = onChange)
         if (on && amount > data.jar.balance + 0.005) Text("That's more than what's in your jar.", style = MaterialTheme.typography.bodySmall,
             color = extra.negative, modifier = Modifier.padding(bottom = 6.dp))
-    }
-}
-
-@Composable
-internal fun TxnForm(s: Sheet.AddTxn, data: AppData) {
-    val e = s.edit
-    // Loan payments, reversals and reversed entries are part of the ledger: shown, reversible, never edited or deleted.
-    if (e != null && !Repo.canDelete(e)) { LedgerEntry(e, data); return }
-    var type by remember { mutableStateOf(e?.type ?: s.type) }
-    var amount by remember { mutableStateOf((e?.amount ?: s.amount).plain()) }
-    val incomeLabels = data.profile?.incomes?.map { it.label }.orEmpty()
-    // Spending categories the user picks most come first.
-    val outCats = remember { data.categoriesByUse(Categories.expense) }
-    val cats = if (type == TxnType.OUT) outCats else (incomeLabels + Categories.income).distinct()
-    var category by remember { mutableStateOf(e?.category ?: if (s.type == TxnType.OUT) outCats.first() else cats.first()) }
-    if (category !in cats) category = cats.first()
-    var note by remember { mutableStateOf(e?.note ?: s.note) }
-    var day by remember { mutableStateOf(e?.epochDay ?: today()) }
-    var repeat by remember { mutableStateOf(Repeat.NONE) }
-    val ui = LocalUi.current
-    val cur = data.settings.currency
-    val amt = amount.toAmount()
-    // Taking out more than the jar holds isn't possible (editing an entry gives its own amount back first).
-    val available = data.jar.balance + (e?.let { if (it.type == TxnType.OUT) it.amount else -it.amount } ?: 0.0)
-    val tooMuch = type == TxnType.OUT && amt > available + 0.005
-    // After adding funds, the same sheet goes straight on to paying and saving with it.
-    var added by remember { mutableStateOf<Double?>(null) }
-    var opened by remember { mutableStateOf(System.currentTimeMillis()) }
-    var count by remember { mutableStateOf(0) }
-    added?.let { PutToWork(it); return }
-    val close = LocalClose.current
-    val quick = e == null && type == TxnType.OUT
-
-    // One id per sheet: a double tap records the entry once.
-    val entryId = remember { e?.id ?: newId() }
-    fun save(): String? {
-        val t = Txn(id = entryId, epochDay = day, amount = amt, type = type, category = category, note = note.trim(),
-            minute = e?.minute ?: if (day == today()) nowMinute() else null)
-        (if (e != null) Repo.editTxn(e.id, t) else Repo.addTxn(t))?.let { return it }
-        if (quick && repeat == Repeat.NONE) Repo.recordCapture(((System.currentTimeMillis() - opened) / 1000).toInt())
-        if (e == null && repeat != Repeat.NONE) {
-            val next = if (repeat == Repeat.WEEKLY) day + 7 else addMonths(day, 1)
-            if (type == TxnType.OUT) {
-                Repo.upsertBill(Bill(name = note.trim().ifBlank { category }, amount = amt, dueEpochDay = next, repeat = repeat, category = category))
-                ui.toast("Saved. Next one is planned for ${next.pretty()}.")
-            } else {
-                val p = data.profile ?: Profile()
-                val freq = if (repeat == Repeat.WEEKLY) Freq.WEEKLY else Freq.MONTHLY
-                if (p.incomes.none { it.label.equals(category, true) && it.freq == freq })
-                    Repo.setProfile(p.copy(incomes = p.incomes + Income(label = category, amount = amt, freq = freq)))
-                ui.toast("Saved, and added to your income.")
-            }
-        }
-        return null
-    }
-
-    // One purpose: the amount. The switch on top, a big number in the middle, one row of picks, details folded away.
-    if (e != null) FormTitle("Edit entry")
-    else Segmented(listOf(TxnType.IN, TxnType.OUT), type, { if (it == TxnType.OUT) "Take out" else "Add money" }) { type = it }
-    Spacer(Modifier.height(18.dp))
-    val left = available + (if (type == TxnType.IN) amt else -amt)
-    BigAmount(
-        amount, { amount = it }, cur,
-        note = when {
-            count > 0 && amt <= 0 -> "$count added. Next one?"
-            tooMuch -> "Your jar only has ${money(available, cur, false)}"
-            amt <= 0 -> if (type == TxnType.IN) "Coins drop into your jar" else "Your jar has ${money(available, cur, false)}"
-            else -> "Jar after: ${money(left, cur, false)}"
-        },
-        warn = tooMuch,
-    )
-    // One-tap picks: things recorded before (or your usual income), then round amounts.
-    data class Pick(val label: String, val amount: Double, val category: String? = null, val note: String? = null)
-    val picks = remember(type, data.txns.size) {
-        if (type == TxnType.IN) {
-            data.profile?.incomes.orEmpty().filter { it.amount > 0 }.map { Pick("${it.label} ${money(it.amount, cur, false)}", it.amount, it.label) } +
-                listOf(100.0, 500.0, 1000.0).map { Pick(money(it, cur, false), it) }
-        } else {
-            val last = data.lastSpend()
-            listOfNotNull(last?.let { Pick("Same as last", it.amount, it.category, it.note) }) +
-                data.templates().filter { t -> last == null || !(t.category == last.category && t.amount == last.amount && t.note.equals(last.note.trim(), true)) }
-                    .map { Pick(it.label, it.amount, it.category, it.note) } +
-                quickAmounts.map { Pick(money(it, cur, false), it) }
-        }.take(6)
-    }
-    if (e == null && picks.isNotEmpty()) {
-        Spacer(Modifier.height(14.dp))
-        PickChips(picks, { it.label }) { p -> amount = p.amount.plain(); p.category?.let { category = it }; p.note?.let { note = it } }
-    }
-    if (type == TxnType.OUT) {
-        FieldLabel("What for")
-        ChoiceRow(cats, category, { it }) { category = it }
-    }
-    var more by remember { mutableStateOf(e != null) }
-    DetailChips(
-        listOfNotNull(
-            if (type == TxnType.IN) Icons.Outlined.Payments to category else null,
-            Icons.Outlined.CalendarToday to (if (day == today()) "Today" else day.pretty()),
-            Icons.Outlined.EditNote to note.trim().ifBlank { "Add a note" },
-            if (e == null) Icons.Outlined.Repeat to (if (repeat == Repeat.NONE) "Once" else repeat.label) else null,
-        ),
-        more,
-    ) { more = !more }
-    androidx.compose.animation.AnimatedVisibility(more) {
-        Column {
-            if (type == TxnType.IN) {
-                FieldLabel("From")
-                ChoiceRow(cats, category, { it }) { category = it }
-                Spacer(Modifier.height(12.dp))
-            }
-            Field(note, { note = it }, "Note (optional)")
-            DateField("Date", day, { day = it ?: today() })
-            if (e == null) {
-                // Something regular? Spending becomes a bill (planned and reminded), income becomes an income source.
-                FieldLabel("Does it repeat?")
-                ChoiceRow(listOf(Repeat.NONE, Repeat.WEEKLY, Repeat.MONTHLY), repeat, { if (it == Repeat.NONE) "Just once" else it.label }) { repeat = it }
-                if (repeat != Repeat.NONE) Text(
-                    if (type == TxnType.OUT) "Bitz adds it to your bills, plans for it each ${if (repeat == Repeat.WEEKLY) "week" else "month"} and reminds you before it's due."
-                    else "Bitz adds it to your income, so weekly plans and forecasts count on it.",
-                    style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp))
-            }
-        }
-    }
-    FormActions(
-        if (type == TxnType.IN) "Add money" else "Save expense", amt > 0 && !tooMuch,
-        sound = if (type == TxnType.IN) Feel.Kind.INCOME else Feel.Kind.COIN,
-        run = { save() },
-        onDelete = e?.let { { Repo.deleteTxn(it.id)?.let { err -> ui.toast(err) } } },
-        onDone = {
-            if (e == null && type == TxnType.IN && Repo.data.value.checkOffs().isNotEmpty()) added = amt else close()
-        },
-    )
-    if (quick && amt > 0 && !tooMuch) {
-        // Catching up on missed entries: save and keep the sheet open for the next one.
-        val feel = rememberFeel()
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Text(
-            "Save and add another", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(top = 12.dp).pressable(feedback = { it.tap() }) {
-                save(); feel.coin(); count++
-                ui.toast("Saved ${money(amt, cur, false)} for $category")
-                amount = ""; note = ""; repeat = Repeat.NONE; opened = System.currentTimeMillis()
-            }.padding(8.dp),
-        ) }
     }
 }
 
@@ -483,7 +336,7 @@ private fun BudgetForm(s: Sheet.EditBudget, data: AppData) {
  * isn't reversed yet, a separate, confirmed "Reverse" operation. Nothing here deletes history.
  */
 @Composable
-private fun LedgerEntry(t: Txn, data: AppData) {
+internal fun LedgerEntry(t: Txn, data: AppData) {
     val ui = LocalUi.current
     val close = LocalClose.current
     val cur = data.settings.currency

@@ -77,7 +77,7 @@ fun TopGlow() {
 }
 
 @Composable
-fun HomeScreen(data: AppData, stagePage: Int = 0, stackCard: Int = 0) {
+fun HomeScreen(data: AppData, stagePage: Int = 0) {
     val ui = LocalUi.current
     val cur = data.settings.currency
     val feel = rememberFeel()
@@ -88,7 +88,7 @@ fun HomeScreen(data: AppData, stagePage: Int = 0, stackCard: Int = 0) {
     Page(list) {
         item {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.bitz_logo), null, Modifier.size(40.dp))
+                StreakBadge(data, Modifier.coachTarget("streak"))
                 Spacer(Modifier.weight(1f))
                 Box(Modifier.coachTarget("bitzy")) { AskBitzyButton { ui.go(Route.Bitzy) } }
                 Spacer(Modifier.width(8.dp))
@@ -109,18 +109,24 @@ fun HomeScreen(data: AppData, stagePage: Int = 0, stackCard: Int = 0) {
         // Right under them the money, in plain words: what's in the jar and what can still be spent, then
         // this week, what's owed and what's saved. Every figure comes from the records (see homeOverview).
         item { JarCard(data, hidden, { hidden = !hidden }, Modifier.padding(top = 14.dp).rise(1).coachTarget("money")) }
-        item { WeekMoneyCard(data, Modifier.padding(top = 12.dp).rise(2)) }
+        // Then what to do (the next setup step, today's payments), then how things stand.
         item { GetStarted(data, Modifier.padding(top = 12.dp).rise(2)) }
-        item { DebtProgressCard(data, Modifier.padding(top = 12.dp).rise(2)) }
+        item { CheckOffCard(data, Modifier.padding(top = 24.dp).rise(2)) }
+        item { WeekMoneyCard(data, Modifier.padding(top = 24.dp).rise(3)) }
+        item { DebtProgressCard(data, Modifier.padding(top = 12.dp).rise(3)) }
         item { SavingsProgressCard(data, Modifier.padding(top = 12.dp).rise(3)) }
-        item { CheckOffCard(data, Modifier.padding(top = 24.dp).rise(3)) }
         // The streak and where the week's money goes, in one swipeable stack.
-        item { HomeStack(data, stackCard, Modifier.padding(top = 24.dp).rise(3)) }
+        // Where the week's money goes. (The streak lives in the top-left corner now: tap the flame.)
+        item {
+            Box(Modifier.padding(top = 24.dp).rise(3)) { OnWarm {
+                AllocationCard(remember(data) { data.weeklyPlan() }, data.settings.currency, brush = WarmBrush, radius = 36.dp) { ui.go(Route.Plan) }
+            } }
+        }
 
         val recent = data.txns.sortedWith(compareByDescending<Txn> { it.epochDay }.thenByDescending { it.minute ?: -1 }).take(3)
         item { SectionHeader("Recent", if (data.txns.isNotEmpty()) "See all" else null) { ui.go(Route.Activity) } }
         if (recent.isEmpty()) item {
-            DashedEmpty("Nothing logged yet. Spent something? Log it in two taps.", "Log a spend", Modifier.rise(4)) {
+            DashedEmpty("Nothing recorded yet. Bought something? It takes three taps.", "Record an expense", Modifier.rise(4)) {
                 ui.sheet(Sheet.AddTxn(TxnType.OUT))
             }
         } else item {
@@ -131,7 +137,7 @@ fun HomeScreen(data: AppData, stagePage: Int = 0, stackCard: Int = 0) {
                         t.note.ifBlank { t.category }, t.epochDay.ago().replaceFirstChar { it.uppercase() },
                         (if (t.type == TxnType.IN) "+" else "−") + money(t.amount, cur),
                         trailingColor = if (t.type == TxnType.IN) extra.positive else MaterialTheme.colorScheme.onSurface,
-                        leading = { TxnIcon(t.type) },
+                        leading = { TxnIcon(t.type, t.category) },
                     ) { ui.sheet(Sheet.AddTxn(edit = t)) }
                 }
             }
@@ -195,109 +201,6 @@ private fun JarHero(data: AppData, startPage: Int, modifier: Modifier = Modifier
         }
         // Where you are on the stage: dots that stretch and shrink with the swipe. Tap one to go there.
         PagerDots(pages, pager) { i -> scope.launch { pager.animateScrollToPage(i, animationSpec = Motion.soft()) } }
-    }
-}
-
-/** The streak and where the week's money goes: flick between them. */
-@Composable
-private fun HomeStack(data: AppData, startCard: Int, modifier: Modifier = Modifier) {
-    val ui = LocalUi.current
-    // Something on the streak card needs you today: its label gets a dot.
-    val streakNeedsYou = remember(data) { Streaks.payPending(data) || Streaks.canCheckIn(data) }
-    Column(modifier.fillMaxWidth()) {
-        CardStack(
-            listOf("Streak", "Where it goes"), startCard, dots = if (streakNeedsYou) setOf(0) else emptySet(),
-        ) { card ->
-            when (card) {
-                0 -> OnWarm { StreakCalendar(data, brush = WarmBrush, radius = 36.dp) }
-                else -> OnWarm {
-                    AllocationCard(remember(data) { data.weeklyPlan() }, data.settings.currency, brush = WarmBrush, radius = 36.dp) { ui.go(Route.Plan) }
-                }
-            }
-        }
-    }
-}
-
-/**
- * A stack of cards: the top one is shown, the next two peek out above it. Flick the top card left or
- * right (or tap a label) and it slides away while the next one comes up from behind.
- */
-@Composable
-private fun CardStack(labels: List<String>, start: Int, dots: Set<Int>, modifier: Modifier = Modifier, card: @Composable (Int) -> Unit) {
-    val feel = rememberFeel()
-    val scope = rememberCoroutineScope()
-    var top by rememberSaveable { mutableIntStateOf(start.coerceIn(0, labels.size - 1)) }
-    val drag = remember { Animatable(0f) }
-    val rise = remember { Animatable(1f) }
-    var width by remember { mutableIntStateOf(1) }
-    fun show(next: Int, dir: Int) {
-        if (next == top) return
-        scope.launch {
-            feel.select()
-            if (Motion.entrance) drag.animateTo(dir * width * 1.15f, tween(170))
-            top = next
-            drag.snapTo(0f)
-            if (Motion.entrance) { rise.snapTo(0f); rise.animateTo(1f, Motion.bouncy()) }
-        }
-    }
-    Column(modifier.fillMaxWidth()) {
-        // Which card is on top; tap a label to bring that card up.
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            labels.forEachIndexed { i, l ->
-                val on = i == top
-                Row(
-                    Modifier.clip(CircleShape).background(if (on) extra.tint else Color.Transparent)
-                        .pressable(scaleTo = 0.94f, feedback = {}) { show(i, if (i > top) -1 else 1) }
-                        .semantics { contentDescription = l + (if (on) ", showing" else "") + (if (i in dots) ", needs you today" else "") }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(l, style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.colorScheme.primary else extra.muted, maxLines = 1)
-                    if (i in dots) Box(Modifier.padding(start = 5.dp).size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            // Dots: where you are in the stack.
-            labels.indices.forEach { i ->
-                val wDot by androidx.compose.animation.core.animateDpAsState(if (i == top) 16.dp else 6.dp, Motion.soft(), label = "dot")
-                Box(Modifier.padding(start = 4.dp).height(6.dp).width(wDot).clip(CircleShape)
-                    .background(if (i == top) MaterialTheme.colorScheme.primary else extra.hairline))
-            }
-        }
-        Box(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 4.dp).onSizeChanged { width = it.width }) {
-            // The cards underneath, peeking out.
-            Box(Modifier.matchParentSize().padding(horizontal = 30.dp).offset(y = (-18).dp)
-                .clip(RoundedCornerShape(30.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)))
-            Box(Modifier.matchParentSize().padding(horizontal = 15.dp).offset(y = (-9).dp)
-                .graphicsLayer { val k = (kotlin.math.abs(drag.value) / width).coerceIn(0f, 1f); translationY = 9.dp.toPx() * k; scaleX = 1f + 0.04f * k }
-                .clip(RoundedCornerShape(32.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)))
-            Box(
-                Modifier.fillMaxWidth()
-                    .graphicsLayer {
-                        translationX = drag.value
-                        rotationZ = drag.value / width * 7f
-                        val r = rise.value
-                        val sc = 0.92f + 0.08f * r
-                        scaleX = sc; scaleY = sc
-                        translationY = -14.dp.toPx() * (1f - r)
-                        alpha = 0.4f + 0.6f * r
-                    }
-                    .pointerInput(labels.size) {
-                        detectHorizontalDragGestures(
-                            onDragEnd = {
-                                val d = drag.value
-                                if (kotlin.math.abs(d) > width * 0.22f) {
-                                    // Left brings the next card, right the one before.
-                                    val dir = if (d < 0) -1 else 1
-                                    show(((top - dir) % labels.size + labels.size) % labels.size, dir)
-                                } else scope.launch { drag.animateTo(0f, Motion.bouncy()) }
-                            },
-                            onDragCancel = { scope.launch { drag.animateTo(0f, Motion.bouncy()) } },
-                        ) { change, dx -> change.consume(); scope.launch { drag.snapTo(drag.value + dx) } }
-                    }
-                    .animateContentSize(Motion.soft()),
-            ) { card(top) }
-        }
     }
 }
 
@@ -481,9 +384,9 @@ fun HeroPill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVecto
 }
 
 @Composable
-fun TxnIcon(type: TxnType) {
+fun TxnIcon(type: TxnType, category: String? = null) {
     Box(Modifier.size(42.dp).clip(CircleShape).background(extra.panel), contentAlignment = Alignment.Center) {
-        Icon(if (type == TxnType.IN) Icons.Outlined.SouthWest else Icons.Outlined.ArrowOutward, null,
+        Icon(category?.let { categoryIcon(it) } ?: if (type == TxnType.IN) Icons.Outlined.SouthWest else Icons.Outlined.ArrowOutward, null,
             tint = if (type == TxnType.IN) extra.positive else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
     }
 }

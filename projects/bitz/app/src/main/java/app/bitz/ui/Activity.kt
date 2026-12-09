@@ -100,7 +100,7 @@ fun ActivityScreen(data: AppData) {
                     subtitle = t.category.takeIf { t.note.isNotBlank() },
                     trailing = (if (t.type == TxnType.IN) "+" else "−") + money(t.amount, cur),
                     trailingColor = if (t.type == TxnType.IN) extra.positive else MaterialTheme.colorScheme.onSurface,
-                    leading = { TxnIcon(t.type) },
+                    leading = { TxnIcon(t.type, t.category) },
                 ) { ui.sheet(Sheet.AddTxn(edit = t)) }
             }
         }

@@ -69,3 +69,19 @@ Nothing was removed.
   reminders step.
 - Not yet checked: real notification delivery and timing on a phone, and a first run by someone who
   hasn't seen Bitz. Both need a device and a new tester.
+
+
+## Follow-up in 1.11.0: flow
+
+Feedback after 1.10: "there is no clear sense of flow… it feels like a multiple choice test". The
+expense sheet asked everything at once: type, amount, six picks, fourteen categories, details and
+two buttons. The phone keyboard also covered half of it. The amount was cut off on the left, and the
+switch still said "Take out".
+
+What changed:
+- Recording is now three steps: amount on Bitz's own keypad, then what it was for (an icon grid
+  that moves on when tapped), then a receipt to check and save. Each step has one question.
+- The amount always fits (it shrinks for long numbers, and grouping commas are added).
+- The + menu puts the two everyday actions first.
+- Home shows the next setup step only, and puts to-dos before status cards.
+- The streak is a flame in the corner that opens a month-by-month archive of day cards.
