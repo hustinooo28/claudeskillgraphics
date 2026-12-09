@@ -37,6 +37,9 @@ import kotlin.math.max
 import androidx.compose.foundation.layout.aspectRatio
 import java.time.LocalTime
 import kotlinx.coroutines.launch
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 
 /** Standard scrolling page with Bitz margins (room at the bottom for the tab bar). */
 @Composable
@@ -74,7 +77,7 @@ private fun TopGlow() {
 }
 
 @Composable
-fun HomeScreen(data: AppData, stagePage: Int = 0) {
+fun HomeScreen(data: AppData, stagePage: Int = 0, stackCard: Int = 0) {
     val ui = LocalUi.current
     val cur = data.settings.currency
     val feel = rememberFeel()
@@ -101,8 +104,8 @@ fun HomeScreen(data: AppData, stagePage: Int = 0) {
                 style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 18.dp).rise(0),
             )
         }
-        // Swipe the stage: jar, streak, this week. Under it the jar card (balance, how full, safe to spend).
-        item { JarHero(data, hidden, { hidden = !hidden }, stagePage, Modifier.padding(top = 16.dp).rise(1)) }
+        // Swipe the stage: the jar, then this week's cart. Under it a stack of cards: my jar, the streak, this week.
+        item { JarHero(data, hidden, { hidden = !hidden }, stagePage, stackCard, Modifier.padding(top = 16.dp).rise(1)) }
         // Progress first: debts, then savings. Both are figures from the ledger, never estimates dressed as facts.
         item { DebtProgressCard(data, Modifier.padding(top = 10.dp).rise(2)) }
         item { SavingsProgressCard(data, Modifier.padding(top = 14.dp).rise(3)) }
@@ -132,45 +135,42 @@ fun HomeScreen(data: AppData, stagePage: Int = 0) {
 }
 
 /**
- * The top of Home: a swipeable stage (the jar, then the streak calendar, then this week's plan) with
- * labels that follow your finger, and under it the jar card with Add funds hanging off its edge.
- * Swiping keeps Home short: the streak is one swipe away instead of a screen further down.
+ * The top of Home: a swipeable stage (the jar, then this week's cart) with labels that follow your
+ * finger, and under it a stack of cards you flick through: my jar, the streak, this week.
+ * Two stacks keep Home short: everything is one swipe away instead of a screen further down.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun JarHero(data: AppData, hidden: Boolean, onHide: () -> Unit, startPage: Int, modifier: Modifier = Modifier) {
+private fun JarHero(data: AppData, hidden: Boolean, onHide: () -> Unit, startPage: Int, startCard: Int, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
     val feel = rememberFeel()
     val jar = data.jar
     val fill = if (jar.full > 0) (jar.balance / jar.full).toFloat() else 0f
-    val pages = listOf("Jar", "Streak", "This week")
+    val inCart = remember(data.cart) { data.cartWeek().size }
+    val pages = listOf("Jar", if (inCart > 0) "Cart · $inCart" else "Cart")
     val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = startPage) { pages.size }
     val scope = rememberCoroutineScope()
-    // Something on the streak page needs you today: the label gets a dot.
+    // Something on the streak card needs you today: its label gets a dot.
     val streakNeedsYou = remember(data) { Streaks.payPending(data) || Streaks.canCheckIn(data) }
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { if (it != 0) feel.select() } }
+    // Something was just put in the cart: show the cart, so you see it drop in.
+    var seenAdds by remember { mutableIntStateOf(CartUi.added) }
+    LaunchedEffect(CartUi.added) {
+        if (CartUi.added != seenAdds) { seenAdds = CartUi.added; pager.animateScrollToPage(1, animationSpec = Motion.soft()) }
+    }
 
     Column(modifier.fillMaxWidth()) {
-        StageTabs(pages, pager, dots = setOf(1).filter { streakNeedsYou }.toSet()) { i ->
+        StageTabs(pages, pager, dots = emptySet()) { i ->
             scope.launch { pager.animateScrollToPage(i, animationSpec = Motion.soft()) }
         }
-        // The stage is as tall as the page you're on, and grows or shrinks smoothly as you swipe,
-        // so the shorter pages (streak, this week) don't leave empty space.
         val density = androidx.compose.ui.platform.LocalDensity.current
-        val jarH = with(density) { 330.dp.roundToPx() }
-        val heights = remember { mutableStateMapOf<Int, Int>() }
-        val pos = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, pages.size - 1f)
-        val lo = kotlin.math.floor(pos).toInt(); val hi = (lo + 1).coerceAtMost(pages.size - 1)
-        val hPx = androidx.compose.ui.util.lerp((heights[lo] ?: jarH).toFloat(), (heights[hi] ?: jarH).toFloat(), pos - lo)
         androidx.compose.foundation.pager.HorizontalPager(
-            pager, Modifier.fillMaxWidth().padding(top = 6.dp).height(with(density) { hPx.toDp() }),
-            pageSpacing = 20.dp, beyondViewportPageCount = 2, verticalAlignment = Alignment.Top,
+            pager, Modifier.fillMaxWidth().padding(top = 6.dp).height(340.dp),
+            pageSpacing = 20.dp, beyondViewportPageCount = 1, verticalAlignment = Alignment.Top,
         ) { page ->
             // Fluid page change: the page leaving shrinks, fades and turns slightly away; the next one does the reverse.
             Box(
-                Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)
-                    .onSizeChanged { heights[page] = it.height }
-                    .padding(vertical = 8.dp)
+                Modifier.fillMaxSize().padding(vertical = 8.dp)
                     .graphicsLayer {
                         val off = (pager.currentPage - page) + pager.currentPageOffsetFraction
                         val f = kotlin.math.abs(off).coerceIn(0f, 1f)
@@ -183,7 +183,7 @@ private fun JarHero(data: AppData, hidden: Boolean, onHide: () -> Unit, startPag
                 contentAlignment = Alignment.TopCenter,
             ) {
                 when (page) {
-                    0 -> Box(Modifier.fillMaxWidth().height(314.dp)) {
+                    0 -> Box(Modifier.fillMaxSize()) {
                         CoinJar(
                             "main", fill, jar.lid, rememberCoinFaces(data.settings),
                             Modifier.fillMaxHeight().aspectRatio(0.72f).align(Alignment.Center), coinsAcross = 7f,
@@ -191,18 +191,102 @@ private fun JarHero(data: AppData, hidden: Boolean, onHide: () -> Unit, startPag
                         )
                         Box(Modifier.align(Alignment.BottomEnd)) { RoundIcon(Icons.Outlined.Palette, "Customize coins") { ui.go(Route.Coins) } }
                     }
-                    1 -> StreakCalendar(data)
-                    else -> AllocationCard(remember(data) { data.weeklyPlan() }, data.settings.currency) { ui.go(Route.Plan) }
+                    else -> CartStage(data, active = pager.settledPage == 1)
                 }
             }
         }
-        // The jar card, with two lighter layers peeking out above it.
-        Box(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 4.dp)) {
-            Box(Modifier.matchParentSize().padding(horizontal = 30.dp).offset(y = (-16).dp)
+        CardStack(
+            listOf("My jar", "Streak", "This week"), startCard, dots = if (streakNeedsYou) setOf(1) else emptySet(),
+            modifier = Modifier.padding(top = 14.dp),
+        ) { card ->
+            when (card) {
+                0 -> JarCard(data, fill, hidden, onHide)
+                1 -> StreakCalendar(data)
+                else -> AllocationCard(remember(data) { data.weeklyPlan() }, data.settings.currency) { ui.go(Route.Plan) }
+            }
+        }
+    }
+}
+
+/**
+ * A stack of cards: the top one is shown, the next two peek out above it. Flick the top card left or
+ * right (or tap a label) and it slides away while the next one comes up from behind.
+ */
+@Composable
+private fun CardStack(labels: List<String>, start: Int, dots: Set<Int>, modifier: Modifier = Modifier, card: @Composable (Int) -> Unit) {
+    val feel = rememberFeel()
+    val scope = rememberCoroutineScope()
+    var top by rememberSaveable { mutableIntStateOf(start.coerceIn(0, labels.size - 1)) }
+    val drag = remember { Animatable(0f) }
+    val rise = remember { Animatable(1f) }
+    var width by remember { mutableIntStateOf(1) }
+    fun show(next: Int, dir: Int) {
+        if (next == top) return
+        scope.launch {
+            feel.select()
+            if (Motion.entrance) drag.animateTo(dir * width * 1.15f, tween(170))
+            top = next
+            drag.snapTo(0f)
+            if (Motion.entrance) { rise.snapTo(0f); rise.animateTo(1f, Motion.bouncy()) }
+        }
+    }
+    Column(modifier.fillMaxWidth()) {
+        // Which card is on top; tap a label to bring that card up.
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            labels.forEachIndexed { i, l ->
+                val on = i == top
+                Row(
+                    Modifier.clip(CircleShape).background(if (on) extra.tint else Color.Transparent)
+                        .pressable(scaleTo = 0.94f, feedback = {}) { show(i, if (i > top) -1 else 1) }
+                        .semantics { contentDescription = l + (if (on) ", showing" else "") + (if (i in dots) ", needs you today" else "") }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(l, style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.colorScheme.primary else extra.muted, maxLines = 1)
+                    if (i in dots) Box(Modifier.padding(start = 5.dp).size(6.dp).clip(CircleShape).background(Palette.Orange))
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            // Dots: where you are in the stack.
+            labels.indices.forEach { i ->
+                val wDot by androidx.compose.animation.core.animateDpAsState(if (i == top) 16.dp else 6.dp, Motion.soft(), label = "dot")
+                Box(Modifier.padding(start = 4.dp).height(6.dp).width(wDot).clip(CircleShape)
+                    .background(if (i == top) Palette.Orange else extra.hairline))
+            }
+        }
+        Box(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 4.dp).onSizeChanged { width = it.width }) {
+            // The cards underneath, peeking out.
+            Box(Modifier.matchParentSize().padding(horizontal = 30.dp).offset(y = (-18).dp)
                 .clip(RoundedCornerShape(30.dp)).background(Palette.Orange.copy(alpha = 0.14f)))
-            Box(Modifier.matchParentSize().padding(horizontal = 15.dp).offset(y = (-8).dp)
+            Box(Modifier.matchParentSize().padding(horizontal = 15.dp).offset(y = (-9).dp)
+                .graphicsLayer { val k = (kotlin.math.abs(drag.value) / width).coerceIn(0f, 1f); translationY = 9.dp.toPx() * k; scaleX = 1f + 0.04f * k }
                 .clip(RoundedCornerShape(32.dp)).background(Palette.Orange.copy(alpha = 0.28f)))
-            JarCard(data, fill, hidden, onHide)
+            Box(
+                Modifier.fillMaxWidth()
+                    .graphicsLayer {
+                        translationX = drag.value
+                        rotationZ = drag.value / width * 7f
+                        val r = rise.value
+                        val sc = 0.92f + 0.08f * r
+                        scaleX = sc; scaleY = sc
+                        translationY = -14.dp.toPx() * (1f - r)
+                        alpha = 0.4f + 0.6f * r
+                    }
+                    .pointerInput(labels.size) {
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                val d = drag.value
+                                if (kotlin.math.abs(d) > width * 0.22f) {
+                                    // Left brings the next card, right the one before.
+                                    val dir = if (d < 0) -1 else 1
+                                    show(((top - dir) % labels.size + labels.size) % labels.size, dir)
+                                } else scope.launch { drag.animateTo(0f, Motion.bouncy()) }
+                            },
+                            onDragCancel = { scope.launch { drag.animateTo(0f, Motion.bouncy()) } },
+                        ) { change, dx -> change.consume(); scope.launch { drag.snapTo(drag.value + dx) } }
+                    }
+                    .animateContentSize(Motion.soft()),
+            ) { card(top) }
         }
     }
 }

@@ -37,6 +37,10 @@ sealed interface Sheet {
     data object SafeToSpend : Sheet
     data class EditSetAside(val goal: Goal? = null) : Sheet
     data class UseSetAside(val goalId: String) : Sheet
+    /** A day on the streak calendar: that day and week, and the week's cart. */
+    data class Day(val day: Long) : Sheet
+    data object AddToCart : Sheet
+    data class CartItem(val id: String) : Sheet
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -67,6 +71,9 @@ fun SheetHost(sheet: Sheet, data: AppData, dismiss: () -> Unit) {
                 is Sheet.UseSetAside -> UseSetAsideForm(sheet, data)
                 is Sheet.EditBudget -> BudgetForm(sheet, data)
                 is Sheet.Pay -> PayForm(sheet, data)
+                is Sheet.Day -> DayForm(sheet, data)
+                is Sheet.AddToCart -> AddToCartForm(data)
+                is Sheet.CartItem -> CartItemForm(sheet, data)
                 Sheet.EditProfile -> ProfileForm(data)
                 Sheet.EditJar -> JarForm(data)
                 Sheet.SafeToSpend -> SafeToSpendSheet(data)

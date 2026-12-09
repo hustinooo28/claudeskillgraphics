@@ -63,6 +63,14 @@ class ScreenshotTest {
             Goal(name = "Beach trip", target = 15000.0, saved = 11200.0, deadlineEpochDay = addMonths(t, 3), createdEpochDay = t - 60,
                 label = "Travel", history = listOf(Deposit(t - 7, 800.0))),
         ),
+        cart = listOf(
+            CartItem(id = "c1", name = "Milk tea", emoji = "🧋", price = 120.0, epochDay = t),
+            CartItem(id = "c2", name = "Sneakers", emoji = "👟", price = 1899.0, epochDay = t),
+            CartItem(id = "c3", name = "Sunscreen", emoji = "🧴", price = 349.0, epochDay = t),
+            CartItem(id = "c4", name = "Notebook", emoji = "📚", price = 85.5, epochDay = t),
+            CartItem(id = "c5", name = "Plushie", emoji = "🧸", epochDay = t),
+            CartItem(id = "old", name = "Cap", emoji = "🧢", price = 450.0, epochDay = weekStartOf(t) - 3),
+        ),
         settings = Settings(onboarded = true, tutorialSeen = true, bestStreak = 9, checkIns = (1L..4L).map { t - it }, unlocked = listOf("star", "heart"), designsOn = listOf("star", "heart")),
     )
 
@@ -83,8 +91,14 @@ class ScreenshotTest {
     /** The whole Home, top to bottom, on a very tall screen. */
     @Config(qualifiers = "w393dp-h2900dp-xxhdpi")
     @Test fun homeFull() = shot("01c-home-full") { HomeScreen(sample) }
-    @Test fun homeStreakPage() = shot("01d-home-swipe-streak") { HomeScreen(sample, stagePage = 1) }
-    @Test fun homeWeekPage() = shot("01e-home-swipe-week") { HomeScreen(sample, stagePage = 2) }
+    @Test fun homeStreakPage() = shot("01d-home-stack-streak") { HomeScreen(sample, stackCard = 1) }
+    @Test fun homeWeekPage() = shot("01e-home-stack-week") { HomeScreen(sample, stackCard = 2) }
+    @Test fun homeCart() = shot("01f-home-cart") { HomeScreen(sample, stagePage = 1) }
+    @Test fun homeCartEmpty() = shot("01g-home-cart-empty") { HomeScreen(sample.copy(cart = emptyList()), stagePage = 1) }
+    @Test fun addToCart() = shot("40-add-to-cart-receipt") { app.bitz.data.Repo.setForPreview(sample); col { AddToCartForm(sample) } }
+    @Config(qualifiers = "w393dp-h1300dp-xxhdpi")
+    @Test fun daySheet() = shot("41-calendar-day") { col { DayForm(Sheet.Day(t), sample) } }
+    @Test fun cartItemSheet() = shot("42-cart-item") { col { CartItemForm(Sheet.CartItem("c2"), sample) } }
     @Test fun quickAdd() = shot("01b-quick-add") { AppShell(sample, startWithMenu = true) }
     @Test fun homeDark() = shot("02-home-dark", dark = true) { AppShell(sample) }
     @Test fun plan() = shot("03-this-week") { PlanScreen(sample) }

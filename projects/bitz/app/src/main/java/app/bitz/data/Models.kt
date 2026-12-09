@@ -307,6 +307,26 @@ data class AppData(
     val stats: LocalStats = LocalStats(),
     /** The loan repayment ledger: every payment Bitz recorded, with where it went. Never deleted. */
     val repayments: List<Repayment> = emptyList(),
+    /** Things you bought, shown in this week's cart; older weeks are archived (kept for the calendar). */
+    val cart: List<CartItem> = emptyList(),
+)
+
+/**
+ * Something you bought, for the weekly cart. It's a memory with a picture (a cut-out photo or an
+ * emoji) and, optionally, a price. If it was logged as a spend, [txnId] points at that entry: the
+ * money is counted there and only there, never again here.
+ */
+@Serializable
+data class CartItem(
+    val id: String = newId(),
+    val name: String,
+    val emoji: String? = null,
+    /** File name of the cut-out photo in the app's private storage. */
+    val photo: String? = null,
+    val price: Double? = null,
+    val epochDay: Long,
+    val minute: Int? = null,
+    val txnId: String? = null,
 )
 
 /**

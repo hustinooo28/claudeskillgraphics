@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -211,13 +212,9 @@ fun StreakCalendar(data: AppData, modifier: Modifier = Modifier) {
             MoneyStageArt(stage ?: Streaks.stages.first(), Modifier.size(32.dp), symbol, faded = stage == null)
         }
         Spacer(Modifier.height(10.dp))
-        ContributionGrid(data, now, active, payDays, payCol, pending, paused, rest, warnColor) {
-            when {
-                rest -> ui.toast("No allowance today. Your streak rests.")
-                pending -> { feel.error(); ui.toast("Pay this week's ${amt(week!!.left)} to your loans first.") }
-                open && Repo.checkIn() -> { feel.coin(); ui.toast("All done. Streak kept!") }
-                else -> { feel.error(); ui.toast("Check off today's \"Did you do these?\" first.") }
-            }
+        val cartDays = remember(data.cart) { data.cart.map { it.epochDay }.toSet() }
+        ContributionGrid(data, now, active, payDays, payCol, pending, paused, rest, warnColor, cartDays) { day ->
+            feel.select(); ui.sheet(Sheet.Day(day))
         }
         Text(
             when {
@@ -225,6 +222,7 @@ fun StreakCalendar(data: AppData, modifier: Modifier = Modifier) {
                 paused -> "Paused: not enough for this week's loan payment yet"
                 pending -> "Pay ${amt(week!!.left)} to your loans to keep it"
                 !done && open -> "All done today? Tap today's square."
+                cartDays.isNotEmpty() -> "Tap a day to see what you spent, saved and bought"
                 !done -> "$todo to do today to keep it"
                 next != null -> "${next.days - cur} day${if (next.days - cur == 1) "" else "s"} to " +
                     (if (next.kind == MoneyStage.Kind.BILL) "a $symbol${next.bill} bill" else next.name.lowercase())
@@ -246,7 +244,7 @@ fun StreakCalendar(data: AppData, modifier: Modifier = Modifier) {
 @Composable
 private fun ContributionGrid(
     data: AppData, now: Long, active: Set<Long>, payDays: Set<Long>, payCol: Int?,
-    pending: Boolean, paused: Boolean, rest: Boolean, warnColor: Color, onToday: () -> Unit,
+    pending: Boolean, paused: Boolean, rest: Boolean, warnColor: Color, cartDays: Set<Long>, onDay: (Long) -> Unit,
 ) {
     val cell = 13.dp; val gap = 3.dp; val labelW = 14.dp
     val orange = MaterialTheme.colorScheme.primary
@@ -280,11 +278,14 @@ private fun ContributionGrid(
                 for (w in 0 until weeks) {
                     val day = firstMonday + 7L * w + r
                     val shape = RoundedCornerShape(3.dp)
-                    val m = Modifier.padding(end = gap).size(cell).clip(shape)
+                    // Every day up to today opens that day; a day with something in the cart has a dot.
+                    val m = Modifier.padding(end = gap).size(cell).pressable(scaleTo = 0.8f, feedback = {}) { onDay(day) }.clip(shape)
+                        .then(if (day in cartDays) Modifier.cartDot(if (day in active) Color.White else orange) else Modifier)
                     when {
                         day > now -> Spacer(Modifier.padding(end = gap).size(cell))
                         day == now -> Box(
-                            Modifier.padding(end = gap).size(cell).pressable(scaleTo = 0.8f, onClick = onToday)
+                            Modifier.padding(end = gap).size(cell).pressable(scaleTo = 0.8f) { onDay(day) }
+                                .then(if (day in cartDays) Modifier.cartDot(if (day in active) Color.White else orange) else Modifier)
                                 .clip(shape).background(if (day in active) orange else empty)
                                 .border(2.dp, if (rest) extra.hairline else if (pending || paused) warnColor else orange, shape)
                                 .semantics { contentDescription = if (rest) "Today: no allowance, streak rests" else if (pending) "Today: loan payment first" else "Today: tap once everything is done" },
@@ -306,6 +307,12 @@ private fun ContributionGrid(
             }
         }
     }
+}
+
+/** A small dot in a calendar square: something went in the cart that day. */
+private fun Modifier.cartDot(color: Color) = drawWithContent {
+    drawContent()
+    drawCircle(color, size.minDimension * 0.17f, center)
 }
 
 /** A little gold coin: one day kept. */

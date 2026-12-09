@@ -155,6 +155,7 @@ object Repo {
     fun eraseAll() {
         synchronized(this) { _data.value = AppData() }
         appCtx?.let { app.bitz.jar.CoinStore.deleteAll(it) }
+        appCtx?.let { app.bitz.cart.CartPhotos.deleteAll(it) }
         io.launch {
             synchronized(this@Repo) { file.delete(); File(file.parentFile, "bitz.dat.tmp").delete(); Vault.destroyKey() }
         }
@@ -184,6 +185,19 @@ object Repo {
     fun addTxn(t: Txn) = update { d ->
         d.copy(txns = listOf(t) + d.txns).toJar(if (t.type == TxnType.IN) t.amount else -t.amount)
     }
+
+    /**
+     * Puts something in this week's cart, optionally logged as a spend from the jar. Saved first,
+     * then shown; returns why it wasn't added, or null when it was. A repeat of the same item is ignored.
+     */
+    fun addToCart(item: CartItem, spend: Boolean, category: String = "Shopping"): String? = try {
+        commit { d -> d.applyAddToCart(item, spend, category) }
+    } catch (e: Exception) { "Couldn't save it, so nothing was added. Try again." }
+
+    /** Takes an item out of the cart; with [alsoSpend] its spend goes too (the money back to the jar). */
+    fun removeFromCart(id: String, alsoSpend: Boolean): String? = try {
+        commit { d -> d.applyRemoveFromCart(id, alsoSpend) to null }
+    } catch (e: Exception) { "Couldn't save that. Try again." }
 
     /** How long recording a spend took; kept on this device only. */
     fun recordCapture(secs: Int) = update { d -> d.copy(stats = d.stats.withCapture(secs)) }
