@@ -166,7 +166,7 @@ private fun templateIcon(name: String): ImageVector = when {
     name.contains("day") -> Icons.Outlined.Bolt
     name.contains("Travel") -> Icons.Outlined.Flight
     name.contains("phone") -> Icons.Outlined.PhoneAndroid
-    else -> Icons.Outlined.Savings
+    else -> Icons.Outlined.Flag
 }
 
 @Composable

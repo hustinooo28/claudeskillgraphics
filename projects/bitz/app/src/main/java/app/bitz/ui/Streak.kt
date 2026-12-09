@@ -177,7 +177,7 @@ fun MoneyStageArt(stage: MoneyStage?, modifier: Modifier = Modifier, symbol: Str
  * The money it has grown into sits in the corner. Tap the card for the whole journey and your coins.
  */
 @Composable
-fun StreakCalendar(data: AppData, modifier: Modifier = Modifier) {
+fun StreakCalendar(data: AppData, modifier: Modifier = Modifier, brush: androidx.compose.ui.graphics.Brush? = null, radius: androidx.compose.ui.unit.Dp = 24.dp) {
     val ui = LocalUi.current
     val feel = rememberFeel()
     val now = today()
@@ -200,8 +200,8 @@ fun StreakCalendar(data: AppData, modifier: Modifier = Modifier) {
     // Days a weekly loan payment was recorded: the deepest orange.
     val payDays = remember(data) { data.activeRepayments().filter { it.kind == RepaymentKind.PLAN }.map { it.epochDay }.toSet() }
     BCard(
-        modifier.then(if (pending || paused) Modifier.border(2.dp, warnColor, RoundedCornerShape(24.dp)) else Modifier),
-        onClick = { ui.go(Route.Coins) }, radius = 24.dp, padding = 14.dp,
+        modifier.then(if (pending || paused) Modifier.border(2.dp, warnColor, RoundedCornerShape(radius)) else Modifier),
+        onClick = { ui.go(Route.Coins) }, brush = brush, radius = radius, padding = 18.dp,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -280,12 +280,12 @@ private fun ContributionGrid(
                     val shape = RoundedCornerShape(3.dp)
                     // Every day up to today opens that day; a day with something in the cart has a dot.
                     val m = Modifier.padding(end = gap).size(cell).pressable(scaleTo = 0.8f, feedback = {}) { onDay(day) }.clip(shape)
-                        .then(if (day in cartDays) Modifier.cartDot(if (day in active) Color.White else orange) else Modifier)
+                        .then(if (day in cartDays) Modifier.cartDot(if (day in active) extra.onInk else orange) else Modifier)
                     when {
                         day > now -> Spacer(Modifier.padding(end = gap).size(cell))
                         day == now -> Box(
                             Modifier.padding(end = gap).size(cell).pressable(scaleTo = 0.8f) { onDay(day) }
-                                .then(if (day in cartDays) Modifier.cartDot(if (day in active) Color.White else orange) else Modifier)
+                                .then(if (day in cartDays) Modifier.cartDot(if (day in active) extra.onInk else orange) else Modifier)
                                 .clip(shape).background(if (day in active) orange else empty)
                                 .border(2.dp, if (rest) extra.hairline else if (pending || paused) warnColor else orange, shape)
                                 .semantics { contentDescription = if (rest) "Today: no allowance, streak rests" else if (pending) "Today: loan payment first" else "Today: tap once everything is done" },

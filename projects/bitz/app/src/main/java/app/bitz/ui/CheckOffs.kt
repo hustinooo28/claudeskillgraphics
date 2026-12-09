@@ -179,7 +179,7 @@ private fun CheckOffEmpty(data: AppData, modifier: Modifier) {
             style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(bottom = 10.dp),
         )
         if (nothingYet) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SoftButton("New goal", Icons.Outlined.Savings, Modifier.weight(1f)) { ui.sheet(Sheet.EditGoal()) }
+            SoftButton("New goal", Icons.Outlined.Flag, Modifier.weight(1f)) { ui.sheet(Sheet.EditGoal()) }
             SoftButton("Add a loan", Icons.Outlined.CreditCard, Modifier.weight(1f)) { ui.sheet(Sheet.EditDebt()) }
         }
     }
@@ -195,7 +195,7 @@ private fun open(ui: app.bitz.Ui, c: CheckOff) = when (c.kind) {
 @Composable
 private fun CheckRow(c: CheckOff, cur: String, done: Boolean, busy: Boolean, error: String?, onCheck: () -> Unit, onOpen: () -> Unit) {
     val icon = when (c.kind) {
-        CheckOff.Kind.GOAL -> Icons.Outlined.Savings
+        CheckOff.Kind.GOAL -> Icons.Outlined.Flag
         CheckOff.Kind.LOAN -> Icons.Outlined.CreditCard
         CheckOff.Kind.PLAN -> Icons.Outlined.Payments
         CheckOff.Kind.BILL -> Icons.Outlined.ReceiptLong
@@ -339,7 +339,7 @@ fun PutToWork(added: Double) {
                 if (i > 0) Hairline(52.dp)
                 Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(38.dp).clip(CircleShape).background(if (c.kind == CheckOff.Kind.GOAL) extra.tint else extra.panel), contentAlignment = Alignment.Center) {
-                        Icon(when (c.kind) { CheckOff.Kind.GOAL -> Icons.Outlined.Savings; CheckOff.Kind.BILL -> Icons.Outlined.ReceiptLong; CheckOff.Kind.PLAN -> Icons.Outlined.Payments; else -> Icons.Outlined.CreditCard },
+                        Icon(when (c.kind) { CheckOff.Kind.GOAL -> Icons.Outlined.Flag; CheckOff.Kind.BILL -> Icons.Outlined.ReceiptLong; CheckOff.Kind.PLAN -> Icons.Outlined.Payments; else -> Icons.Outlined.CreditCard },
                             null, Modifier.size(18.dp), tint = if (c.late) extra.negative else if (c.kind == CheckOff.Kind.GOAL) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                     }
                     Spacer(Modifier.width(12.dp))

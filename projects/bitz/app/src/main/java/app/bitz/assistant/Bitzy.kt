@@ -56,7 +56,7 @@ object Bitzy {
     val starters = listOf(
         "Is there something I should pay?", "How much did I spend today?", "How much can I spend this week?",
         "Why am I running out of money?", "Will my money last until payday?", "How much should I save every month?",
-        "Did I repay something?", "How much do I owe?", "How much have I saved?", "Spent 150 on lunch",
+        "Did I repay something?", "How much do I owe?", "How much have I saved?", "Spent 150 on lunch", "What's in my cart this week?", "What's my streak?",
         "Can I afford ₱2,000 shoes?", "Plan my loans in 6 months", "When will I reach my goal?", "How am I doing this month?",
     )
 
@@ -66,6 +66,7 @@ object Bitzy {
         if (data.checkOffs(now).isNotEmpty()) out += "Is there something I should pay?"
         out += "How much did I spend today?"
         out += "How much can I spend this week?"
+        if (data.cart.isNotEmpty()) out += "What's in my cart this week?"
         if (data.debts.any { !it.isCleared() }) { out += "How much do I owe?"; out += "Did I repay something?" }
         if (data.goals.isNotEmpty()) out += "How much have I saved?"
         out += listOf("Will my money last until payday?", "Why am I running out of money?", "How much should I save every month?")
@@ -81,6 +82,8 @@ object Bitzy {
      */
     fun reply(input: String, data: AppData, now: Long = today(), prev: String? = null): Reply {
         val t = fixTypos(normalize(input))
+        // The engine first: it answers only when it clearly understood (the cart, a goal or loan by name, the streak).
+        Engine.handle(t, data, now, prev)?.let { return it.withMood(it.topic) }
         prev?.let { followUp(t, it, data, now) }?.let { return it.withMood(it.topic.ifEmpty { prev }) }
         change(t, data)?.let { return it.withMood("CHANGE") }
         val intent = intentOf(t, amountIn(dayRef(t, now)?.let { t.replace(it.first, " ") } ?: t),
@@ -510,7 +513,7 @@ object Bitzy {
             has(t, "spend", "spent", "gastos", "bought", "buy") -> listOf("How much did I spend today?", "How much can I spend this week?", "Why am I running out of money?")
             has(t, "save", "saved", "ipon", "goal", "goals") -> listOf("How much have I saved?", "How much should I save every month?", "When will I reach my goal?")
             has(t, "loan", "loans", "utang", "debt", "owe") -> listOf("How much do I owe?", "Plan my loans in 6 months", "Did I repay something?")
-            else -> suggestions(data, now).take(4)
+            else -> Engine.closest(t).ifEmpty { suggestions(data, now).take(4) }
         }
         return Reply("I'm not sure I got that. Did you mean one of these?", chips = chips)
     }

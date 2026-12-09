@@ -200,8 +200,10 @@ private fun JarHero(data: AppData, hidden: Boolean, onHide: () -> Unit, startPag
         ) { card ->
             when (card) {
                 0 -> JarCard(data, fill, hidden, onHide)
-                1 -> StreakCalendar(data)
-                else -> AllocationCard(remember(data) { data.weeklyPlan() }, data.settings.currency) { ui.go(Route.Plan) }
+                1 -> OnWarm { StreakCalendar(data, brush = WarmBrush, radius = 36.dp) }
+                else -> OnWarm {
+                    AllocationCard(remember(data) { data.weeklyPlan() }, data.settings.currency, brush = WarmBrush, radius = 36.dp) { ui.go(Route.Plan) }
+                }
             }
         }
     }
@@ -290,6 +292,36 @@ private fun CardStack(labels: List<String>, start: Int, dots: Set<Int>, modifier
     }
 }
 
+/** The warm orange of the jar's card, shared by every card in the stack. Dimmed in dark mode so it doesn't glare. */
+val WarmBrush: androidx.compose.ui.graphics.Brush
+    @Composable get() = if (MaterialTheme.colorScheme.background.luminance() < 0.5f)
+        androidx.compose.ui.graphics.Brush.linearGradient(0f to Color(0xFFB8631F), 0.5f to Color(0xFFA9501A), 1f to Color(0xFF953E10))
+    else androidx.compose.ui.graphics.Brush.linearGradient(0f to Color(0xFFF7A447), 0.5f to Color(0xFFF58B2E), 1f to Color(0xFFF0691C))
+
+/**
+ * Re-themes its content for an orange card: white text and accents, translucent white panels and a
+ * pale yellow for warnings, so the same card composables read well on orange without a second copy.
+ */
+@Composable
+fun OnWarm(content: @Composable () -> Unit) {
+    val white = Color.White
+    val warn = Color(0xFFFFE6A0)
+    val base = MaterialTheme.colorScheme
+    val scheme = base.copy(
+        primary = white, onPrimary = Palette.Burnt, onSurface = white, onSurfaceVariant = white.copy(alpha = 0.8f),
+        surfaceContainer = white.copy(alpha = 0.16f), outline = white.copy(alpha = 0.4f),
+    )
+    val e = extra.copy(
+        positive = warn, negative = warn, warn = warn, muted = white.copy(alpha = 0.78f), hairline = white.copy(alpha = 0.3f),
+        tint = white.copy(alpha = 0.2f), panel = white.copy(alpha = 0.2f), ink = white, onInk = Palette.Burnt,
+    )
+    CompositionLocalProvider(LocalExtra provides e) {
+        MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
+            CompositionLocalProvider(LocalContentColor provides white, LocalOnHero provides true, content = content)
+        }
+    }
+}
+
 /** Morphing dots: the one you're on is a long orange pill; it flows into the next as you swipe. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -320,12 +352,7 @@ private fun JarCard(data: AppData, fill: Float, hidden: Boolean, onHide: () -> U
     val jar = data.jar
     val s = remember(data) { data.safeToSpend() }
     val shape = RoundedCornerShape(36.dp)
-    // Dark mode: the same warm card, dimmed, so it doesn't glare on black.
-    val night = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val warm = if (night) androidx.compose.ui.graphics.Brush.linearGradient(
-        0f to Color(0xFFB8631F), 0.5f to Color(0xFFA9501A), 1f to Color(0xFF953E10))
-    else androidx.compose.ui.graphics.Brush.linearGradient(
-        0f to Color(0xFFF7A447), 0.5f to Color(0xFFF58B2E), 1f to Color(0xFFF0691C))
+    val warm = WarmBrush
     val soft = Color.White.copy(alpha = 0.82f)
     Column(Modifier.fillMaxWidth().lift(shape, 18.dp, glow = MaterialTheme.colorScheme.primary).clip(shape).background(warm).padding(18.dp)) {
         CompositionLocalProvider(LocalContentColor provides Color.White, LocalOnHero provides true) {

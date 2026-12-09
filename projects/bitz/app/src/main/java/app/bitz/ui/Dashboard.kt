@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.withStyle
 import app.bitz.LocalUi
 import app.bitz.Route
 import app.bitz.data.*
@@ -81,12 +82,12 @@ fun DebtProgressCard(data: AppData, modifier: Modifier = Modifier) {
                     WeekStatus.MISSED -> "missed" to true
                     WeekStatus.PENDING -> (if (week.isDue(today())) "today" else day) to false
                 }
-                Pill(Icons.Outlined.Repeat, "${money(week.due, cur, false)} · $text", warn = warn,
+                Pill(Icons.Outlined.Payments, "${money(week.due, cur, false)} · $text", warn = warn,
                     description = "Weekly repayment ${money(week.due, cur, false)} every ${weekdayName(plan.payDay)}, $text") { ui.go(Route.Debts) }
             }
             // Debt-free date is always an estimate: the "~" says so, and the description spells it out.
             (sim?.doneDay ?: sum.debtFreeDay)?.let { free ->
-                Pill(Icons.Outlined.Flag, "~${free.monthYear()}", quiet = true,
+                Pill(Icons.Outlined.SportsScore, "~${free.monthYear()}", quiet = true,
                     description = "Estimated debt-free around ${free.monthLabel()}" + if (sim != null) ", if every weekly payment is made" else ", on the lender's schedule") { ui.go(Route.Debts) }
             }
         }
@@ -112,7 +113,7 @@ fun SavingsProgressCard(data: AppData, modifier: Modifier = Modifier) {
             .semantics { contentDescription = "${pct(sum.progress)} saved" }, height = 10.dp)
         sum.next?.let { n ->
             Row(Modifier.padding(top = 12.dp)) {
-                Pill(Icons.Outlined.Savings, "${money(n.amount, cur, false)} → ${n.goal.name} · ${n.day.short()}",
+                Pill(Icons.Outlined.Flag, "${money(n.amount, cur, false)} → ${n.goal.name} · ${n.day.short()}",
                     description = "Next contribution ${money(n.amount, cur, false)} to ${n.goal.name}, ${n.day.relative()}") {
                     ui.sheet(Sheet.Contribute(n.goal.id, amount = n.amount))
                 }
@@ -203,11 +204,14 @@ private fun ReachedChip() {
 
 /** Where this week's income goes: living, loans and bills, goals. Same numbers as the Plan tab. */
 @Composable
-fun AllocationCard(plan: WeeklyPlan, cur: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    BCard(modifier, onClick = onClick) {
+fun AllocationCard(
+    plan: WeeklyPlan, cur: String, modifier: Modifier = Modifier,
+    brush: androidx.compose.ui.graphics.Brush? = null, radius: androidx.compose.ui.unit.Dp = 26.dp, onClick: () -> Unit,
+) {
+    BCard(modifier, onClick = onClick, brush = brush, radius = radius) {
         if (plan.health == Health.NO_INCOME) {
             Text("This week's plan", style = MaterialTheme.typography.titleMedium)
-            Text("Add your allowance or salary and Bitz splits it into living, loans and goals.",
+            Text("Add your allowance and Bitz splits it.",
                 style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 4.dp))
             return@BCard
         }
@@ -216,10 +220,20 @@ fun AllocationCard(plan: WeeklyPlan, cur: String, modifier: Modifier = Modifier,
             Text("of ${money(plan.income, cur, false)}", style = MaterialTheme.typography.bodySmall, color = extra.muted)
         }
         AllocationBar(plan, cur, Modifier.padding(top = 12.dp))
-        if (plan.health == Health.OVER || plan.health == Health.TIGHT) Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.WarningAmber, null, Modifier.size(16.dp), tint = if (plan.health == Health.OVER) extra.negative else extra.warn)
-            Text(" ${plan.health.title}: ${plan.tip}", style = MaterialTheme.typography.bodySmall,
-                color = if (plan.health == Health.OVER) extra.negative else extra.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (plan.health == Health.OVER || plan.health == Health.TIGHT) {
+            val c = if (plan.health == Health.OVER) extra.negative else extra.warn
+            Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.copy(alpha = 0.14f))
+                .padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.Top) {
+                Icon(Icons.Outlined.WarningAmber, null, Modifier.padding(top = 1.dp).size(16.dp), tint = c)
+                Text(
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        withStyle(androidx.compose.ui.text.SpanStyle(color = c, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)) { append(plan.health.title) }
+                        append("  ${plan.tip}")
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp).weight(1f),
+                )
+            }
         }
     }
 }

@@ -177,6 +177,9 @@ fun BitzyScreen(data: AppData) {
                     "coins" -> ui.go(Route.Coins)
                     "jar" -> ui.sheet(Sheet.EditJar)
                     "settings" -> ui.go(Route.Settings)
+                    "addcart" -> ui.sheet(Sheet.AddToCart)
+                    "home" -> ui.go(Route.Home)
+                    else -> if (a.where.startsWith("loan:")) ui.go(Route.DebtDetail(a.where.removePrefix("loan:")))
                 }
                 "Opened."
             }

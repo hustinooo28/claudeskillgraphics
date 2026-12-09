@@ -143,5 +143,32 @@ class CartTest {
         assertEquals("☕", suggestEmoji("kape sa umaga"))
         assertEquals("👟", suggestEmoji("New sneakers"))
         assertEquals("🛒", suggestEmoji("something else"))
+        assertEquals("🩴", suggestEmoji("tsinelas"))
+        assertEquals("🚕", suggestEmoji("Grab to SM"))
+        assertEquals("📶", suggestEmoji("Globe load"))
+    }
+
+    @Test fun theEmojiLibraryIsBigAndSearchable() {
+        assertTrue(allCartEmojis.size >= 200)
+        assertEquals(allCartEmojis.size, allCartEmojis.toSet().size)
+        assertTrue("🩴" in searchEmoji("slip"))
+        assertEquals("👟", searchEmoji("shoes").first())
+        assertTrue(searchEmoji("zzzz").isEmpty())
+    }
+
+    @Test fun oneLineEntriesSplitIntoNameAndPrice() {
+        fun p(t: String) = parseCartEntry(t).let { it.first to it.second?.toPlainString() }
+        assertEquals("milk tea" to "120", p("milk tea 120"))
+        assertEquals("milk tea" to "120", p("120 milk tea"))
+        assertEquals("Rubber shoes" to "1250", p("Rubber shoes ₱1,250"))
+        assertEquals("load" to "49.50", p("load 49.50"))
+        assertEquals("iphone 15 case" to "300", p("iphone 15 case 300"))
+        assertEquals("cap" to "150", p("cap 150"))
+        assertEquals("cap" to "150", p("cap p150"))
+        assertEquals("7-eleven snacks" to "85", p("7-eleven snacks 85"))
+        assertEquals("ramen" to null, p("ramen"))
+        assertEquals("iphone15" to null, p("iphone15"))
+        assertEquals("" to null, p("  "))
+        assertEquals("gift" to null, p("gift 0"))
     }
 }

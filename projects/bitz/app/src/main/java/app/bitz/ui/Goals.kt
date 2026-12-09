@@ -8,7 +8,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.LocalFireDepartment
@@ -165,7 +165,7 @@ private fun GoalCard(g: Goal, cur: String, weekly: Double?, faces: List<app.bitz
             Box(
                 Modifier.size(50.dp).pressable(scaleTo = 0.88f) { ui.sheet(Sheet.Contribute(g.id, withdraw = true)) }.clip(CircleShape).background(extra.panel),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Filled.Remove, "Take out of this goal", modifier = Modifier.size(20.dp)) }
+            ) { Icon(Icons.Outlined.Remove, "Take out of this goal", modifier = Modifier.size(20.dp)) }
         }
     }
 }

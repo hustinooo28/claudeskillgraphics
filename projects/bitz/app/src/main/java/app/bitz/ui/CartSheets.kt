@@ -20,11 +20,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddAPhoto
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -214,9 +216,10 @@ private fun pesos(cents: Long, cur: String) = money(cents.pesos(), cur, true)
 // ---------- add to cart ----------
 
 /**
- * Add to cart, as a receipt: a photo (its background is cut away on the phone) or an emoji, a
- * name, an optional price and the day. Taking it from the jar logs one spend, saved before the
- * receipt crumples up and drops into the cart.
+ * Add to cart, in a plain sheet: type "milk tea 120" and the name, price and picture fill
+ * themselves in. Today and "from my jar" are the defaults, each one tap to change. Tap the picture
+ * for the emoji library or a photo (its background is cut away on the phone). Taking it from the
+ * jar logs one spend, saved first; then the receipt prints, crumples up and drops into the cart.
  */
 @Composable
 internal fun AddToCartForm(data: AppData) {
@@ -229,19 +232,21 @@ internal fun AddToCartForm(data: AppData) {
     val now = today()
     val ws = weekStartOf(now)
     val id = rememberSaveable { newId() }
-    var name by rememberSaveable { mutableStateOf("") }
-    var price by rememberSaveable { mutableStateOf("") }
+    var entry by rememberSaveable { mutableStateOf("") }
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     var photo by rememberSaveable { mutableStateOf<String?>(null) }
     var day by rememberSaveable { mutableLongStateOf(now) }
     var spend by rememberSaveable { mutableStateOf(true) }
+    var library by rememberSaveable { mutableStateOf(false) }
+    var days by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(false) }
+    var printing by remember { mutableStateOf(false) }
     val crumple = remember { Animatable(0f) }
+    val (name, parsed) = remember(entry) { parseCartEntry(entry) }
     val emoji = picked ?: suggestEmoji(name)
-    val p = price.toAmount()
-    val week = remember(data.cart) { data.cartWeek(ws) }
-    val weekTotal = remember(data) { data.cartTotalCents(week) }
+    val pc = parsed?.movePointRight(2)?.toLong() ?: 0L
+    val after = data.jar.balance.cents() - pc
 
     // A picture picked but not kept (the sheet closed without adding): delete it.
     DisposableEffect(Unit) { onDispose { if (!saved) CartPhotos.delete(ctx, photo) } }
@@ -256,135 +261,200 @@ internal fun AddToCartForm(data: AppData) {
             if (file == null) { feel.error(); ui.toast("Couldn't read that photo. Try another, or pick an emoji."); return@launch }
             if (old != null && old != file) CartPhotos.delete(ctx, old)
             photo = file
+            library = false
             feel.select()
         }
     }
 
-    val preview = CartItem(id = id, name = name.ifBlank { "Item" }, emoji = emoji, photo = photo, price = p.takeIf { it > 0 }, epochDay = day)
-    Receipt(crumple = crumple.value, seed = id.hashCode()) {
-        ReceiptHeader("BITZ · CART", "Week of ${ws.pretty()} – ${(ws + 6).pretty()}")
-        ReceiptRule()
-        // The picture: tap to add a photo. The cutout shows with its sticker edge.
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier.size(150.dp).clip(RoundedCornerShape(26.dp))
-                    .border(1.5.dp, PaperMuted.copy(alpha = 0.5f), RoundedCornerShape(26.dp))
-                    .pressable(enabled = !busy, scaleTo = 0.95f) { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                    .semantics { contentDescription = if (photo == null) "Add a photo" else "Change the photo" },
-                contentAlignment = Alignment.Center,
-            ) {
-                when {
-                    busy -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = Palette.Orange, strokeWidth = 2.5.dp, modifier = Modifier.size(26.dp))
-                        Text("CUTTING IT OUT…", style = mono(10).copy(color = PaperMuted), modifier = Modifier.padding(top = 8.dp))
-                    }
-                    else -> CartSticker(preview, 132.dp)
-                }
-                if (photo == null && !busy) Icon(Icons.Outlined.AddAPhoto, null, tint = Palette.Burnt,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).size(30.dp).clip(CircleShape).background(Paper).padding(5.dp))
-            }
-            if (photo != null && !busy) Icon(Icons.Outlined.Close, "Remove the photo", tint = PaperInk,
-                modifier = Modifier.align(Alignment.TopEnd).size(30.dp).clip(CircleShape).background(PaperMuted.copy(alpha = 0.15f))
-                    .pressable { CartPhotos.delete(ctx, photo); photo = null }.padding(5.dp))
+    val preview = CartItem(id = id, name = name.ifBlank { "Item" }, emoji = emoji, photo = photo, price = parsed?.toDouble(), epochDay = day)
+
+    // Saved: the receipt prints, balls up and is tossed into the cart.
+    if (printing) {
+        Receipt(crumple = crumple.value, seed = id.hashCode()) {
+            ReceiptHeader("BITZ · CART", java.time.LocalDate.ofEpochDay(day).dayOfWeek.toString().take(3) + " · " + day.pretty())
+            ReceiptRule()
+            ReceiptLine(name.ifBlank { "Item" }, if (pc > 0) pesos(pc, cur) else "—", bold = true)
+            if (spend && pc > 0) ReceiptLine("Jar after", pesos(after, cur))
+            Barcode(id, Modifier.padding(top = 12.dp))
         }
-        Text(if (photo == null) "TAP FOR A PHOTO · OR PICK ONE" else "BACKGROUND REMOVED ON YOUR PHONE",
-            style = mono(10).copy(color = PaperMuted, textAlign = TextAlign.Center), modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-        if (photo == null) Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        return
+    }
+
+    FormTitle("Add to cart")
+    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(extra.panel)
+                .then(if (library) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp)) else Modifier)
+                .pressable(enabled = !busy, scaleTo = 0.92f) { library = !library }
+                .semantics { contentDescription = "Change the picture" },
+            contentAlignment = Alignment.Center,
         ) {
-            val suggested = suggestEmoji(name)
-            (listOf(suggested) + cartEmojis.filter { it != suggested }).forEach { e ->
-                val on = e == emoji
-                Text(e, fontSize = 24.sp, modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
-                    .background(if (on) Palette.Orange.copy(alpha = 0.18f) else Color.Transparent)
-                    .then(if (on) Modifier.border(1.5.dp, Palette.Orange, RoundedCornerShape(12.dp)) else Modifier)
-                    .pressable(scaleTo = 0.85f, feedback = { it.select() }) { picked = e }
-                    .wrapContentSize(Alignment.Center))
-            }
+            if (busy) CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, strokeWidth = 2.5.dp, modifier = Modifier.size(22.dp))
+            else CartSticker(preview, 54.dp)
         }
-        ReceiptRule()
-        ReceiptInput("Item", name, { name = it.take(40) }, "What did you buy?")
-        ReceiptInput("Price", price, { v -> price = v.filter { it.isDigit() || it == '.' }.take(10) }, "0.00", prefix = cur, number = true)
-        // The day: this week, up to today.
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Spacer(Modifier.width(12.dp))
+        SmartEntry(entry, { entry = it.take(60) }, Modifier.weight(1f))
+    }
+    Text(
+        when {
+            entry.isBlank() -> "Name, then price. Tap the picture to change it."
+            parsed == null -> if (spend) "Add the price at the end" else name
+            else -> "$name · ${pesos(pc, cur)}"
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = if (entry.isNotBlank() && parsed == null && spend) extra.warn else extra.muted,
+        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 76.dp, top = 6.dp),
+    )
+    androidx.compose.animation.AnimatedVisibility(library) {
+        EmojiLibrary(
+            selected = emoji, hasPhoto = photo != null,
+            onEmoji = { picked = it; if (photo != null) { CartPhotos.delete(ctx, photo); photo = null }; library = false },
+            onPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            onRemovePhoto = { CartPhotos.delete(ctx, photo); photo = null },
+        )
+    }
+    // Two quiet choices, each one tap: which day, and whether it comes out of the jar.
+    Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        AppChip(if (day == now) "Today" else java.time.LocalDate.ofEpochDay(day).dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()),
+            on = days, icon = Icons.Outlined.Event) { days = !days }
+        AppChip(if (spend) "From ${data.jar.name}" else "Not from jar", on = spend, icon = if (spend) Icons.Outlined.Check else Icons.Outlined.Close,
+            modifier = Modifier.weight(1f, fill = false)) { spend = !spend; feel.select() }
+    }
+    androidx.compose.animation.AnimatedVisibility(days) {
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (k in 0..6) {
                 val d = ws + k
                 val ok = d <= now
                 val on = d == day
                 Box(
-                    Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(10.dp))
-                        .background(if (on) PaperInk else Color.Transparent)
-                        .border(1.dp, PaperMuted.copy(alpha = if (ok) 0.6f else 0.2f), RoundedCornerShape(10.dp))
-                        .pressable(enabled = ok, scaleTo = 0.9f, feedback = { it.select() }) { day = d }
+                    Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(12.dp))
+                        .background(if (on) MaterialTheme.colorScheme.primary else extra.panel)
+                        .pressable(enabled = ok, scaleTo = 0.9f, feedback = { it.select() }) { day = d; days = false }
                         .semantics { contentDescription = java.time.LocalDate.ofEpochDay(d).dayOfWeek.toString().lowercase() + if (d == now) ", today" else "" },
                     contentAlignment = Alignment.Center,
-                ) { Text("MTWTFSS"[k].toString(), style = mono(12, on).copy(color = if (on) Paper else if (ok) PaperInk else PaperMuted.copy(alpha = 0.4f))) }
+                ) {
+                    Text("MTWTFSS"[k].toString(), style = MaterialTheme.typography.labelLarge,
+                        color = if (on) MaterialTheme.colorScheme.onPrimary else if (ok) MaterialTheme.colorScheme.onSurface else extra.muted.copy(alpha = 0.4f))
+                }
             }
         }
-        ReceiptRule()
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("TAKE IT FROM MY JAR", style = mono(13, true))
-                Text(if (spend) "Logged as one spend: ${data.jar.name}" else "Just a picture: no money moves",
-                    style = mono(11).copy(color = PaperMuted), maxLines = 2)
-            }
-            Switch(spend, { spend = it; feel.select() }, colors = SwitchDefaults.colors(
-                checkedTrackColor = Palette.Orange, checkedThumbColor = Color.White, uncheckedTrackColor = PaperMuted.copy(alpha = 0.2f),
-                uncheckedBorderColor = PaperMuted.copy(alpha = 0.5f), uncheckedThumbColor = PaperMuted))
-        }
-        Spacer(Modifier.height(8.dp))
-        val pc = p.cents()
-        ReceiptLine(name.ifBlank { "Item" }, if (pc > 0) pesos(pc, cur) else "—")
-        ReceiptLine("Cart this week", pesos(weekTotal + pc.coerceAtLeast(0), cur))
-        if (spend) {
-            val after = data.jar.balance.cents() - pc.coerceAtLeast(0)
-            ReceiptLine("Jar after", pesos(after, cur), bold = true, color = if (after < 0) Palette.Burnt else PaperInk)
-            if (pc <= 0) Text("Add the price to take it from your jar.", style = mono(11).copy(color = Palette.Burnt), modifier = Modifier.padding(top = 4.dp))
-            else if (after < 0) Text("That's more than what's in your jar.", style = mono(11).copy(color = Palette.Burnt), modifier = Modifier.padding(top = 4.dp))
-        }
-        ReceiptRule()
-        Text("THANK YOU FOR BUYING ON PURPOSE", style = mono(10).copy(color = PaperMuted, textAlign = TextAlign.Center), modifier = Modifier.fillMaxWidth())
-        Barcode(id, Modifier.padding(top = 8.dp))
     }
-    Spacer(Modifier.height(18.dp))
+    if (spend && pc > 0) Text(
+        if (after < 0) "More than what's in your jar (${pesos(data.jar.balance.cents(), cur)})" else "Jar after: ${pesos(after, cur)}",
+        style = MaterialTheme.typography.bodySmall, color = if (after < 0) extra.negative else extra.muted, modifier = Modifier.padding(top = 12.dp),
+    )
+    Spacer(Modifier.height(20.dp))
     SubmitButton(
-        "Add to cart", enabled = name.isNotBlank() && !busy && (!spend || p > 0), sound = Feel.Kind.COIN,
+        "Add to cart", enabled = name.isNotBlank() && !busy && (!spend || pc > 0), sound = Feel.Kind.COIN,
         onDone = {
             scope.launch {
-                // The receipt balls up and is tossed into the cart.
-                if (Motion.entrance) crumple.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+                if (Motion.entrance) {
+                    printing = true
+                    kotlinx.coroutines.delay(380)
+                    crumple.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+                }
                 CartUi.added++
                 close()
             }
         },
     ) {
-        val item = CartItem(id = id, name = name.trim(), emoji = emoji, photo = photo, price = p.takeIf { it > 0 }, epochDay = day,
+        val item = CartItem(id = id, name = name.trim(), emoji = emoji, photo = photo, price = parsed?.toDouble(), epochDay = day,
             minute = if (day == now) java.time.LocalTime.now().let { it.hour * 60 + it.minute } else null)
         Repo.addToCart(item, spend).also { if (it == null) saved = true }
     }
 }
 
+/** The one line: "milk tea 120". Focused when the sheet opens; Done adds it. */
 @Composable
-private fun ReceiptInput(label: String, value: String, onChange: (String) -> Unit, hint: String, prefix: String? = null, number: Boolean = false) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label.uppercase(), style = mono(13, true), modifier = Modifier.width(64.dp))
-        if (prefix != null) Text(prefix, style = mono(15).copy(color = PaperMuted))
+private fun SmartEntry(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    androidx.compose.material3.TextField(
+        value = value, onValueChange = onChange, singleLine = true,
+        placeholder = { Text("milk tea 120", color = extra.muted.copy(alpha = 0.7f)) },
+        textStyle = MaterialTheme.typography.titleMedium,
+        keyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
+        shape = RoundedCornerShape(18.dp),
+        colors = androidx.compose.material3.TextFieldDefaults.colors(
+            focusedContainerColor = extra.panel, unfocusedContainerColor = extra.panel,
+            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+            cursorColor = MaterialTheme.colorScheme.primary,
+        ),
+        modifier = modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Item and price" },
+    )
+}
+
+@Composable
+private fun AppChip(text: String, on: Boolean, modifier: Modifier = Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
+    Row(
+        modifier.clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else extra.panel)
+            .pressable(scaleTo = 0.93f, feedback = { it.select() }, onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) Icon(icon, null, Modifier.padding(end = 6.dp).size(16.dp), tint = if (on) MaterialTheme.colorScheme.primary else extra.muted)
+        Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+/**
+ * Every cart emoji, in groups, with a search box: "tsinelas", "grab", "load". A photo button sits
+ * first in the grid.
+ */
+@Composable
+private fun EmojiLibrary(selected: String, hasPhoto: Boolean, onEmoji: (String) -> Unit, onPhoto: () -> Unit, onRemovePhoto: () -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var group by rememberSaveable { mutableIntStateOf(-1) }
+    val shown = remember(query, group) {
+        when {
+            query.isNotBlank() -> searchEmoji(query)
+            group >= 0 -> emojiLibrary[group].items.map { it.emoji }.distinct()
+            else -> allCartEmojis
+        }
+    }
+    val primary = MaterialTheme.colorScheme.primary
+    Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(extra.panel).padding(10.dp)) {
         BasicTextField(
-            value, onChange, singleLine = true, textStyle = mono(15),
-            keyboardOptions = if (number) KeyboardOptions(keyboardType = KeyboardType.Decimal) else KeyboardOptions.Default,
-            cursorBrush = SolidColor(Palette.Orange),
-            modifier = Modifier.weight(1f).semantics { contentDescription = label },
+            query, { query = it.take(30) }, singleLine = true,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface), cursorBrush = SolidColor(primary),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search emoji" },
             decorationBox = { inner ->
-                Box(Modifier.fillMaxWidth().drawBehind {
-                    drawLine(PaperMuted.copy(alpha = 0.5f), Offset(0f, size.height + 4.dp.toPx()), Offset(size.width, size.height + 4.dp.toPx()), 1.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))
-                }) {
-                    if (value.isEmpty()) Text(hint, style = mono(15).copy(color = PaperMuted.copy(alpha = 0.55f)))
-                    inner()
+                Row(Modifier.fillMaxWidth().clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Search, null, Modifier.size(16.dp), tint = extra.muted)
+                    Box(Modifier.padding(start = 8.dp).weight(1f)) {
+                        if (query.isEmpty()) Text("Search: shoes, load, grab…", style = MaterialTheme.typography.bodyMedium, color = extra.muted)
+                        inner()
+                    }
                 }
             },
         )
+        if (query.isBlank()) Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AppChip("All", group == -1) { group = -1 }
+            emojiLibrary.forEachIndexed { i, g -> AppChip(g.name, group == i) { group = i } }
+        }
+        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+            androidx.compose.foundation.lazy.grid.GridCells.Adaptive(44.dp),
+            Modifier.padding(top = 8.dp).fillMaxWidth().height(200.dp),
+        ) {
+            item {
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).pressable(scaleTo = 0.85f) { if (hasPhoto) onRemovePhoto() else onPhoto() }
+                    .semantics { contentDescription = if (hasPhoto) "Remove the photo" else "Use a photo" }, contentAlignment = Alignment.Center) {
+                    Icon(if (hasPhoto) Icons.Outlined.Close else Icons.Outlined.AddAPhoto, null, tint = primary, modifier = Modifier.size(22.dp))
+                }
+            }
+            items(shown.size) { i ->
+                val e = shown[i]
+                val on = e == selected && !hasPhoto
+                Text(e, fontSize = 24.sp, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (on) primary.copy(alpha = 0.18f) else Color.Transparent)
+                    .then(if (on) Modifier.border(1.5.dp, primary, RoundedCornerShape(12.dp)) else Modifier)
+                    .pressable(scaleTo = 0.85f, feedback = { it.select() }) { onEmoji(e) }
+                    .wrapContentSize(Alignment.Center))
+            }
+        }
+        if (shown.isEmpty()) Text("Nothing for “$query”. Try another word.", style = MaterialTheme.typography.bodySmall, color = extra.muted)
     }
 }
 

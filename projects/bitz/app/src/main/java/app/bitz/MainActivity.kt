@@ -151,10 +151,10 @@ sealed interface Route {
 private data class Tab(val route: Route, val label: String, val on: ImageVector, val off: ImageVector, val short: String = label)
 
 private val tabs = listOf(
-    Tab(Route.Home, "Jar", Icons.Filled.Savings, Icons.Outlined.Savings),
-    Tab(Route.Plan, "This week", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth, "Plan"),
-    Tab(Route.Goals, "Goals", Icons.Filled.Flag, Icons.Outlined.Flag),
-    Tab(Route.Debts, "Loans & bills", Icons.Filled.ReceiptLong, Icons.Outlined.ReceiptLong, "Loans"),
+    Tab(Route.Home, "Jar", Icons.Outlined.Savings, Icons.Outlined.Savings),
+    Tab(Route.Plan, "This week", Icons.Outlined.CalendarMonth, Icons.Outlined.CalendarMonth, "Plan"),
+    Tab(Route.Goals, "Goals", Icons.Outlined.Flag, Icons.Outlined.Flag),
+    Tab(Route.Debts, "Loans & bills", Icons.Outlined.ReceiptLong, Icons.Outlined.ReceiptLong, "Loans"),
 )
 
 class Ui(
@@ -415,7 +415,7 @@ private fun QuickAddGrid(data: AppData, modifier: Modifier, onRoute: (Route) -> 
         Q("Take out", Icons.Outlined.ArrowOutward) { onPick(Sheet.AddTxn(TxnType.OUT)) },
         Q("Save to goal", Icons.Outlined.Savings) { onPick(saveTo?.let { Sheet.Contribute(it) } ?: Sheet.EditGoal()) },
         Q("New goal", Icons.Outlined.Flag) { onPick(Sheet.EditGoal()) },
-        Q("Add loan", Icons.Outlined.AccountBalance) { onPick(Sheet.EditDebt()) },
+        Q("Add loan", Icons.Outlined.CreditCard) { onPick(Sheet.EditDebt()) },
         Q("Add bill", Icons.Outlined.ReceiptLong) { onPick(Sheet.EditBill()) },
     )
     Column(modifier.fillMaxSize().padding(18.dp)) {
