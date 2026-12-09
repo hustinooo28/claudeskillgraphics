@@ -8,9 +8,21 @@ data class DebtSummary(
     /** Last unpaid installment's date if every installment is paid on schedule; null without loans. */
     val debtFreeDay: Long?,
     val openLoans: Int,
+    /** Original principal of the loans still open, in centavos. */
+    val principalCents: Long = 0,
+    /** Principal actually repaid on those loans (confirmed, or covered by contributions after interest and fees). */
+    val principalRepaidCents: Long = 0,
+    /** Principal still outstanding on those loans. */
+    val outstandingPrincipalCents: Long = 0,
 ) {
     val total: Double get() = remaining + repaid
     val progress: Float get() = if (total > 0) (repaid / total).toFloat() else 0f
+    val principal: Double get() = principalCents.pesos()
+    val principalRepaid: Double get() = principalRepaidCents.pesos()
+    val outstandingPrincipal: Double get() = outstandingPrincipalCents.pesos()
+    /** Share of the principal repaid, 0–1 (never above 1). */
+    val principalProgress: Float get() =
+        if (principalCents <= 0) 0f else (principalRepaidCents.toDouble() / principalCents).toFloat().coerceIn(0f, 1f)
 }
 
 fun AppData.debtSummary(): DebtSummary {
@@ -27,6 +39,9 @@ fun AppData.debtSummary(): DebtSummary {
         next = next,
         debtFreeDay = open.mapNotNull { d -> d.schedule().lastOrNull { !it.paid }?.dueEpochDay }.maxOrNull(),
         openLoans = open.size,
+        principalCents = open.sumOf { it.principal.cents() },
+        principalRepaidCents = open.sumOf { it.principalRepaid().cents() },
+        outstandingPrincipalCents = open.sumOf { it.outstandingPrincipal().cents() },
     )
 }
 

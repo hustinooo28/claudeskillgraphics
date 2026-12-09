@@ -15,7 +15,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.ui.semantics.stateDescription
@@ -183,6 +185,14 @@ fun ScreenTitle(title: String, subtitle: String? = null, onBack: (() -> Unit)? =
         if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = extra.muted,
             modifier = Modifier.padding(top = 4.dp).rise(1))
     }
+}
+
+/** The same two icons, in the same place, at the top right of every tab: ask Bitzy, then settings. */
+@Composable
+fun TabActions() {
+    val ui = app.bitz.LocalUi.current
+    RoundIcon(Icons.Outlined.AutoAwesome, "Ask Bitzy") { ui.go(app.bitz.Route.Bitzy) }
+    RoundIcon(Icons.Outlined.Settings, "Settings") { ui.go(app.bitz.Route.Settings) }
 }
 
 @Composable

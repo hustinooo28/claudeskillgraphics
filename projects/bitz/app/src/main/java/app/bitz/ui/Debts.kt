@@ -1,5 +1,6 @@
 package app.bitz.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -27,39 +28,41 @@ fun DebtsScreen(data: AppData) {
         item {
             ScreenTitle("Loans & bills", actions = {
                 RoundIcon(Icons.Outlined.Add, "Add a loan") { ui.sheet(Sheet.EditDebt()) }
+                TabActions()
             })
         }
         item {
             val sum = remember(data) { data.debtSummary() }
-            val white = androidx.compose.ui.graphics.Color.White
-            HeroCard {
-                Text("Left to pay", style = MaterialTheme.typography.bodyMedium, color = white.copy(alpha = 0.85f))
-                MoneyText(sum.remaining, cur, MaterialTheme.typography.displayLarge, white, decimals = false, modifier = Modifier.padding(top = 4.dp))
+            // A plain card: the orange hero is kept for the jar and safe to spend.
+            BCard(radius = 28.dp, padding = 20.dp) {
+                Text("Left to pay", style = MaterialTheme.typography.bodyMedium, color = extra.muted)
+                MoneyText(sum.remaining, cur, MaterialTheme.typography.displayLarge, decimals = false, modifier = Modifier.padding(top = 4.dp))
                 if (sum.openLoans == 0) Text(if (thisMonth == 0.0) "No loans yet. Add one and Bitz plans the rest."
-                    else "${money(thisMonth, cur, false)} in bills before ${monthEnd().pretty()}", style = MaterialTheme.typography.bodySmall, color = white.copy(alpha = 0.8f))
+                    else "${money(thisMonth, cur, false)} in bills before ${monthEnd().pretty()}", style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 else {
-                    Text("${money(sum.repaid, cur, false)} repaid · ${(sum.progress * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = white.copy(alpha = 0.85f))
-                    Spacer(Modifier.height(10.dp))
-                    Bar(sum.progress, color = white, height = 6.dp)
+                    Text("Principal, interest and fees still on the lenders' schedules", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                    Spacer(Modifier.height(12.dp))
+                    Bar(sum.principalProgress, MaterialTheme.colorScheme.primary, height = 8.dp)
+                    Text("${money(sum.principalRepaid, cur, false)} of ${money(sum.principal, cur, false)} principal repaid · ${(sum.principalProgress * 100).toInt()}%",
+                        style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp))
                     sum.next?.let { n ->
-                        Text((if (n.epochDay < today()) "Late: " else "Next: ") + "${n.title} ${money(n.amount, cur, false)} · ${n.epochDay.relative()}",
-                            style = MaterialTheme.typography.bodyMedium, color = white, modifier = Modifier.padding(top = 12.dp))
-                    }
-                    sum.debtFreeDay?.let {
-                        Text("Debt-free by ${it.pretty()} if you pay on schedule", style = MaterialTheme.typography.bodySmall, color = white.copy(alpha = 0.8f))
+                        val late = n.epochDay < today()
+                        Text((if (late) "Late: " else "Next: ") + "${n.title} ${money(n.amount, cur, false)} · ${n.epochDay.relative()}",
+                            style = MaterialTheme.typography.bodyMedium, color = if (late) extra.negative else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(top = 12.dp))
                     }
                 }
-                Spacer(Modifier.height(18.dp))
-                // One action here; the repayment plan has its own card right below.
+                Spacer(Modifier.height(16.dp))
+                // One action here; the repayment plan has its own banner right below.
                 val n = sum.next
-                if (n != null) HeroPill("Record payment", Icons.Outlined.Check, solid = true) { ui.sheet(Sheet.Pay(n)) }
-                else HeroPill("Add a loan", Icons.Outlined.Add, solid = true) { ui.sheet(Sheet.EditDebt()) }
+                if (n != null) PrimaryButton("Record payment", Modifier.fillMaxWidth()) { ui.sheet(Sheet.Pay(n)) }
+                else PrimaryButton("Add a loan", Modifier.fillMaxWidth()) { ui.sheet(Sheet.EditDebt()) }
             }
         }
         // The way to a repayment plan stays in view until there is one; then the plan itself does.
         item {
             if (data.payPlan == null || open.isEmpty()) LoanSteps(data, Modifier.padding(top = 12.dp))
-            else PayPlanCard(data, Modifier.padding(top = 12.dp))
+            else RepaymentBanner(data, Modifier.padding(top = 12.dp))
         }
         if (open.isNotEmpty()) item { SectionHeader("Your loans", "Add") { ui.sheet(Sheet.EditDebt()) } }
         items(open, key = { it.id }) { d -> DebtCard(d, cur) { ui.go(Route.DebtDetail(d.id)) } }
@@ -86,10 +89,17 @@ fun DebtsScreen(data: AppData) {
     }
 }
 
+/**
+ * A loan at a glance, with two bars: how much of the next installment is already covered, and how
+ * much of the principal is repaid. Bitz-tracked contributions and lender-confirmed payments are named apart.
+ */
 @Composable
 private fun DebtCard(d: Debt, cur: String, onClick: () -> Unit) {
-    val total = d.totalCost(); val paid = d.paidAmount()
-    val next = d.nextDue()
+    val sched = d.schedule()
+    val next = sched.firstOrNull { !it.paid }
+    val confirmed = sched.count { it.confirmed }
+    val tracked = sched.sumOf { it.credited.cents() }.pesos()
+    val principalP = if (d.principal > 0) (d.principalRepaid() / d.principal).toFloat().coerceIn(0f, 1f) else 0f
     BCard(Modifier.padding(bottom = 12.dp), onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Monogram(d.name)
@@ -97,7 +107,7 @@ private fun DebtCard(d: Debt, cur: String, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(d.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${d.paid.size} of ${d.schedule().size} paid", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                    Text("${sched.count { it.paid }} of ${sched.size} covered", style = MaterialTheme.typography.bodySmall, color = extra.muted)
                     if (d.label.isNotBlank()) { Spacer(Modifier.width(6.dp)); LabelChip(d.label) }
                 }
             }
@@ -110,8 +120,35 @@ private fun DebtCard(d: Debt, cur: String, onClick: () -> Unit) {
                 )
             }
         }
-        Spacer(Modifier.height(14.dp))
-        Bar((paid / total).toFloat(), height = 6.dp)
+        if (next != null) {
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Next installment", style = MaterialTheme.typography.labelMedium, color = extra.muted, modifier = Modifier.weight(1f))
+                if (next.coveredRatio >= 1f) CoveredChip()
+                else Text("${money(next.credited, cur, false)} of ${money(next.amount, cur, false)}", style = MaterialTheme.typography.labelMedium)
+            }
+            Bar(next.coveredRatio, MaterialTheme.colorScheme.primary, Modifier.padding(top = 5.dp), height = 6.dp)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Principal repaid", style = MaterialTheme.typography.labelMedium, color = extra.muted, modifier = Modifier.weight(1f))
+            Text("${money(d.principalRepaid(), cur, false)} of ${money(d.principal, cur, false)}", style = MaterialTheme.typography.labelMedium)
+        }
+        Bar(principalP, MaterialTheme.colorScheme.primary, Modifier.padding(top = 5.dp), height = 6.dp)
+        Text(
+            "Bitz-tracked contributions ${money(tracked, cur, false)} · Lender-confirmed payments $confirmed",
+            style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 8.dp),
+            maxLines = 2,
+        )
+    }
+}
+
+@Composable
+private fun CoveredChip() {
+    Row(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.Check, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(" Covered", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -128,11 +165,13 @@ fun DebtDetailScreen(data: AppData, id: String) {
             })
         }
         item {
-            HeroCard {
+            BCard(radius = 28.dp, padding = 20.dp) {
                 Eyebrow("Left to pay")
                 Text(money(d.remaining(), cur), style = MaterialTheme.typography.displayMedium)
                 Spacer(Modifier.height(10.dp))
-                Bar((d.paidAmount() / d.totalCost()).toFloat(), extra.positive)
+                Bar(if (d.principal > 0) (d.principalRepaid() / d.principal).toFloat() else 0f, MaterialTheme.colorScheme.primary)
+                Text("${money(d.principalRepaid(), cur, false)} of ${money(d.principal, cur, false)} principal repaid",
+                    style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp))
                 Spacer(Modifier.height(12.dp))
                 Row {
                     Column(Modifier.weight(1f)) { Eyebrow("Borrowed"); Text(money(d.principal, cur, false), style = MaterialTheme.typography.titleMedium) }
@@ -150,60 +189,48 @@ fun DebtDetailScreen(data: AppData, id: String) {
                     val late = !inst.paid && inst.dueEpochDay < today()
                     Row(
                         Modifier.fillMaxWidth().clickable {
-                            if (inst.paid) Repo.unpayInstallment(d.id, inst.index)
-                            else ui.sheet(Sheet.Pay(DueItem(DueKind.DEBT, d.id, d.name, "Installment ${i + 1} of ${sched.size}",
-                                inst.amount, inst.dueEpochDay, d.label, inst.index)))
+                            when {
+                                // Lender-confirmed: tapping takes the confirmation back. Money moved by Bitz is untouched.
+                                inst.confirmed -> Repo.confirmInstallment(d.id, inst.index, false)
+                                // Covered by contributions: tapping records that the lender confirmed it. No money moves.
+                                inst.paid -> { Repo.confirmInstallment(d.id, inst.index, true); ui.toast("Marked as confirmed by ${d.name}") }
+                                else -> ui.sheet(Sheet.Pay(DueItem(DueKind.DEBT, d.id, d.name, "Installment ${i + 1} of ${sched.size}",
+                                    inst.left, inst.dueEpochDay, d.label, inst.index)))
+                            }
                         }.padding(horizontal = 8.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            if (inst.paid) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked, null,
+                            when { inst.confirmed -> Icons.Outlined.Verified; inst.paid -> Icons.Outlined.CheckCircle; else -> Icons.Outlined.RadioButtonUnchecked }, null,
                             tint = if (inst.paid) extra.positive else if (late) extra.negative else extra.muted,
                         )
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text("${i + 1}. ${inst.dueEpochDay.pretty()}", style = MaterialTheme.typography.titleSmall)
-                            Text(if (inst.paid) "Paid" else if (late) "Late · was due ${inst.dueEpochDay.pretty()}" else inst.dueEpochDay.relative(),
+                            Text(
+                                when {
+                                    inst.confirmed -> "Lender-confirmed payment"
+                                    inst.paid -> "Covered by Bitz-tracked contributions · tap when the lender confirms"
+                                    inst.credited > 0 -> "${money(inst.credited, cur, false)} covered · ${money(inst.left, cur, false)} to go" +
+                                        if (late) " · late" else " · ${inst.dueEpochDay.relative()}"
+                                    late -> "Late · was due ${inst.dueEpochDay.pretty()}"
+                                    else -> inst.dueEpochDay.relative()
+                                },
                                 style = MaterialTheme.typography.bodySmall, color = if (late) extra.negative else extra.muted)
+                            if (!inst.paid && inst.credited > 0) Bar(inst.coveredRatio, MaterialTheme.colorScheme.primary, Modifier.padding(top = 4.dp), height = 4.dp)
                         }
+                        Spacer(Modifier.width(8.dp))
                         Text(money(inst.amount, cur), style = MaterialTheme.typography.titleSmall,
                             color = if (inst.paid) extra.muted else MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
-            Text("Tap an installment to pay it. Tap a paid one to undo.", style = MaterialTheme.typography.bodySmall,
+            Text("Tap an installment to pay it. Tap a covered one once the lender confirms it; tap a confirmed one to undo the confirmation. " +
+                "Payments themselves are reversed from Activity, never by a tap here.", style = MaterialTheme.typography.bodySmall,
                 color = extra.muted, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
-
-/** The repayment plan at a glance (or an invitation to make one). */
-@Composable
-fun PayPlanCard(data: AppData, modifier: Modifier = Modifier) {
-    val ui = LocalUi.current
-    val cur = data.settings.currency
-    val sim = remember(data) { data.activePaySim() }
-    BCard(modifier, color = extra.tint, onClick = { ui.go(Route.Planner) }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BitzyAvatar(30.dp); Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                if (sim == null) {
-                    Text("Make a repayment plan", style = MaterialTheme.typography.titleSmall)
-                    Text("Pick a finish date. Bitzy fits it to how much and how often you earn.",
-                        style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                } else {
-                    Eyebrow("Your repayment plan")
-                    val every = data.payEvery()
-                    Text("${money(every.of(sim.weekly), cur, false)} ${every.each}", style = MaterialTheme.typography.titleSmall)
-                    Text(sim.doneDay?.let { "All loans done by ${it.pretty()}" } ?: "Not enough to finish. Tap to adjust.",
-                        style = MaterialTheme.typography.bodySmall, color = if (sim.lateCount > 0 || sim.doneDay == null) extra.negative else extra.muted)
-                }
-            }
-            Icon(Icons.Outlined.ChevronRight, null, tint = extra.muted)
-        }
-    }
-}
-
 /** "What if I pay extra?" Ends sooner; interest saving only shown when it's certain. */
 @Composable
 private fun ExtraPaymentCard(d: Debt, cur: String) {
@@ -232,3 +259,88 @@ private fun ExtraPaymentCard(d: Debt, cur: String) {
 }
 
 private fun Double?.orZero() = this ?: 0.0
+
+/**
+ * The plan as one line ("₱1,200 every Friday · Debt-free by Mar 3"), the pay day you can change in
+ * place, and this week's payment. The payment is recorded only through the ledger: the button shows
+ * success after it's saved, and says why if it wasn't.
+ */
+@Composable
+fun RepaymentBanner(data: AppData, modifier: Modifier = Modifier) {
+    val ui = LocalUi.current
+    val cur = data.settings.currency
+    val plan = data.payPlan ?: return
+    val sim = remember(data) { data.activePaySim() }
+    val week = remember(data) { data.planWeek() }
+    val missed = remember(data) { data.lastWeekMissed() }
+    var editDay by remember { mutableStateOf(false) }
+    // One id per state of this week: a double tap can't pay twice, a later payment gets a new id.
+    val requestId = remember(week?.weekStart, week?.paidCents) { newId() }
+    BCard(modifier, color = extra.tint) {
+        Row(Modifier.pressable(scaleTo = 0.98f) { ui.go(Route.Planner) }, verticalAlignment = Alignment.CenterVertically) {
+            BitzyAvatar(30.dp); Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Eyebrow("Your repayment plan")
+                Text(
+                    "${money(plan.weekly, cur, false)} every ${weekdayName(plan.payDay)}" +
+                        (sim?.doneDay?.let { " · Debt-free by ${it.pretty()}" } ?: ""),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    if (sim?.doneDay == null) "This amount doesn't clear your loans. Tap to adjust the plan."
+                    else "Estimate from what you still owe today, if every weekly payment is made and nothing new is borrowed.",
+                    style = MaterialTheme.typography.bodySmall, color = if (sim?.doneDay == null) extra.negative else extra.muted,
+                )
+            }
+            Icon(Icons.Outlined.ChevronRight, null, tint = extra.muted)
+        }
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Event, null, Modifier.size(16.dp), tint = extra.muted)
+            Text(" Pay day: ${weekdayName(plan.payDay)}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(if (editDay) "Done" else "Change", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.pressable { editDay = !editDay }.padding(6.dp))
+        }
+        if (editDay) ChoiceRow((1..7).toList(), plan.payDay, { weekdayName(it).take(3) }) { Repo.setPayDay(it); editDay = false }
+
+        missed?.let { m ->
+            Notice("Last week's payment was missed: ${money(m.paid, cur, false)} of ${money(m.due, cur, false)} recorded. " +
+                "What's left stays on your loans; this week's plan carries on from there.")
+        }
+        if (week != null) {
+            Spacer(Modifier.height(12.dp))
+            when {
+                week.status == WeekStatus.PAID -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.CheckCircle, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text(" This week's ${money(week.paid, cur, false)} is paid", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                }
+                else -> {
+                    Text(
+                        "This week: ${money(week.left, cur, false)} " + (if (week.paidCents > 0) "left (${money(week.paid, cur, false)} paid) " else "") +
+                            when (week.status) {
+                                WeekStatus.PAUSED -> "· paused until your jar has enough"
+                                WeekStatus.MISSED -> "· past the grace days"
+                                else -> if (week.isDue(today())) "· due today" else "· due ${week.payDay.relative()}"
+                            },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (week.jarShort) Notice("Your jar has ${money(data.jar.balance, cur, false)}. Add funds first; Bitz won't record a payment the jar can't cover.")
+                    Spacer(Modifier.height(10.dp))
+                    SubmitButton("Pay ${money(week.left, cur, false)} now", enabled = !week.jarShort,
+                        onDone = { ui.toast("Recorded. ${money(week.left, cur, false)} went to your loans") }) {
+                        (Repo.repay(RepayRequest(requestId, RepaymentKind.PLAN, week.leftCents, weekStart = week.weekStart,
+                            expectedLeftCents = week.leftCents)) as? RepayResult.Rejected)?.message
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Notice(text: String) {
+    Row(Modifier.padding(top = 10.dp).fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+        .background(extra.warn.copy(alpha = 0.12f)).padding(10.dp)) {
+        Icon(Icons.Outlined.WarningAmber, "Warning", Modifier.size(16.dp), tint = extra.warn)
+        Text(" $text", style = MaterialTheme.typography.bodySmall)
+    }
+}

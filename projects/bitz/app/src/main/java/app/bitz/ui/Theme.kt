@@ -158,7 +158,7 @@ private const val NUM = "tnum"
 private fun d(w: FontWeight, size: Int, line: Int, track: Double) =
     TextStyle(fontFamily = InterDisplay, fontWeight = w, fontSize = size.sp, lineHeight = line.sp, letterSpacing = track.sp, fontFeatureSettings = NUM)
 private fun t(w: FontWeight, size: Int, line: Int, track: Double) =
-    TextStyle(fontFamily = Inter, fontWeight = w, fontSize = size.sp, lineHeight = line.sp, letterSpacing = track.sp)
+    TextStyle(fontFamily = Inter, fontWeight = w, fontSize = size.sp, lineHeight = line.sp, letterSpacing = track.sp, fontFeatureSettings = NUM)
 
 // iOS-style scale: Large Title → Title → Headline → Body → Footnote → Caption.
 private val Type = Typography(

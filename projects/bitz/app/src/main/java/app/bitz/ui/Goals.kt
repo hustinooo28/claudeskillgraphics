@@ -28,25 +28,30 @@ import app.bitz.data.*
 fun GoalsScreen(data: AppData) {
     val ui = LocalUi.current
     val cur = data.settings.currency
-    val (asides, savings) = data.goals.partition { it.isSetAside }
+    val (asides, savings) = data.goals.filter { !it.archived }.partition { it.isSetAside }
     val faces = rememberCoinFaces(data.settings)
     val weekly = remember(data) { data.weeklyPlan().lines.filter { it.kind == PlanLine.Kind.GOAL }.associate { it.refId to it.weekly } }
     Page {
         item {
             ScreenTitle("Goals", actions = {
                 RoundIcon(Icons.Outlined.Add, "New goal") { ui.sheet(Sheet.EditGoal()) }
+                TabActions()
             })
         }
         item {
-            val saved = savings.sumOf { it.saved }; val target = savings.sumOf { it.target }
-            HeroCard(Modifier.rise(0)) {
-                Text("Saved across goals", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
-                MoneyText(saved, cur, MaterialTheme.typography.displayLarge, Color.White, decimals = false, modifier = Modifier.padding(top = 4.dp))
-                if (target > 0) Text("of ${money(target, cur, false)}", style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.8f))
+            // Same totals as Home's savings card: archived goals and set-asides aren't savings progress.
+            val sum = remember(data) { data.goalSummary() }
+            BCard(Modifier.rise(0), radius = 28.dp, padding = 20.dp) {
+                Text("Saved across goals", style = MaterialTheme.typography.bodyMedium, color = extra.muted)
+                MoneyText(sum.saved, cur, MaterialTheme.typography.displayLarge, decimals = false, modifier = Modifier.padding(top = 4.dp))
+                if (sum.targetCents > 0) {
+                    Bar(sum.progress, MaterialTheme.colorScheme.primary, Modifier.padding(top = 10.dp), height = 8.dp)
+                    Text("${(sum.progress * 100).toInt()}% of ${money(sum.target, cur, false)}", style = MaterialTheme.typography.bodySmall,
+                        color = extra.muted, modifier = Modifier.padding(top = 6.dp))
+                }
                 val kept = asides.sumOf { it.saved }
                 if (kept > 0) Text("+ ${money(kept, cur, false)} set aside", style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.8f), modifier = Modifier.padding(top = 2.dp))
+                    color = extra.muted, modifier = Modifier.padding(top = 2.dp))
             }
             Text(dailyMotivation(), style = MaterialTheme.typography.bodyMedium, color = extra.muted,
                 modifier = Modifier.padding(top = 14.dp, start = 4.dp, end = 4.dp).rise(1))

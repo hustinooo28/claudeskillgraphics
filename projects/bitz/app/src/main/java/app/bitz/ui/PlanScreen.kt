@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,49 +32,38 @@ fun PlanScreen(data: AppData) {
     Page {
         item {
             ScreenTitle("This week", "${start.pretty()} – ${(start + 6).pretty()}", actions = {
-                RoundIcon(Icons.Outlined.AutoAwesome, "Ask Bitzy", ink = false) { ui.go(Route.Bitzy) }
-                RoundIcon(Icons.Outlined.Person, "Your income", ink = false) { ui.sheet(Sheet.EditProfile) }
+                RoundIcon(Icons.Outlined.Person, "Your income") { ui.sheet(Sheet.EditProfile) }
+                TabActions()
             })
         }
         item {
-            HeroCard(Modifier.rise(0)) {
+            // A plain card, not the orange hero: that is kept for the jar and safe to spend.
+            BCard(Modifier.rise(0), radius = 28.dp, padding = 20.dp) {
                 if (plan.health == Health.NO_INCOME) {
-                    Text("Let's plan your week", style = MaterialTheme.typography.headlineMedium, color = Color.White)
+                    Text("Let's plan your week", style = MaterialTheme.typography.headlineMedium)
                     Text("Add your allowance, salary or other income and Bitz suggests what to save and pay every week.",
-                        style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(top = 6.dp))
+                        style = MaterialTheme.typography.bodyMedium, color = extra.muted, modifier = Modifier.padding(top = 6.dp))
                     Spacer(Modifier.height(16.dp))
-                    HeroPill("Add income", solid = true) { ui.sheet(Sheet.EditProfile) }
-                    return@HeroCard
+                    PrimaryButton("Add income", Modifier.fillMaxWidth()) { ui.sheet(Sheet.EditProfile) }
+                    return@BCard
                 }
                 // The income plan: what this week's income should cover. What's safe to spend from the jar
                 // right now is one number, on Home and below; this is the plan behind it.
-                Text("Left from this week's income", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
-                MoneyText(kotlin.math.max(0.0, plan.free), cur, MaterialTheme.typography.displayLarge, Color.White, decimals = false,
+                Text("Left for living from this week's income", style = MaterialTheme.typography.bodyMedium, color = extra.muted)
+                MoneyText(kotlin.math.max(0.0, plan.free), cur, MaterialTheme.typography.displayLarge, decimals = false,
                     modifier = Modifier.padding(top = 4.dp))
                 val sts = remember(data) { data.safeToSpend() }
-                Text(
-                    "after saving and paying · Safe to spend now: " +
-                        (if (sts.short > 0) "${money(sts.short, cur, false)} short" else "${money(sts.safe, cur, false)} (${money(sts.perDay, cur, false)}/day)") + " ›",
-                    style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.9f),
-                    modifier = Modifier.pressable { ui.sheet(Sheet.SafeToSpend) }.padding(vertical = 2.dp))
-                Spacer(Modifier.height(18.dp))
-                // Where this week's income goes.
-                val inc = kotlin.math.max(plan.income, 1.0)
-                val save = (plan.toSave / inc).toFloat().coerceIn(0f, 1f)
-                val pay = (plan.toPay / inc).toFloat().coerceIn(0f, 1f - save)
-                Row(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f))) {
-                    if (save > 0) Box(Modifier.weight(save).fillMaxHeight().background(Color.White))
-                    if (pay > 0) Box(Modifier.weight(pay).fillMaxHeight().background(Color.White.copy(alpha = 0.6f)))
-                    if (1f - save - pay > 0) Spacer(Modifier.weight(1f - save - pay))
+                Row(Modifier.pressable { ui.sheet(Sheet.SafeToSpend) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (sts.short > 0) Icon(Icons.Outlined.WarningAmber, "Warning", Modifier.size(14.dp), tint = extra.negative)
+                    Text(
+                        "Safe to spend now: " + (if (sts.short > 0) "${money(sts.short, cur, false)} short" else "${money(sts.safe, cur, false)} (${money(sts.perDay, cur, false)}/day)") + " ›",
+                        style = MaterialTheme.typography.bodySmall, color = if (sts.short > 0) extra.negative else extra.muted)
                 }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Legend(Color.White, "Save ${money(plan.toSave, cur, false)}")
-                    Legend(Color.White.copy(alpha = 0.6f), "Pay ${money(plan.toPay, cur, false)}")
-                }
+                AllocationBar(plan, cur, Modifier.padding(top = 16.dp))
                 Spacer(Modifier.height(14.dp))
-                Text("${plan.health.title} · ${money(plan.income, cur, false)} coming in", style = MaterialTheme.typography.labelLarge, color = Color.White,
-                    modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.2f)).padding(horizontal = 12.dp, vertical = 7.dp))
+                val hc = when (plan.health) { Health.OVER -> extra.negative; Health.TIGHT -> extra.warn; else -> MaterialTheme.colorScheme.primary }
+                Text("${plan.health.title} · ${money(plan.income, cur, false)} coming in", style = MaterialTheme.typography.labelLarge, color = hc,
+                    modifier = Modifier.clip(CircleShape).background(hc.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 7.dp))
             }
         }
         item { CheckUp(data, Modifier.padding(top = 20.dp).rise(1), limit = 6) }
@@ -131,14 +120,6 @@ fun PlanScreen(data: AppData) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun Legend(c: Color, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(c))
-        Text(text, style = MaterialTheme.typography.bodySmall, color = Color.White, modifier = Modifier.padding(start = 6.dp))
     }
 }
 

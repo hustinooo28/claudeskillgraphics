@@ -80,6 +80,11 @@ class ScreenshotTest {
         }
 
     @Test fun home() = shot("01-home") { AppShell(sample) }
+    /** The whole Home, top to bottom, on a very tall screen. */
+    @Config(qualifiers = "w393dp-h2900dp-xxhdpi")
+    @Test fun homeFull() = shot("01c-home-full") { HomeScreen(sample) }
+    @Test fun homeStreakPage() = shot("01d-home-swipe-streak") { HomeScreen(sample, stagePage = 1) }
+    @Test fun homeWeekPage() = shot("01e-home-swipe-week") { HomeScreen(sample, stagePage = 2) }
     @Test fun quickAdd() = shot("01b-quick-add") { AppShell(sample, startWithMenu = true) }
     @Test fun homeDark() = shot("02-home-dark", dark = true) { AppShell(sample) }
     @Test fun plan() = shot("03-this-week") { PlanScreen(sample) }
@@ -114,7 +119,6 @@ class ScreenshotTest {
         }
     }
 
-    @Test fun flip() = shot("10-coin-toss") { LaunchFlip {} }
     @Test fun settings() = shot("09-settings", dark = true) { SettingsScreen(sample) }
     @Test fun unlock() = shot("15-coin-unlocked") {
         Launch.ready = true
@@ -187,7 +191,13 @@ class ScreenshotTest {
     @Test fun dashboard() = shot("22-home-dashboard") {
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(20.dp),
             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
-            SummaryCard(sample); CheckUp(sample, limit = 3) {}
+            DebtProgressCard(sample); SavingsProgressCard(sample); AllocationCard(sample.weeklyPlan(), "₱") {}
+        }
+    }
+    @Test fun dashboardEmpty() = shot("22b-home-progress-empty") {
+        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(20.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
+            DebtProgressCard(AppData()); SavingsProgressCard(AppData()); DashedEmpty("Nothing logged yet. Spent something? Log it in two taps.", "Log a spend") {}
         }
     }
     @Test fun checkOffs() = shot("23-home-check-offs") {

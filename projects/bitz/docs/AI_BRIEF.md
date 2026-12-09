@@ -46,14 +46,15 @@ It's native Kotlin + Jetpack Compose (minSdk 26), about 3 MB, offline-first. Dat
 - **Set aside** for irregular costs (padala, fees, medicine, birthdays), with "Use it".
 - **Loans tab:** left to pay, repaid, next payment, debt-free date, Record payment; "Pay extra?" preview that never invents interest savings.
 - **Bitzy** answers delayed allowance, padala, skip saving, what to cut, small purchases, extra loan payments, "before the 15th" and next month.
-- Optional evening recap, on-device stats in Settings. The launch coin flip stays; streaks live only on the Coins screen.
+- Optional evening recap, on-device stats in Settings. Since 1.8.0 the app opens straight to Home (no launch coin toss).
 
 
 **The main flow:** open the app → add funds → pay and save. Right after "Add to jar", the same sheet shows what's due and this week's goal amounts, already ticked (as much as the jar covers, payments first). "Pay and save ₱X" does them all in one tap; "Not now" keeps the money in the jar.
 
 **Home**
 - Jar balance and the jar itself, then **Add funds** and **Take out** buttons.
-- **"Did you do these?"**: a list of what's due this week and this week's goal amounts, e.g. "Did you pay SPayLater? ₱1,000 · due in 3 days" and "Did you save for Phone? ₱500". Tapping ✓ moves the money: the goal gets it, or the installment or bill is marked paid, and the amount leaves the jar. Tap ✓ again to undo; tap the words to change the amount.
+- **"Did you do these?"**: late items, bills and installment shortfalls due within 3 days, this week's loan payment from the plan's pay day ("Required for streak"), and goal amounts on each goal's pay day. Loan payments go through the repayment ledger (validated, saved, then shown); undoing one records a reversal after a confirmation.
+- **Your Debt Progress** and **Your Savings Goals** (plain cards with orange accents, under the jar, the jar card and the streak calendar): principal repaid vs principal of open loans, next installment, weekly repayment status, estimated debt-free date; saved vs target of non-archived savings goals, next contribution, closest to done, top three goals. Both are computed by `debtSummary()` and `goalSummary()`, the same functions the Loans and Goals tabs use.
 - A one-time "Get started" checklist, bills due later (only when there are some), and recent entries. Since 1.6.0 the check-up lives only on the Plan tab. (In 1.4.0 the week/month summary moved to the Your money screen and Safe to spend sits under the balance.)
 
 **Plan tab**
@@ -66,7 +67,8 @@ It's native Kotlin + Jetpack Compose (minSdk 26), about 3 MB, offline-first. Dat
 
 **Loans**
 - Adding a loan is a guide with one question per step and tap-to-pick answers.
-- The **repayment plan** turns all loans into one weekly amount. You choose "when do you want to be loan-free?" (Comfortable / 3 months / 6 months / 1 year). It pays the most expensive loan first, keeps within income minus living costs, bills and a 5% cushion, and warns when a due date is at risk.
+- The **repayment plan** turns all loans into one weekly amount. You choose "when do you want to be loan-free?" (Comfortable / 3 months / 6 months / 1 year). It pays the most expensive loan first, keeps within income minus living costs, bills and a 5% cushion, and warns when a due date is at risk. It never raises itself silently.
+- **Weekly direct repayment** (since 1.8.0): on the plan's pay day the weekly amount leaves the jar once and is credited to real installments, earliest due first, through a repayment ledger (`AppData.repayments`). Statuses: pending, partly paid, paid, paused (jar too short), missed (after 2 grace days). Lender-confirmed payments and Bitz-tracked contributions are kept apart.
 
 **Activity and analysis**
 - Search, filters, and entries that repeat weekly or monthly (a repeating expense becomes a bill, repeating income becomes pay).
@@ -103,7 +105,6 @@ It's native Kotlin + Jetpack Compose (minSdk 26), about 3 MB, offline-first. Dat
 - Home-screen widgets.
 - Streaks that unlock coin designs.
 - Photo coins.
-- A coin-flip greeting when the app opens.
 
 ## Rules any suggestion must follow
 

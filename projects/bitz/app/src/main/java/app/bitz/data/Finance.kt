@@ -253,6 +253,60 @@ fun Goal.monthlyNeeded(): Double {
     return left / months
 }
 
+/** Goals that count toward progress: savings goals that aren't archived (set-asides are money held to spend). */
+fun AppData.savingsGoals(): List<Goal> = goals.filter { !it.archived && !it.isSetAside }
+
+/** The next weekly amount a goal is planned to get, and on which day. */
+data class NextContribution(val goal: Goal, val amount: Double, val day: Long)
+
+/**
+ * Savings goals at a glance, straight from each goal's saved amount (moving money from the jar
+ * into a goal is counted once, as the goal's saved amount; never again as spending or income).
+ */
+data class GoalSummary(
+    val savedCents: Long,
+    val targetCents: Long,
+    val active: Int,
+    val completed: Int,
+    /** Up to every goal, in the order Home shows them. */
+    val ordered: List<Goal>,
+    val next: NextContribution?,
+    /** Goal expected to finish first at its planned weekly amount (an estimate), and when. */
+    val nearest: Pair<Goal, Long>?,
+) {
+    val saved: Double get() = savedCents.pesos()
+    val target: Double get() = targetCents.pesos()
+    val progress: Float get() = if (targetCents <= 0) 0f else (savedCents.toDouble() / targetCents).toFloat().coerceIn(0f, 1f)
+}
+
+fun AppData.goalSummary(now: Long = today()): GoalSummary {
+    val list = savingsGoals()
+    // Saved past the target doesn't count twice toward the total.
+    val saved = list.sumOf { minOf(it.saved.cents(), it.target.cents()).coerceAtLeast(0) }
+    val weekly = weeklyPlan(now).lines.filter { it.kind == PlanLine.Kind.GOAL }.associate { it.refId to it.weekly }
+    val open = list.filter { it.saved < it.target }
+    val ws = weekStartOf(now)
+    val next = open.mapNotNull { g ->
+        val w = weekly[g.id]?.takeIf { it > 0.005 } ?: return@mapNotNull null
+        val left = w - g.savedThisWeek(now)
+        val thisWeek = ws + goalPayDay(g) - 1
+        // This week's amount not in yet: it's due on the pay day (today if that has passed). Otherwise next week's.
+        if (left > 0.005) NextContribution(g, minOf(left, g.target - g.saved), maxOf(thisWeek, now))
+        else NextContribution(g, minOf(w, g.target - g.saved), thisWeek + 7)
+    }.minWithOrNull(compareBy<NextContribution> { it.day }.thenByDescending { it.amount })
+    val nearest = open.mapNotNull { g ->
+        val w = weekly[g.id]?.takeIf { it > 0.005 } ?: return@mapNotNull null
+        g to now + 7L * ceil((g.target - g.saved) / w).toLong()
+    }.minByOrNull { it.second }
+    // In progress first (soonest deadline, then furthest along), finished ones last.
+    val ordered = list.sortedWith(
+        compareBy<Goal> { it.saved >= it.target }
+            .thenBy { it.deadlineEpochDay ?: Long.MAX_VALUE }
+            .thenByDescending { it.progress() },
+    )
+    return GoalSummary(saved, list.sumOf { it.target.cents() }, open.size, list.size - open.size, ordered, next, nearest)
+}
+
 // ---------- motivation ----------
 
 /** Monday-based week number. */

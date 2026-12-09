@@ -1,8 +1,13 @@
 package app.bitz.ui
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -15,6 +20,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -33,18 +41,42 @@ import kotlinx.coroutines.launch
 /** Standard scrolling page with Bitz margins (room at the bottom for the tab bar). */
 @Composable
 fun Page(state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), content: LazyListScope.() -> Unit) {
-    LazyColumn(
-        Modifier.fillMaxSize(), state = state,
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 140.dp),
-        content = content,
-    )
+    Box(Modifier.fillMaxSize()) {
+        TopGlow()
+        LazyColumn(
+            Modifier.fillMaxSize(), state = state,
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 140.dp),
+            content = content,
+        )
+    }
+}
+
+/**
+ * A soft orange wash behind the top of every screen: two big curved shapes, blurred into a gradient
+ * that melts into the page. Drawn with radial gradients (a real blur needs Android 12), so it costs
+ * nothing on older phones.
+ */
+@Composable
+private fun TopGlow() {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val a = if (dark) 0.35f else 1f
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(420.dp)) {
+        val w = size.width; val h = size.height
+        // The deeper arc at the very top…
+        drawRect(androidx.compose.ui.graphics.Brush.radialGradient(
+            0f to Palette.Orange.copy(alpha = 0.30f * a), 1f to Color.Transparent,
+            center = androidx.compose.ui.geometry.Offset(w * 0.5f, -h * 0.25f), radius = w * 0.95f))
+        // …and a lighter one under it, a little to the side.
+        drawRect(androidx.compose.ui.graphics.Brush.radialGradient(
+            0f to Palette.OrangeBright.copy(alpha = 0.18f * a), 1f to Color.Transparent,
+            center = androidx.compose.ui.geometry.Offset(w * 0.8f, h * 0.15f), radius = w * 0.8f))
+    }
 }
 
 @Composable
-fun HomeScreen(data: AppData) {
+fun HomeScreen(data: AppData, stagePage: Int = 0) {
     val ui = LocalUi.current
     val cur = data.settings.currency
-    val due = data.upcoming(withinDays = 14)
     val feel = rememberFeel()
     var hidden by rememberSaveable { mutableStateOf(false) }
     val jar = data.jar
@@ -69,36 +101,20 @@ fun HomeScreen(data: AppData) {
                 style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 18.dp).rise(0),
             )
         }
-        // The jar on the left, as tall as what's beside it: the jar card (balance, how full, safe to spend) and the streak.
-        item { JarHero(data, hidden, { hidden = !hidden }, Modifier.padding(top = 16.dp).rise(1)) }
-        item {
-            Spacer(Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.rise(2)) {
-                PrimaryButton("Add funds", Modifier.weight(1f)) { feel.tap(); ui.sheet(Sheet.AddTxn(TxnType.IN)) }
-                SoftButton("Take out", Icons.Outlined.Remove, Modifier.weight(1f)) { ui.sheet(Sheet.AddTxn(TxnType.OUT)) }
-            }
-        }
-        item { CheckOffCard(data, Modifier.padding(top = 24.dp).rise(2)) }
-        item { GetStarted(data, Modifier.padding(top = 20.dp).rise(2)) }
+        // Swipe the stage: jar, streak, this week. Under it the jar card (balance, how full, safe to spend).
+        item { JarHero(data, hidden, { hidden = !hidden }, stagePage, Modifier.padding(top = 16.dp).rise(1)) }
+        // Progress first: debts, then savings. Both are figures from the ledger, never estimates dressed as facts.
+        item { DebtProgressCard(data, Modifier.padding(top = 10.dp).rise(2)) }
+        item { SavingsProgressCard(data, Modifier.padding(top = 14.dp).rise(3)) }
+        item { CheckOffCard(data, Modifier.padding(top = 24.dp).rise(3)) }
+        item { GetStarted(data, Modifier.padding(top = 20.dp).rise(3)) }
 
-        // Anything due within a week is already in "Did you do these?" above; nothing later means no section at all.
-        val later = due.filter { it.epochDay > today() + 7 }
-        if (later.isNotEmpty()) {
-            item { SectionHeader("Coming up", if (later.size > 3) "See all" else null) { ui.go(Route.Debts) } }
-            item {
-                ListCard(modifier = Modifier.rise(4)) {
-                    later.take(3).forEachIndexed { i, d ->
-                        if (i > 0) Hairline(56.dp)
-                        DueRow(d, cur) { ui.sheet(Sheet.Pay(d)) }
-                    }
-                }
-            }
-        }
-
-        val recent = data.txns.sortedByDescending { it.epochDay }.take(3)
+        val recent = data.txns.sortedWith(compareByDescending<Txn> { it.epochDay }.thenByDescending { it.minute ?: -1 }).take(3)
         item { SectionHeader("Recent", if (data.txns.isNotEmpty()) "See all" else null) { ui.go(Route.Activity) } }
         if (recent.isEmpty()) item {
-            Text("Nothing logged yet. Add funds or take some out and it shows up here.", style = MaterialTheme.typography.bodyMedium, color = extra.muted)
+            DashedEmpty("Nothing logged yet. Spent something? Log it in two taps.", "Log a spend", Modifier.rise(4)) {
+                ui.sheet(Sheet.AddTxn(TxnType.OUT))
+            }
         } else item {
             ListCard(modifier = Modifier.rise(4)) {
                 recent.forEachIndexed { i, t ->
@@ -115,103 +131,191 @@ fun HomeScreen(data: AppData) {
     }
 }
 
+/**
+ * The top of Home: a swipeable stage (the jar, then the streak calendar, then this week's plan) with
+ * labels that follow your finger, and under it the jar card with Add funds hanging off its edge.
+ * Swiping keeps Home short: the streak is one swipe away instead of a screen further down.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun JarHero(data: AppData, hidden: Boolean, onHide: () -> Unit, modifier: Modifier = Modifier) {
+private fun JarHero(data: AppData, hidden: Boolean, onHide: () -> Unit, startPage: Int, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
-    val cur = data.settings.currency
+    val feel = rememberFeel()
     val jar = data.jar
     val fill = if (jar.full > 0) (jar.balance / jar.full).toFloat() else 0f
-    // The cards on the right are measured first; the jar tile then gets exactly their height.
-    androidx.compose.ui.layout.Layout(
-        contents = listOf(
-            {
-                // Just the jar, as tall as the cards beside it. No card behind it.
-                Box {
-                    CoinJar(
-                        "main", fill, jar.lid, rememberCoinFaces(data.settings),
-                        Modifier.fillMaxSize(), coinsAcross = 6f,
-                        description = "${jar.name}: ${(fill * 100).toInt()}% full",
-                    )
-                    Box(Modifier.align(Alignment.BottomEnd)) { RoundIcon(Icons.Outlined.Palette, "Customize coins", size = 34.dp) { ui.go(Route.Coins) } }
+    val pages = listOf("Jar", "Streak", "This week")
+    val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = startPage) { pages.size }
+    val scope = rememberCoroutineScope()
+    // Something on the streak page needs you today: the label gets a dot.
+    val streakNeedsYou = remember(data) { Streaks.payPending(data) || Streaks.canCheckIn(data) }
+    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { if (it != 0) feel.select() } }
+
+    Column(modifier.fillMaxWidth()) {
+        StageTabs(pages, pager, dots = setOf(1).filter { streakNeedsYou }.toSet()) { i ->
+            scope.launch { pager.animateScrollToPage(i, animationSpec = Motion.soft()) }
+        }
+        // The stage is as tall as the page you're on, and grows or shrinks smoothly as you swipe,
+        // so the shorter pages (streak, this week) don't leave empty space.
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val jarH = with(density) { 330.dp.roundToPx() }
+        val heights = remember { mutableStateMapOf<Int, Int>() }
+        val pos = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, pages.size - 1f)
+        val lo = kotlin.math.floor(pos).toInt(); val hi = (lo + 1).coerceAtMost(pages.size - 1)
+        val hPx = androidx.compose.ui.util.lerp((heights[lo] ?: jarH).toFloat(), (heights[hi] ?: jarH).toFloat(), pos - lo)
+        androidx.compose.foundation.pager.HorizontalPager(
+            pager, Modifier.fillMaxWidth().padding(top = 6.dp).height(with(density) { hPx.toDp() }),
+            pageSpacing = 20.dp, beyondViewportPageCount = 2, verticalAlignment = Alignment.Top,
+        ) { page ->
+            // Fluid page change: the page leaving shrinks, fades and turns slightly away; the next one does the reverse.
+            Box(
+                Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)
+                    .onSizeChanged { heights[page] = it.height }
+                    .padding(vertical = 8.dp)
+                    .graphicsLayer {
+                        val off = (pager.currentPage - page) + pager.currentPageOffsetFraction
+                        val f = kotlin.math.abs(off).coerceIn(0f, 1f)
+                        val sc = 1f - 0.12f * f
+                        scaleX = sc; scaleY = sc
+                        alpha = 1f - 0.55f * f
+                        rotationY = (off * 14f).coerceIn(-14f, 14f)
+                        cameraDistance = 14f * density.density
+                    },
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                when (page) {
+                    0 -> Box(Modifier.fillMaxWidth().height(314.dp)) {
+                        CoinJar(
+                            "main", fill, jar.lid, rememberCoinFaces(data.settings),
+                            Modifier.fillMaxHeight().aspectRatio(0.72f).align(Alignment.Center), coinsAcross = 7f,
+                            description = "${jar.name}: ${(fill * 100).toInt()}% full",
+                        )
+                        Box(Modifier.align(Alignment.BottomEnd)) { RoundIcon(Icons.Outlined.Palette, "Customize coins") { ui.go(Route.Coins) } }
+                    }
+                    1 -> StreakCalendar(data)
+                    else -> AllocationCard(remember(data) { data.weeklyPlan() }, data.settings.currency) { ui.go(Route.Plan) }
                 }
-            },
-            {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    JarCard(data, fill, hidden, onHide)
-                    StreakCalendar(data)
-                }
-            },
-        ),
-        modifier = modifier.fillMaxWidth(),
-    ) { (left, right), c ->
-        val gap = 12.dp.roundToPx()
-        val lw = ((c.maxWidth - gap) * 0.4f).toInt()
-        val rw = c.maxWidth - gap - lw
-        val rp = right.map { it.measure(androidx.compose.ui.unit.Constraints(minWidth = rw, maxWidth = rw)) }
-        val h = maxOf(rp.maxOfOrNull { it.height } ?: 0, 200.dp.roundToPx())
-        val lp = left.map { it.measure(androidx.compose.ui.unit.Constraints.fixed(lw, h)) }
-        layout(c.maxWidth, h) {
-            lp.forEach { it.place(0, 0) }
-            rp.forEach { it.place(lw + gap, 0) }
+            }
+        }
+        // The jar card, with two lighter layers peeking out above it.
+        Box(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 4.dp)) {
+            Box(Modifier.matchParentSize().padding(horizontal = 30.dp).offset(y = (-16).dp)
+                .clip(RoundedCornerShape(30.dp)).background(Palette.Orange.copy(alpha = 0.14f)))
+            Box(Modifier.matchParentSize().padding(horizontal = 15.dp).offset(y = (-8).dp)
+                .clip(RoundedCornerShape(32.dp)).background(Palette.Orange.copy(alpha = 0.28f)))
+            JarCard(data, fill, hidden, onHide)
         }
     }
 }
 
-/** The jar's card: name, balance, how full (its limit), and safe to spend on a layer of its own. */
+/** Labels over the stage. The orange pill slides with the swipe, so you always see where you are. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun JarCard(data: AppData, fill: Float, hidden: Boolean, onHide: () -> Unit) {
-    val ui = LocalUi.current
-    val cur = data.settings.currency
-    val jar = data.jar
-    val s = remember(data) { data.safeToSpend() }
-    BCard(brush = Palette.Gradient, radius = 24.dp, padding = 12.dp) {
-        CompositionLocalProvider(LocalContentColor provides Color.White, LocalOnHero provides true) {
-            Row(Modifier.pressable(scaleTo = 0.95f) { ui.sheet(Sheet.EditJar) }, verticalAlignment = Alignment.CenterVertically) {
-                Text(jar.name, style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.85f), maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                Spacer(Modifier.width(4.dp))
-                Icon(Icons.Outlined.Edit, "Edit jar", Modifier.size(14.dp), tint = Color.White.copy(alpha = 0.85f))
-            }
-            val big = if (jar.balance >= 100_000) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium
-            Box(Modifier.pressable(scaleTo = 0.97f, feedback = { it.flip() }, onClick = onHide)) {
-                if (hidden) Text("••••••", style = big, color = Color.White)
-                else MoneyText(jar.balance, cur, big, Color.White, decimals = false)
-            }
-            // The limit: how much makes the jar full. One tap to change it.
-            Column(Modifier.padding(top = 4.dp).pressable(scaleTo = 0.97f) { ui.sheet(Sheet.EditJar) }) {
-                Bar(fill, color = Color.White, height = 4.dp)
-                Text("${(fill * 100).toInt().coerceAtLeast(0)}% of ${money(jar.full, cur, false)}", style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(top = 3.dp))
-            }
-            Spacer(Modifier.height(8.dp))
-            // Safe to spend, layered on the card.
-            Column(
-                Modifier.fillMaxWidth().pressable(scaleTo = 0.97f) { ui.sheet(Sheet.SafeToSpend) }
-                    .clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.18f)).padding(horizontal = 10.dp, vertical = 6.dp),
-            ) {
-                when {
-                    jar.balance <= 0 && data.txns.isEmpty() ->
-                        Text("Empty. Tap Add funds to drop in your first coins.", style = MaterialTheme.typography.bodySmall, color = Color.White)
-                    s.short > 0 -> {
-                        Text("${money(s.short, cur, false)} short", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                        Text("for what's due by ${s.until.pretty()}", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f), maxLines = 1)
-                    }
-                    else -> {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Safe to spend ", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f))
-                            Text(money(s.safe, cur, false), style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
-                            Icon(Icons.Outlined.ChevronRight, "See why", Modifier.size(16.dp), tint = Color.White)
-                        }
-                        Text("${money(s.perDay, cur, false)}/day · to ${s.until.pretty()}", style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+private fun StageTabs(labels: List<String>, pager: androidx.compose.foundation.pager.PagerState, dots: Set<Int>, onPick: (Int) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 16.dp).height(38.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainer)) {
+        val w = maxWidth / labels.size
+        val pos = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, labels.size - 1f)
+        Box(Modifier.offset(x = w * pos).width(w).fillMaxHeight().padding(3.dp).clip(CircleShape).background(Palette.Gradient))
+        Row(Modifier.fillMaxSize()) {
+            labels.forEachIndexed { i, l ->
+                val near = 1f - kotlin.math.abs(pos - i).coerceIn(0f, 1f)
+                Row(Modifier.weight(1f).fillMaxHeight().clickableNoRipple { onPick(i) }
+                    .semantics { contentDescription = "$l${if (i in dots) ", needs you today" else ""}" },
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Text(l, style = MaterialTheme.typography.labelLarge, maxLines = 1,
+                        color = androidx.compose.ui.graphics.lerp(extra.muted, Color.White, near))
+                    if (i in dots) Box(Modifier.padding(start = 5.dp).size(6.dp).clip(CircleShape)
+                        .background(androidx.compose.ui.graphics.lerp(Palette.Orange, Color.White, near)))
                 }
-                if (s.stale && data.txns.isNotEmpty()) Text(
-                    if (s.gap == null) "May be high: no spending yet" else "May be high: ${s.gap} days not updated",
-                    style = MaterialTheme.typography.bodySmall, color = Color.White, maxLines = 2)
             }
         }
     }
+}
+
+/**
+ * The jar's card: a soft orange tile with the jar's coin, the balance, the jar's name and how full it
+ * is; underneath, Safe to spend in an outlined pill and − / + to take money out or add funds.
+ */
+@Composable
+private fun JarCard(data: AppData, fill: Float, hidden: Boolean, onHide: () -> Unit) {
+    val ui = LocalUi.current
+    val feel = rememberFeel()
+    val cur = data.settings.currency
+    val jar = data.jar
+    val s = remember(data) { data.safeToSpend() }
+    val shape = RoundedCornerShape(36.dp)
+    val warm = androidx.compose.ui.graphics.Brush.linearGradient(
+        0f to Color(0xFFF7A447), 0.5f to Color(0xFFF58B2E), 1f to Color(0xFFF0691C))
+    val soft = Color.White.copy(alpha = 0.82f)
+    Column(Modifier.fillMaxWidth().lift(shape, 18.dp, glow = Palette.Orange).clip(shape).background(warm).padding(18.dp)) {
+        CompositionLocalProvider(LocalContentColor provides Color.White, LocalOnHero provides true) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // The jar's coin on a dark tile; tap to pick your coins.
+                Box(
+                    Modifier.size(78.dp).pressable(scaleTo = 0.92f) { ui.go(Route.Coins) }
+                        .lift(RoundedCornerShape(22.dp), 8.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF1C1C1E)),
+                    contentAlignment = Alignment.Center,
+                ) { Image(painterResource(R.drawable.bitz_coin), "Customize coins", Modifier.size(54.dp)) }
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    val big = if (jar.balance >= 1_000_000) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge
+                    Box(Modifier.pressable(scaleTo = 0.97f, feedback = { it.flip() }, onClick = onHide)) {
+                        if (hidden) Text("••••••", style = big, color = Color.White)
+                        else MoneyText(jar.balance, cur, big.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), Color.White, decimals = false)
+                    }
+                    Row(Modifier.pressable(scaleTo = 0.97f) { ui.sheet(Sheet.EditJar) }, verticalAlignment = Alignment.CenterVertically) {
+                        Text(jar.name, style = MaterialTheme.typography.titleMedium, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false))
+                        Icon(Icons.Outlined.Edit, "Edit jar", Modifier.padding(start = 5.dp).size(14.dp), tint = soft)
+                    }
+                    Text("${(fill * 100).toInt().coerceAtLeast(0)}% of ${money(jar.full, cur, false)}", style = MaterialTheme.typography.titleMedium,
+                        color = soft, maxLines = 1, modifier = Modifier.pressable(scaleTo = 0.97f) { ui.sheet(Sheet.EditJar) })
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Safe to spend, outlined. Tap for the breakdown.
+                Column(
+                    Modifier.weight(1f).height(58.dp).clip(CircleShape).border(2.dp, Color.White.copy(alpha = 0.38f), CircleShape)
+                        .pressable(scaleTo = 0.96f) { ui.sheet(Sheet.SafeToSpend) }.padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    when {
+                        jar.balance <= 0 && data.txns.isEmpty() -> Text("Empty. Tap + to add coins", style = MaterialTheme.typography.labelLarge, maxLines = 2)
+                        s.short > 0 -> {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.WarningAmber, "Warning", Modifier.size(16.dp), tint = Color.White)
+                                Text(" ${money(s.short, cur, false)} short", style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                            }
+                            Text("for what's due by ${s.until.pretty()}", style = MaterialTheme.typography.labelSmall, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        else -> {
+                            Text(if (s.stale && data.txns.isNotEmpty()) "Safe to spend · may be high" else "Safe to spend · ${money(s.perDay, cur, false)}/day",
+                                style = MaterialTheme.typography.labelSmall, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(money(s.safe, cur, false), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                // − takes money out, + adds funds: two halves of one control.
+                JarStep(Icons.Outlined.Remove, "Take out", RoundedCornerShape(topStart = 29.dp, bottomStart = 29.dp, topEnd = 10.dp, bottomEnd = 10.dp)) {
+                    ui.sheet(Sheet.AddTxn(TxnType.OUT))
+                }
+                Spacer(Modifier.width(4.dp))
+                JarStep(Icons.Outlined.Add, "Add funds", RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp, topEnd = 29.dp, bottomEnd = 29.dp)) {
+                    feel.tap(); ui.sheet(Sheet.AddTxn(TxnType.IN))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun JarStep(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, shape: androidx.compose.ui.graphics.Shape, onClick: () -> Unit) {
+    Box(
+        Modifier.size(width = 60.dp, height = 58.dp).pressable(scaleTo = 0.9f, onClick = onClick).clip(shape).background(Color.White.copy(alpha = 0.28f))
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, Modifier.size(26.dp), tint = Color.White) }
 }
 
 /** Save / pay / spend-per-day for this week, from the weekly plan. */

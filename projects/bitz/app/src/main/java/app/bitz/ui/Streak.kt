@@ -186,69 +186,125 @@ fun StreakCalendar(data: AppData, modifier: Modifier = Modifier) {
     val rest = Streaks.restDay(data, now)
     val open = Streaks.canCheckIn(data, now)
     val todo = remember(data) { data.checkOffs(now).count { it.isForToday(now) } }
+    // This week's loan payment: the pay day holds the streak until it's recorded.
+    val week = remember(data) { data.planWeek(now) }
+    val pending = week != null && week.isDue(now) && !week.jarShort
+    val paused = Streaks.paused(data, now)
+    val payCol = data.payPlan?.payDay?.takeIf { week != null }
+    val amt = { v: Double -> money(v, data.settings.currency, false) }
     val stage = Streaks.stage(cur)
     val next = Streaks.nextStage(cur)
     val symbol = data.settings.currency.trim().take(1).ifBlank { "₱" }
-    val date = java.time.LocalDate.ofEpochDay(now)
-    val first = date.withDayOfMonth(1)
-    val lead = first.dayOfWeek.value - 1
-    val len = date.lengthOfMonth()
-    BCard(modifier, onClick = { ui.go(Route.Coins) }, radius = 24.dp, padding = 12.dp) {
+    val warnColor = extra.warn
+    // Days a weekly loan payment was recorded: the deepest orange.
+    val payDays = remember(data) { data.activeRepayments().filter { it.kind == RepaymentKind.PLAN }.map { it.epochDay }.toSet() }
+    BCard(
+        modifier.then(if (pending || paused) Modifier.border(2.dp, warnColor, RoundedCornerShape(24.dp)) else Modifier),
+        onClick = { ui.go(Route.Coins) }, radius = 24.dp, padding = 14.dp,
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(if (cur == 0) "No streak yet" else "$cur-day streak", style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                Text(date.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault()),
+                Text(if (cur == 0) "No streak yet" else "$cur-day streak", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                Text("${active.size} day${if (active.size == 1) "" else "s"} kept · best ${maxOf(data.settings.bestStreak, cur)}",
                     style = MaterialTheme.typography.labelSmall, color = extra.muted)
             }
-            MoneyStageArt(stage ?: Streaks.stages.first(), Modifier.size(30.dp), symbol, faded = stage == null)
+            MoneyStageArt(stage ?: Streaks.stages.first(), Modifier.size(32.dp), symbol, faded = stage == null)
         }
-        Spacer(Modifier.height(4.dp))
-        Row(Modifier.fillMaxWidth()) {
-            listOf("M", "T", "W", "T", "F", "S", "S").forEach {
-                Text(it, style = MaterialTheme.typography.labelSmall, color = extra.muted, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-            }
-        }
-        val rows = (lead + len + 6) / 7
-        for (r in 0 until rows) Row(Modifier.fillMaxWidth().padding(top = 1.dp)) {
-            for (c in 0 until 7) {
-                val n = r * 7 + c - lead + 1
-                Box(Modifier.weight(1f).height(15.dp), contentAlignment = Alignment.Center) {
-                    if (n in 1..len) {
-                        val day = first.toEpochDay() + n - 1
-                        when {
-                            day in active -> DayCoin(Modifier.size(13.dp))
-                            day == now -> Box(
-                                Modifier.size(13.dp).pressable(scaleTo = 0.8f) {
-                                    when {
-                                        rest -> ui.toast("No allowance today. Your streak rests.")
-                                        open && Repo.checkIn() -> { feel.coin(); ui.toast("All done. Streak kept!") }
-                                        else -> { feel.error(); ui.toast("Check off today's \"Did you do these?\" first.") }
-                                    }
-                                }
-                                    .border(2.dp, if (rest) extra.hairline else MaterialTheme.colorScheme.primary, CircleShape)
-                                    .semantics { contentDescription = if (rest) "Today: no allowance, streak rests" else "Today: tap once everything is done" },
-                            )
-                            // Days without allowance don't count either way: a dash instead of a dot.
-                            !Streaks.counts(data, day) -> Box(Modifier.size(width = 6.dp, height = 2.dp).clip(CircleShape).background(extra.hairline))
-                            day < now -> Box(Modifier.size(5.dp).clip(CircleShape).background(extra.muted.copy(alpha = 0.35f)))
-                            else -> Box(Modifier.size(4.dp).clip(CircleShape).background(extra.hairline))
-                        }
-                    }
-                }
+        Spacer(Modifier.height(10.dp))
+        ContributionGrid(data, now, active, payDays, payCol, pending, paused, rest, warnColor) {
+            when {
+                rest -> ui.toast("No allowance today. Your streak rests.")
+                pending -> { feel.error(); ui.toast("Pay this week's ${amt(week!!.left)} to your loans first.") }
+                open && Repo.checkIn() -> { feel.coin(); ui.toast("All done. Streak kept!") }
+                else -> { feel.error(); ui.toast("Check off today's \"Did you do these?\" first.") }
             }
         }
         Text(
             when {
                 rest -> "No allowance today. Streak rests."
-                !done && open -> "All done today? Tap the ring."
+                paused -> "Paused: not enough for this week's loan payment yet"
+                pending -> "Pay ${amt(week!!.left)} to your loans to keep it"
+                !done && open -> "All done today? Tap today's square."
                 !done -> "$todo to do today to keep it"
                 next != null -> "${next.days - cur} day${if (next.days - cur == 1) "" else "s"} to " +
                     (if (next.kind == MoneyStage.Kind.BILL) "a $symbol${next.bill} bill" else next.name.lowercase())
                 else -> "You made it to a cash bundle!"
             },
-            style = MaterialTheme.typography.bodySmall, color = if (!done && !rest) MaterialTheme.colorScheme.primary else extra.muted,
-            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (pending || paused) warnColor else if (!done && !rest) MaterialTheme.colorScheme.primary else extra.muted,
+            maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp),
         )
+    }
+}
+
+/**
+ * GitHub-style grid: one column per week (oldest on the left, this week on the right), one row per
+ * weekday, as many weeks as fit. Kept days are orange, kept loan pay days a deeper orange, paused or
+ * grace days an orange outline, rest days (no allowance) a faint dash. Today has a ring; tap it once
+ * everything is done.
+ */
+@Composable
+private fun ContributionGrid(
+    data: AppData, now: Long, active: Set<Long>, payDays: Set<Long>, payCol: Int?,
+    pending: Boolean, paused: Boolean, rest: Boolean, warnColor: Color, onToday: () -> Unit,
+) {
+    val cell = 13.dp; val gap = 3.dp; val labelW = 14.dp
+    val orange = MaterialTheme.colorScheme.primary
+    val empty = extra.panel
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val weeks = (((maxWidth - labelW) + gap) / (cell + gap)).toInt().coerceIn(4, 53)
+        val thisMonday = now - (java.time.LocalDate.ofEpochDay(now).dayOfWeek.value - 1)
+        val firstMonday = thisMonday - 7L * (weeks - 1)
+        Column {
+            // Month names over the week a month starts in.
+            Row(Modifier.padding(start = labelW).height(14.dp)) {
+                var last = -1
+                for (w in 0 until weeks) {
+                    val m = java.time.LocalDate.ofEpochDay(firstMonday + 7L * w).plusDays(6).monthValue
+                    Box(Modifier.width(cell + gap)) {
+                        if (m != last && w < weeks - 1) Text(
+                            java.time.Month.of(m).getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()),
+                            style = MaterialTheme.typography.labelSmall, color = extra.muted, maxLines = 1, softWrap = false,
+                            modifier = Modifier.wrapContentWidth(unbounded = true, align = Alignment.Start),
+                        )
+                    }
+                    last = m
+                }
+            }
+            for (r in 0 until 7) Row(Modifier.padding(top = if (r == 0) 2.dp else gap), verticalAlignment = Alignment.CenterVertically) {
+                // M, W, F like GitHub; the loan pay day's row wears a small coin instead.
+                Box(Modifier.width(labelW), contentAlignment = Alignment.CenterStart) {
+                    if (payCol == r + 1) DayCoin(Modifier.size(9.dp).semantics { contentDescription = "Loan pay day" })
+                    else if (r % 2 == 0 && r < 6) Text("MTWTFSS"[r].toString(), style = MaterialTheme.typography.labelSmall, color = extra.muted)
+                }
+                for (w in 0 until weeks) {
+                    val day = firstMonday + 7L * w + r
+                    val shape = RoundedCornerShape(3.dp)
+                    val m = Modifier.padding(end = gap).size(cell).clip(shape)
+                    when {
+                        day > now -> Spacer(Modifier.padding(end = gap).size(cell))
+                        day == now -> Box(
+                            Modifier.padding(end = gap).size(cell).pressable(scaleTo = 0.8f, onClick = onToday)
+                                .clip(shape).background(if (day in active) orange else empty)
+                                .border(2.dp, if (rest) extra.hairline else if (pending || paused) warnColor else orange, shape)
+                                .semantics { contentDescription = if (rest) "Today: no allowance, streak rests" else if (pending) "Today: loan payment first" else "Today: tap once everything is done" },
+                        )
+                        day in active -> Box(m.background(if (day in payDays) Palette.Burnt else orange))
+                        !Streaks.counts(data, day) -> Box(m.background(empty.copy(alpha = 0.45f)))
+                        Streaks.excused(data, day) -> Box(m.border(1.5.dp, warnColor, shape).semantics { contentDescription = "Paused" })
+                        else -> Box(m.background(empty))
+                    }
+                }
+            }
+            // Legend, like GitHub's "Less … More".
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                Text("Missed", style = MaterialTheme.typography.labelSmall, color = extra.muted)
+                listOf(empty, orange, Palette.Burnt).forEach { c ->
+                    Box(Modifier.padding(start = 3.dp).size(9.dp).clip(RoundedCornerShape(2.dp)).background(c))
+                }
+                Text(" Kept · paid", style = MaterialTheme.typography.labelSmall, color = extra.muted)
+            }
+        }
     }
 }
 

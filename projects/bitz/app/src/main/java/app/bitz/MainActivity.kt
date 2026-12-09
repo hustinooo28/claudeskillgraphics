@@ -19,6 +19,8 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
@@ -70,7 +72,7 @@ class BitzApp : Application() {
 /** Where a widget tap asked to go ("add", "goals", "pay", "home"). */
 object DeepLink { var pending by mutableStateOf<String?>(null) }
 
-/** Flips to true when the launch coin toss is done; on-screen entrance animations wait for it. */
+/** Flips to true as the splash leaves; on-screen entrance animations wait for it. */
 object Launch { var ready by mutableStateOf(false) }
 
 class MainActivity : ComponentActivity() {
@@ -81,10 +83,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState != null) Launch.ready = true
         splash.setOnExitAnimationListener { p -> playSplashExit(p) }
-        // The coin toss runs once per cold start; a recreated activity (rotation, theme) skips it.
-        var flipping by mutableStateOf(savedInstanceState == null && !Launch.ready)
-        // Safety net: never leave the entrance waiting.
-        window.decorView.postDelayed({ Launch.ready = true; flipping = false }, 6000)
+        // The app opens straight to Home: as the splash fades, Home settles in and the tab bar slides up.
+        // Safety net: never leave the entrance waiting (if the splash exit never runs).
+        window.decorView.postDelayed({ Launch.ready = true }, 1200)
         enableEdgeToEdge()
         preferHighestRefreshRate()
         Repo.init(this); Feel.init(this)
@@ -101,10 +102,7 @@ class MainActivity : ComponentActivity() {
             }
             LaunchedEffect(s.autoUpdate) { if (BuildConfig.SELF_UPDATE && s.autoUpdate) app.bitz.update.Updater.check(applicationContext, manual = false) }
             BitzTheme(s.theme) {
-                Box(Modifier.fillMaxSize()) {
-                    AppShell(data)
-                    if (flipping) LaunchFlip { flipping = false; Launch.ready = true }
-                }
+                AppShell(data)
             }
         }
     }
@@ -114,9 +112,10 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra("bitz_open")?.let { DeepLink.pending = it }
     }
 
-    /** The system splash just fades; the coin toss (same coin, same spot) takes over underneath. */
+    /** The system splash fades and Home is already underneath, settling in as it goes. */
     private fun playSplashExit(p: SplashScreenViewProvider) {
-        p.view.animate().alpha(0f).setDuration(180).withEndAction { p.remove() }.start()
+        Launch.ready = true
+        p.view.animate().alpha(0f).setDuration(220).withEndAction { p.remove() }.start()
     }
 
     /** Ask for the fastest display mode (90/120/144 Hz) at the current resolution. */
@@ -290,7 +289,10 @@ fun AppShell(data: AppData, startWithMenu: Boolean = false) {
                 enter = slideInVertically(Motion.soft()) { it } + fadeIn(),
                 exit = slideOutVertically(Motion.soft()) { it } + fadeOut(),
             ) {
+                // Tap: log a spend (Add funds lives on Home). Hold: everything else you can add.
                 BottomBar(data, current, menuOpen, onTab = { ui.go(it) }, onFab = {
+                    if (menuOpen) { feel.close(); menuOpen = false } else sheet = Sheet.AddTxn(TxnType.OUT)
+                }, onFabHold = {
                     if (menuOpen) feel.close() else feel.menu()
                     menuOpen = !menuOpen
                 }, onRoute = { r -> menuOpen = false; ui.go(r) }) { s -> menuOpen = false; sheet = s }
@@ -313,8 +315,9 @@ private val BAR_GAP = 12.dp
  * Floating dark pill with the tabs (the active one expands to show its label) and a separate
  * gradient + button beside it. The quick-add panel morphs out of that button.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun BottomBar(data: AppData, current: Route, menuOpen: Boolean, onTab: (Route) -> Unit, onFab: () -> Unit, onRoute: (Route) -> Unit, onPick: (Sheet) -> Unit) {
+private fun BottomBar(data: AppData, current: Route, menuOpen: Boolean, onTab: (Route) -> Unit, onFab: () -> Unit, onFabHold: () -> Unit, onRoute: (Route) -> Unit, onPick: (Sheet) -> Unit) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     // Light mode: white pill with a hairline. Dark mode: charcoal pill.
     val pill = if (dark) Color(0xFF262626) else Color.White
@@ -353,13 +356,24 @@ private fun BottomBar(data: AppData, current: Route, menuOpen: Boolean, onTab: (
                 tabs.forEach { t -> TabItem(t, current == t.route, dark) { onTab(t.route) } }
             }
             Spacer(Modifier.width(10.dp))
+            val fabSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val fabDown by fabSrc.collectIsPressedAsState()
+            val fabScale by androidx.compose.animation.core.animateFloatAsState(if (fabDown) 0.88f else 1f, Motion.bouncy(), label = "fab")
             Box(
-                Modifier.size(BAR_H).pressable(scaleTo = 0.88f, feedback = {}, onClick = onFab)
+                Modifier.size(BAR_H).graphicsLayer { scaleX = fabScale; scaleY = fabScale }
+                    .combinedClickable(
+                        interactionSource = fabSrc, indication = null,
+                        onClickLabel = if (menuOpen) "Close" else "Log a spend", onLongClickLabel = "More to add",
+                        onLongClick = onFabHold, onClick = onFab,
+                    )
                     .clip(CircleShape).then(if (menuOpen) Modifier.background(closeBg) else Modifier.background(Palette.Gradient)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Outlined.Add, "Quick add", tint = Color.White,
-                    modifier = Modifier.size(28.dp).graphicsLayer { rotationZ = 135f * p.value })
+                // A minus: this button takes money out (logs a spend). Opening the menu turns it into a close ×.
+                if (p.value > 0.5f) Icon(Icons.Outlined.Add, "Close", tint = Color.White,
+                    modifier = Modifier.size(28.dp).graphicsLayer { rotationZ = 45f + 90f * p.value })
+                else Icon(Icons.Outlined.Remove, if (menuOpen) "Close" else "Log a spend. Hold for more.", tint = Color.White,
+                    modifier = Modifier.size(28.dp).graphicsLayer { alpha = 1f - p.value * 2f })
             }
         }
     }

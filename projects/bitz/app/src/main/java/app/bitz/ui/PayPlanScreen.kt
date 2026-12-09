@@ -87,30 +87,30 @@ fun PayPlanScreen(data: AppData) {
 
         // The answer: what to set aside and when you're done.
         item {
-            HeroCard(Modifier.rise(0)) {
-                Text("Pay every $day", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
-                MoneyText(w, cur, MaterialTheme.typography.displayLarge, Color.White, decimals = false, modifier = Modifier.padding(top = 4.dp))
-                if (every != PayEvery.WEEK) Text("About ${per(w)}", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
+            BCard(Modifier.rise(0), radius = 28.dp, padding = 20.dp) {
+                Text("Pay every $day", style = MaterialTheme.typography.bodyMedium, color = extra.muted)
+                MoneyText(w, cur, MaterialTheme.typography.displayLarge, decimals = false, modifier = Modifier.padding(top = 4.dp))
+                if (every != PayEvery.WEEK) Text("About ${per(w)}", style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 if (payNow.isNotEmpty())
-                    Text("+ ${money(payNow.sumOf { it.amount }, cur, false)} from your jar now", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                    Text("+ ${money(payNow.sumOf { it.amount }, cur, false)} from your jar now", style = MaterialTheme.typography.titleSmall)
                 Text(
                     sim.doneDay?.let { "${if (openLoans.size > 1) "All ${openLoans.size} loans" else "Loan"} done by ${it.pretty()}" } ?: "Not enough to clear your loans",
-                    style = MaterialTheme.typography.titleSmall, color = Color.White,
+                    style = MaterialTheme.typography.titleSmall,
                 )
                 room?.let { r ->
                     Text("Leaves about ${per((r.income - r.bills - w).coerceAtLeast(0.0))} for everything else",
-                        style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(top = 2.dp))
+                        style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 2.dp))
                 }
                 Spacer(Modifier.height(16.dp))
                 val paidSoFar = data.debts.sumOf { it.paidAmount() }
                 val total = paidSoFar + all.sumOf { it.amount }
-                Bar((paidSoFar / total).toFloat(), Color.White, height = 8.dp)
+                Bar((paidSoFar / total).toFloat(), MaterialTheme.colorScheme.primary, height = 8.dp)
                 Text("${money(paidSoFar, cur, false)} paid of ${money(total, cur, false)}", style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(top = 6.dp))
+                    color = extra.muted, modifier = Modifier.padding(top = 6.dp))
                 Spacer(Modifier.height(14.dp))
                 Text(if (isSaved) "✓ This is your plan" else if (saved != null) "Changed · your plan is ${per(saved.weekly)}" else "Not saved yet",
-                    style = MaterialTheme.typography.labelLarge, color = Color.White,
-                    modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.2f)).padding(horizontal = 12.dp, vertical = 7.dp))
+                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.clip(CircleShape).background(extra.tint).padding(horizontal = 12.dp, vertical = 7.dp))
             }
         }
 
