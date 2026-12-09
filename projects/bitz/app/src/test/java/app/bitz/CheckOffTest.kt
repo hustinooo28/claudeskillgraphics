@@ -19,8 +19,8 @@ class CheckOffTest {
 
     @Test fun asksAboutPaymentsDueThisWeekAndThisWeeksGoalAmount() {
         val c = Repo.data.value.checkOffs(now)
-        assertEquals(listOf(CheckOff.Kind.LOAN, CheckOff.Kind.BILL, CheckOff.Kind.GOAL), c.map { it.kind })
-        assertEquals(1000.0, c[0].amount, 0.01)
+        assertEquals(listOf(CheckOff.Kind.BILL, CheckOff.Kind.LOAN, CheckOff.Kind.GOAL), c.map { it.kind })   // soonest first
+        assertEquals(1000.0, c[1].amount, 0.01)
         assertTrue(c[2].amount in 900.0..1000.0)   // ₱10,000 over the 10–11 weeks left
     }
 
@@ -62,5 +62,15 @@ class CheckOffTest {
         val g = Repo.data.value.checkOffs(now).first { it.kind == CheckOff.Kind.GOAL }
         assertTrue(g.question.contains("the rest"))
         assertEquals(full - 400.0, g.amount, 0.01)
+    }
+
+    @Test fun neverEmptyWhenThereIsSomethingToPayOrSave() {
+        // No income, a goal with no date, a loan due in 3 weeks: 1.3.1 showed nothing for this.
+        val d = AppData(jar = Jar(balance = 3000.0), goals = listOf(Goal(name = "Bike", target = 6000.0)),
+            debts = listOf(Debt(name = "GGives", principal = 2000.0, termMonths = 2, firstDueEpochDay = now + 21)))
+        val c = d.checkOffs(now)
+        assertEquals(listOf("GGives", "Bike"), c.map { it.name })
+        assertTrue(c[0].question.startsWith("Paid GGives already"))
+        assertEquals(500.0, c[1].amount, 0.01)   // ₱6,000 over 12 weeks
     }
 }

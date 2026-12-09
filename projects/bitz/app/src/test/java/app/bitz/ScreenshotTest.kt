@@ -179,6 +179,9 @@ class ScreenshotTest {
         app.bitz.data.Repo.setForPreview(sample)
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(20.dp)) { PutToWork(5000.0) }
     }
+    @Test fun homeEmptyCheckOffs() = shot("26-home-nothing-yet") {
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(20.dp)) { CheckOffCard(AppData()) }
+    }
     @Test fun analysis() = shot("19-your-money") { AnalysisScreen(sample) }
     @Test fun budgets() = shot("20-budgets") { BudgetsScreen(sample) }
     @Test fun activity() = shot("21-activity") { ActivityScreen(sample) }

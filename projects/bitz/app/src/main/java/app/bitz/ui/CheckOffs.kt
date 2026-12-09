@@ -40,7 +40,7 @@ fun CheckOffCard(data: AppData, modifier: Modifier = Modifier, preview: Map<Stri
     val byKey = live.associateBy { it.key } + checked.mapValues { it.value.first }
     SideEffect { live.forEach { if (it.key !in order) order.add(it.key) } }
     val keys = (order.filter { it in byKey } + live.map { it.key }.filter { it !in order }).distinct()
-    if (keys.isEmpty()) return
+    if (keys.isEmpty()) { CheckOffEmpty(data, modifier); return }
     var more by remember { mutableStateOf(false) }
     val shown = if (more) keys else keys.take(4)
     val left = keys.count { it !in checked && it !in preview }
@@ -79,6 +79,27 @@ fun CheckOffCard(data: AppData, modifier: Modifier = Modifier, preview: Map<Stri
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.fillMaxWidth().pressable(scaleTo = 0.97f) { more = !more }.padding(vertical = 14.dp, horizontal = 56.dp))
             }
+        }
+    }
+}
+
+/** Never a blank space: says why there's nothing to tick, or how to get started. */
+@Composable
+private fun CheckOffEmpty(data: AppData, modifier: Modifier) {
+    val ui = LocalUi.current
+    val cur = data.settings.currency
+    val nothingYet = data.goals.none { it.saved < it.target } && data.debts.none { !it.isCleared() } && data.bills.none { !it.done }
+    Column(modifier) {
+        Text(if (nothingYet) "Pay and save from here" else "All done for now", style = MaterialTheme.typography.titleLarge)
+        Text(
+            if (nothingYet) "Add a goal or a loan. Bitz then asks here when it's time to save or pay, and one tap moves the money from your jar."
+            else data.upcoming(120).firstOrNull()?.let { "Nothing to pay or save right now. Next: ${it.title}, ${money(it.amount, cur, false)} on ${it.epochDay.pretty()}." }
+                ?: "Nothing to pay or save right now.",
+            style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(bottom = 10.dp),
+        )
+        if (nothingYet) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SoftButton("New goal", Icons.Outlined.Savings, Modifier.weight(1f)) { ui.sheet(Sheet.EditGoal()) }
+            SoftButton("Add a loan", Icons.Outlined.CreditCard, Modifier.weight(1f)) { ui.sheet(Sheet.EditDebt()) }
         }
     }
 }

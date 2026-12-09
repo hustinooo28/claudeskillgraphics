@@ -42,40 +42,51 @@ fun Goal.savedThisWeek(now: Long = today()): Double {
 }
 
 /**
- * Payments due within a week (and anything late) first, then this week's goal amounts
- * from the weekly plan, minus what's already been put in this week.
+ * Late payments first, then each loan's and bill's next payment (anything due within a week, or
+ * the next one within a month so the list is never mysteriously empty), then this week's amount
+ * for every open goal, minus what's already gone in this week.
  */
 fun AppData.checkOffs(now: Long = today()): List<CheckOff> {
-    val out = ArrayList<CheckOff>()
+    val pays = ArrayList<CheckOff>()
     val soon = now + 7
+    val month = now + 31
     fun whenText(day: Long) = when {
         day < now -> "Late since ${day.pretty()}"
         day == now -> "Due today"
         day == now + 1 -> "Due tomorrow"
         else -> "Due ${day.relative()} (${day.pretty()})"
     }
+    fun ask(name: String, day: Long) = if (day <= soon) "Did you pay $name?" else "Paid $name already?"
     for (d in debts) {
         val sched = d.schedule()
-        sched.filter { !it.paid && it.dueEpochDay <= soon }.take(2).forEach { i ->
-            out += CheckOff("loan:${d.id}:${i.index}", CheckOff.Kind.LOAN, d.id, i.index, d.name, i.amount,
-                "Did you pay ${d.name}?", "${whenText(i.dueEpochDay)} · ${i.index + 1} of ${sched.size}", i.dueEpochDay < now, i.dueEpochDay)
+        val open = sched.filter { !it.paid }
+        val due = open.filter { it.dueEpochDay <= soon }.take(2).ifEmpty { open.take(1).filter { it.dueEpochDay <= month } }
+        due.forEach { i ->
+            pays += CheckOff("loan:${d.id}:${i.index}", CheckOff.Kind.LOAN, d.id, i.index, d.name, i.amount,
+                ask(d.name, i.dueEpochDay), "${whenText(i.dueEpochDay)} · ${i.index + 1} of ${sched.size}", i.dueEpochDay < now, i.dueEpochDay)
         }
     }
-    for (b in bills) if (!b.done && b.dueEpochDay <= soon) {
-        out += CheckOff("bill:${b.id}:${b.dueEpochDay}", CheckOff.Kind.BILL, b.id, -1, b.name, b.amount,
-            "Did you pay ${b.name}?", whenText(b.dueEpochDay), b.dueEpochDay < now, b.dueEpochDay)
+    for (b in bills) if (!b.done && b.dueEpochDay <= month) {
+        pays += CheckOff("bill:${b.id}:${b.dueEpochDay}", CheckOff.Kind.BILL, b.id, -1, b.name, b.amount,
+            ask(b.name, b.dueEpochDay), whenText(b.dueEpochDay), b.dueEpochDay < now, b.dueEpochDay)
     }
-    out.sortWith(compareByDescending<CheckOff> { it.late })
+    val out = ArrayList(pays.sortedWith(compareByDescending<CheckOff> { it.late }.thenBy { it.day ?: Long.MAX_VALUE }))
 
     val week = periodRange(BudgetPeriod.WEEK, now).first
-    for (line in weeklyPlan(now).lines) {
-        if (line.kind != PlanLine.Kind.GOAL) continue
-        val g = goals.find { it.id == line.refId } ?: continue
+    val planned = weeklyPlan(now).lines.filter { it.kind == PlanLine.Kind.GOAL }.associateBy { it.refId }
+    for (g in goals) {
+        if (g.saved >= g.target - 0.5) continue
         val done = max(0.0, g.savedThisWeek(now))
-        // Fix this week's amount from where the goal stood on Monday, so saving part of it
-        // doesn't shrink the rest.
+        val before = g.saved - done
+        // This week's amount is fixed from where the goal stood on Monday, so saving part of it
+        // doesn't shrink the rest. Without a date or an income to plan from, spread it over 12 weeks.
         val dl = g.deadlineEpochDay
-        val target = ceil(if (dl != null && dl > week) (g.target - (g.saved - done)) / max(1.0, ceil((dl - week) / 7.0)) else line.weekly)
+        val raw = when {
+            dl != null && dl > week -> (g.target - before) / max(1.0, ceil((dl - week) / 7.0))
+            (planned[g.id]?.weekly ?: 0.0) >= 1 -> planned.getValue(g.id).weekly
+            else -> ceil((g.target - before) / 12.0 / 10.0) * 10.0
+        }
+        val target = ceil(raw)
         val left = minOf(target - done, g.target - g.saved)
         if (left < 1) continue
         out += CheckOff("goal:${g.id}:$week", CheckOff.Kind.GOAL, g.id, -1, g.name, ceil(left),

@@ -28,12 +28,13 @@ import app.bitz.data.*
 import kotlin.math.max
 import androidx.compose.foundation.layout.aspectRatio
 import java.time.LocalTime
+import kotlinx.coroutines.launch
 
 /** Standard scrolling page with Bitz margins (room at the bottom for the tab bar). */
 @Composable
-fun Page(content: LazyListScope.() -> Unit) {
+fun Page(state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), content: LazyListScope.() -> Unit) {
     LazyColumn(
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize(), state = state,
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 140.dp),
         content = content,
     )
@@ -48,7 +49,10 @@ fun HomeScreen(data: AppData) {
     var hidden by rememberSaveable { mutableStateOf(false) }
     val jar = data.jar
     val fill = if (jar.full > 0) (jar.balance / jar.full).toFloat() else 0f
-    Page {
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val todo = remember(data) { data.checkOffs() }
+    Page(list) {
         item {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Image(painterResource(R.drawable.bitz_coin), null, Modifier.size(40.dp))
@@ -85,6 +89,24 @@ fun HomeScreen(data: AppData) {
                     },
                     style = MaterialTheme.typography.bodySmall, color = extra.muted,
                 )
+                // Visible without scrolling: how many things are waiting below, one tap to get there.
+                if (todo.isNotEmpty()) {
+                    val late = todo.count { it.late }
+                    Row(
+                        Modifier.padding(top = 10.dp).pressable(scaleTo = 0.94f) { scope.launch { list.animateScrollToItem(4) } }
+                            .clip(CircleShape).background(if (late > 0) extra.negative.copy(alpha = 0.12f) else extra.tint)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            (if (late > 0) "$late late · " else "") + "${todo.size} to pay or save",
+                            style = MaterialTheme.typography.labelLarge, color = if (late > 0) extra.negative else MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Icon(Icons.Outlined.ArrowDownward, "Show them", modifier = Modifier.size(16.dp),
+                            tint = if (late > 0) extra.negative else MaterialTheme.colorScheme.primary)
+                    }
+                }
                 Spacer(Modifier.height(6.dp))
                 CoinJar(
                     "main", fill, jar.lid, rememberCoinFaces(data.settings),
