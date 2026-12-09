@@ -263,7 +263,7 @@ fun ActionTile(label: String, icon: ImageVector, modifier: Modifier = Modifier, 
             Modifier.size(56.dp).clip(RoundedCornerShape(18.dp))
                 .background(if (light) Color.White else extra.ink),
             contentAlignment = Alignment.Center,
-        ) { Icon(icon, label, tint = if (light) Palette.Orange else extra.onInk, modifier = Modifier.size(22.dp)) }
+        ) { Icon(icon, label, tint = if (light) MaterialTheme.colorScheme.primary else extra.onInk, modifier = Modifier.size(22.dp)) }
         Text(label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
             color = if (light) Color.White else MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 8.dp), maxLines = 1)
     }

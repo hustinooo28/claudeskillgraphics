@@ -13,6 +13,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -56,11 +57,26 @@ object Palette {
     val Burnt = Color(0xFFB23A00)
     val Deep = Color(0xFFC10801)
 
-    /** The brand gradient: bright orange to deep red-orange, always paired with white. Flat — no shading or depth. */
-    val Gradient: Brush = Brush.linearGradient(
+    /** Dark mode's oranges: the same hues, dimmer and deeper, so they don't glare on black. */
+    val NightOrange = Color(0xFFC04A10)
+    val NightBright = Color(0xFFC95A1E)
+    val NightDeep = Color(0xFF8A2808)
+    /** Orange text and small marks on black: a touch lighter than [NightOrange] so it stays readable. */
+    val NightInk = Color(0xFFD2652C)
+
+    private val DayGradient: Brush = Brush.linearGradient(
         0f to OrangeBright, 0.55f to Orange, 1f to Deep,
         start = Offset(0f, 0f), end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
     )
+    private val NightGradient: Brush = Brush.linearGradient(
+        0f to NightBright, 0.55f to NightOrange, 1f to NightDeep,
+        start = Offset(0f, 0f), end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
+    )
+
+    /** The brand gradient: bright orange to deep red-orange, always paired with white; dimmer in dark mode. */
+    val Gradient: Brush
+        @androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable
+        get() = if (androidx.compose.material3.MaterialTheme.colorScheme.background.luminance() < 0.5f) NightGradient else DayGradient
 }
 
 @Immutable
@@ -107,11 +123,11 @@ private val Light = lightColorScheme(
 )
 
 private val Dark = darkColorScheme(
-    primary = Palette.Orange,
+    primary = Palette.NightOrange,
     onPrimary = Color.White,
     primaryContainer = Color(0xFF3A1A08),
     onPrimaryContainer = Color(0xFFFFD9C4),
-    secondary = Palette.Orange,
+    secondary = Palette.NightOrange,
     onSecondary = Color.White,
     secondaryContainer = Color(0xFF3A1A08),
     onSecondaryContainer = Color(0xFFFFD9C4),
@@ -192,8 +208,8 @@ fun BitzTheme(themePref: Int, content: @Composable () -> Unit) {
     val dark = when (themePref) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
     // Orange + white. Greys only for secondary text and quiet surfaces.
     val extra = if (dark)
-        Extra(Palette.OrangeBright, Color(0xFFFF7A3D), Palette.OrangeBright, Palette.LightGray, Palette.DarkGray, Color(0xFF2A1205),
-            Palette.Coal2, Palette.Orange, Color.White)
+        Extra(Palette.NightInk, Color(0xFFE0784A), Palette.NightInk, Palette.LightGray, Palette.DarkGray, Color(0xFF231006),
+            Palette.Coal2, Palette.NightOrange, Color.White)
     else
         Extra(Palette.Orange, Palette.Burnt, Palette.Orange, Palette.Gray, Color(0xFFEDEDED), Color(0xFFFFF1E8),
             Color(0xFFF3F3F3), Palette.Orange, Color.White)

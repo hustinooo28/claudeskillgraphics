@@ -346,7 +346,7 @@ private fun BottomBar(data: AppData, current: Route, menuOpen: Boolean, onTab: (
             Box(
                 Modifier.offset(y = lerp(0.dp, -(BAR_H + BAR_GAP), v)).size(lerp(BAR_H, fullW, v), lerp(BAR_H, 300.dp, v))
                     .clip(RoundedCornerShape(lerp(BAR_H / 2, 30.dp, v)))
-                    .background(androidx.compose.ui.graphics.lerp(Palette.Orange, panel, ((v - 0.1f) / 0.4f).coerceIn(0f, 1f))),
+                    .background(androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, panel, ((v - 0.1f) / 0.4f).coerceIn(0f, 1f))),
             ) {
                 val a = ((v - 0.45f) / 0.55f).coerceIn(0f, 1f)
                 if (a > 0f) QuickAddGrid(data, Modifier.graphicsLayer { alpha = a; translationY = (1 - a) * 24.dp.toPx() }, onRoute, onPick)

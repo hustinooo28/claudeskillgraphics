@@ -103,6 +103,9 @@ class ScreenshotTest {
     @Test fun cartItemSheet() = shot("42-cart-item") { col { CartItemForm(Sheet.CartItem("c2"), sample) } }
     @Test fun quickAdd() = shot("01b-quick-add") { AppShell(sample, startWithMenu = true) }
     @Test fun homeDark() = shot("02-home-dark", dark = true) { AppShell(sample) }
+    @Test fun homeCartDark() = shot("02b-home-cart-dark", dark = true) { HomeScreen(sample, stagePage = 1) }
+    @Test fun debtsDark() = shot("02c-loans-dark", dark = true) { DebtsScreen(sample) }
+    @Test fun takeOutDark() = shot("02d-take-out-dark", dark = true) { app.bitz.data.Repo.setForPreview(sample); col { TxnForm(Sheet.AddTxn(TxnType.OUT), sample) } }
     @Test fun plan() = shot("03-this-week") { PlanScreen(sample) }
     @Test fun planEmpty() = shot("03b-this-week-no-income") { PlanScreen(sample.copy(profile = null)) }
     @Test fun debts() = shot("03c-loans-bills") { DebtsScreen(sample) }

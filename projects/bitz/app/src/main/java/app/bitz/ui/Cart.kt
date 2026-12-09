@@ -110,7 +110,7 @@ fun CartStage(data: AppData, active: Boolean, modifier: Modifier = Modifier) {
             }
             Box(
                 Modifier.requiredSize(46.dp).pressable(scaleTo = 0.9f) { ui.sheet(Sheet.AddToCart) }
-                    .lift(CircleShape, 10.dp, glow = Palette.Orange).clip(CircleShape).background(Palette.Gradient)
+                    .lift(CircleShape, 10.dp, glow = MaterialTheme.colorScheme.primary).clip(CircleShape).background(Palette.Gradient)
                     .semantics { contentDescription = "Add to cart" },
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Outlined.Add, null, tint = Color.White, modifier = Modifier.size(26.dp)) }
@@ -293,8 +293,9 @@ private class BasketGeom(val w: Float, val h: Float, val dp: Float) {
 /** A wire shopping basket from above, all in orange: rim, sloping sides with wires, the grid floor, handles. */
 private fun DrawScope.drawBasket(g: BasketGeom, dark: Boolean, bg: Color) {
     val dp = g.dp
-    val wire = Palette.Orange
-    val deep = Palette.Burnt
+    val wire = if (dark) Palette.NightOrange else Palette.Orange
+    val deep = if (dark) Palette.NightDeep else Palette.Burnt
+    val bright = if (dark) Palette.NightBright else Palette.OrangeBright
     // Shadow on the "table".
     drawRoundRect(Color.Black.copy(alpha = if (dark) 0.35f else 0.10f), Offset(g.rimL + 6 * dp, g.rimT + 12 * dp),
         Size(g.rimR - g.rimL - 6 * dp, g.rimB - g.rimT), CornerRadius(g.corner))
@@ -345,7 +346,7 @@ private fun DrawScope.drawBasket(g: BasketGeom, dark: Boolean, bg: Color) {
     }
     // The rim: a thick, rounded orange wire with a highlight.
     drawRoundRect(deep, Offset(g.rimL, g.rimT + 2 * dp), Size(g.rimR - g.rimL, g.rimB - g.rimT), CornerRadius(g.corner), style = Stroke(7 * dp))
-    drawRoundRect(Brush.linearGradient(listOf(Palette.OrangeBright, wire, deep), Offset(g.rimL, g.rimT), Offset(g.rimR, g.rimB)),
+    drawRoundRect(Brush.linearGradient(listOf(bright, wire, deep), Offset(g.rimL, g.rimT), Offset(g.rimR, g.rimB)),
         Offset(g.rimL, g.rimT), Size(g.rimR - g.rimL, g.rimB - g.rimT), CornerRadius(g.corner), style = Stroke(7 * dp))
     drawRoundRect(Color.White.copy(alpha = 0.45f), Offset(g.rimL - 1.5f * dp, g.rimT - 1.5f * dp), Size(g.rimR - g.rimL, g.rimB - g.rimT),
         CornerRadius(g.corner), style = Stroke(1.4f * dp))

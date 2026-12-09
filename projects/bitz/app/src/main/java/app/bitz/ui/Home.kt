@@ -62,15 +62,16 @@ fun Page(state: androidx.compose.foundation.lazy.LazyListState = androidx.compos
 fun TopGlow() {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val a = if (dark) 0.35f else 1f
+    val glowA = MaterialTheme.colorScheme.primary; val glowB = if (dark) Palette.NightBright else Palette.OrangeBright
     androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(420.dp)) {
         val w = size.width; val h = size.height
         // The deeper arc at the very top…
         drawRect(androidx.compose.ui.graphics.Brush.radialGradient(
-            0f to Palette.Orange.copy(alpha = 0.30f * a), 1f to Color.Transparent,
+            0f to glowA.copy(alpha = 0.30f * a), 1f to Color.Transparent,
             center = androidx.compose.ui.geometry.Offset(w * 0.5f, -h * 0.25f), radius = w * 0.95f))
         // …and a lighter one under it, a little to the side.
         drawRect(androidx.compose.ui.graphics.Brush.radialGradient(
-            0f to Palette.OrangeBright.copy(alpha = 0.18f * a), 1f to Color.Transparent,
+            0f to glowB.copy(alpha = 0.18f * a), 1f to Color.Transparent,
             center = androidx.compose.ui.geometry.Offset(w * 0.8f, h * 0.15f), radius = w * 0.8f))
     }
 }
@@ -241,7 +242,7 @@ private fun CardStack(labels: List<String>, start: Int, dots: Set<Int>, modifier
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(l, style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.colorScheme.primary else extra.muted, maxLines = 1)
-                    if (i in dots) Box(Modifier.padding(start = 5.dp).size(6.dp).clip(CircleShape).background(Palette.Orange))
+                    if (i in dots) Box(Modifier.padding(start = 5.dp).size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -249,16 +250,16 @@ private fun CardStack(labels: List<String>, start: Int, dots: Set<Int>, modifier
             labels.indices.forEach { i ->
                 val wDot by androidx.compose.animation.core.animateDpAsState(if (i == top) 16.dp else 6.dp, Motion.soft(), label = "dot")
                 Box(Modifier.padding(start = 4.dp).height(6.dp).width(wDot).clip(CircleShape)
-                    .background(if (i == top) Palette.Orange else extra.hairline))
+                    .background(if (i == top) MaterialTheme.colorScheme.primary else extra.hairline))
             }
         }
         Box(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 4.dp).onSizeChanged { width = it.width }) {
             // The cards underneath, peeking out.
             Box(Modifier.matchParentSize().padding(horizontal = 30.dp).offset(y = (-18).dp)
-                .clip(RoundedCornerShape(30.dp)).background(Palette.Orange.copy(alpha = 0.14f)))
+                .clip(RoundedCornerShape(30.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)))
             Box(Modifier.matchParentSize().padding(horizontal = 15.dp).offset(y = (-9).dp)
                 .graphicsLayer { val k = (kotlin.math.abs(drag.value) / width).coerceIn(0f, 1f); translationY = 9.dp.toPx() * k; scaleX = 1f + 0.04f * k }
-                .clip(RoundedCornerShape(32.dp)).background(Palette.Orange.copy(alpha = 0.28f)))
+                .clip(RoundedCornerShape(32.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)))
             Box(
                 Modifier.fillMaxWidth()
                     .graphicsLayer {
@@ -301,7 +302,7 @@ private fun PagerDots(labels: List<String>, pager: androidx.compose.foundation.p
                 Modifier.clickableNoRipple { onPick(i) }.padding(horizontal = 3.dp, vertical = 8.dp)
                     .semantics { contentDescription = l + if (near > 0.5f) ", showing" else "" }
                     .height(7.dp).width(7.dp + 17.dp * near).clip(CircleShape)
-                    .background(androidx.compose.ui.graphics.lerp(extra.muted.copy(alpha = 0.35f), Palette.Orange, near)),
+                    .background(androidx.compose.ui.graphics.lerp(extra.muted.copy(alpha = 0.35f), MaterialTheme.colorScheme.primary, near)),
             )
         }
     }
@@ -319,10 +320,14 @@ private fun JarCard(data: AppData, fill: Float, hidden: Boolean, onHide: () -> U
     val jar = data.jar
     val s = remember(data) { data.safeToSpend() }
     val shape = RoundedCornerShape(36.dp)
-    val warm = androidx.compose.ui.graphics.Brush.linearGradient(
+    // Dark mode: the same warm card, dimmed, so it doesn't glare on black.
+    val night = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val warm = if (night) androidx.compose.ui.graphics.Brush.linearGradient(
+        0f to Color(0xFFB8631F), 0.5f to Color(0xFFA9501A), 1f to Color(0xFF953E10))
+    else androidx.compose.ui.graphics.Brush.linearGradient(
         0f to Color(0xFFF7A447), 0.5f to Color(0xFFF58B2E), 1f to Color(0xFFF0691C))
     val soft = Color.White.copy(alpha = 0.82f)
-    Column(Modifier.fillMaxWidth().lift(shape, 18.dp, glow = Palette.Orange).clip(shape).background(warm).padding(18.dp)) {
+    Column(Modifier.fillMaxWidth().lift(shape, 18.dp, glow = MaterialTheme.colorScheme.primary).clip(shape).background(warm).padding(18.dp)) {
         CompositionLocalProvider(LocalContentColor provides Color.White, LocalOnHero provides true) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // The jar's coin on a dark tile; tap to pick your coins.
@@ -441,7 +446,7 @@ fun HeroPill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVecto
             .padding(start = if (icon != null) 12.dp else 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val c = if (solid) Palette.Orange else Color.White
+        val c = if (solid) MaterialTheme.colorScheme.primary else Color.White
         if (icon != null) { Icon(icon, null, tint = c, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
         Text(label, style = MaterialTheme.typography.labelLarge, color = c)
     }
