@@ -1,6 +1,6 @@
 {
-  "version": "1.8.0",
+  "version": "1.9.0",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "f03e2096ebca93c9986e42d6290ada4dfd399155b8b1f166726addbf2eefe769",
-  "notes": "Opens straight to Home. Swipe the big jar to see your streak (now a GitHub-style grid) and this week's plan. A new jar card with Safe to spend and - / + buttons. Home shows your debt and savings progress. Weekly loan payments go straight to your installments through a payment ledger, with Pay now on the Loans tab. One orange look throughout."
+  "sha256": "93e8fb184d6bd99a5778c87bdf3342ab9d5775d672f6e7ca99aea6ce63e519a2",
+  "notes": "New: the weekly cart. Swipe from the jar to a wire basket and log what you bought as a photo (its background is cut out on your phone) or an emoji. Items slide, jump and swing their price tags like the coins do. Adding one is a crumpled receipt, and it can take the money from your jar as one spend. Tap any day on the streak calendar for that day's and week's spending, savings and cart. My jar, Streak and This week are now a card stack you flick through."
 }
