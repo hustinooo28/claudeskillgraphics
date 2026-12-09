@@ -1,6 +1,6 @@
 {
-  "version": "1.9.0",
+  "version": "1.9.1",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "93e8fb184d6bd99a5778c87bdf3342ab9d5775d672f6e7ca99aea6ce63e519a2",
-  "notes": "New: the weekly cart. Swipe from the jar to a wire basket and log what you bought as a photo (its background is cut out on your phone) or an emoji. Items slide, jump and swing their price tags like the coins do. Adding one is a crumpled receipt, and it can take the money from your jar as one spend. Tap any day on the streak calendar for that day's and week's spending, savings and cart. My jar, Streak and This week are now a card stack you flick through."
+  "sha256": "553e8da219ff8c86df3b5573263ab87a8c843f04f489d65ee15656467c4ed2bb",
+  "notes": "The + button is back: tap for Quick add, hold to log a spend. Share a receipt to Messenger, Instagram and more. Calmer screens with less text. Dots instead of the Jar/Cart switch, and the orange glow now reaches the top of the screen. Better dark mode for sheets and buttons. The cart drops the price tags and receipts line amounts up on the right."
 }
