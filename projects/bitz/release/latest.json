@@ -1,6 +1,6 @@
 {
-  "version": "1.7.0",
+  "version": "1.8.0",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "81bfe56848be47ab7563e45b24dd6a6454a052f6f22154997f1fa9ada35fcd84",
-  "notes": "A new Home: a tall jar beside your jar card and a streak calendar. Streaks now count when you do \"Did you do these?\". Pick which days your allowance comes, and plans, Safe to spend and streaks follow those days. Simpler Add funds, Bitzy can change settings for you, notifications with one-tap actions, and a quick-actions widget."
+  "sha256": "f03e2096ebca93c9986e42d6290ada4dfd399155b8b1f166726addbf2eefe769",
+  "notes": "Opens straight to Home. Swipe the big jar to see your streak (now a GitHub-style grid) and this week's plan. A new jar card with Safe to spend and - / + buttons. Home shows your debt and savings progress. Weekly loan payments go straight to your installments through a payment ledger, with Pay now on the Loans tab. One orange look throughout."
 }
