@@ -207,7 +207,7 @@ private val KeyKey = ActionParameters.Key<String>("key")
 
 /**
  * One row of buttons: Add funds and Take out open the app on that sheet; your usual spends
- * ("Jeep ₱26") and "All done" are recorded right from the home screen, no app needed.
+ * ("Jeep ₱26") are recorded right from the home screen, no app needed.
  */
 class QuickWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Responsive(setOf(DpSize(250.dp, 60.dp), DpSize(250.dp, 130.dp), DpSize(340.dp, 60.dp), DpSize(340.dp, 130.dp), DpSize(340.dp, 180.dp)))
@@ -268,21 +268,9 @@ private fun QuickContent(d: AppData) {
                 Spacer(GlanceModifier.width(6.dp))
                 Chip(t.label, actionRunCallback<QuickSpendAction>(actionParametersOf(AmountKey to t.amount, CategoryKey to t.category, NoteKey to t.note)), soft = true)
             }
-            if (spends.isEmpty() && Streaks.canCheckIn(d, now) && Streaks.counts(d, now)) {
-                Spacer(GlanceModifier.width(6.dp))
-                Chip("All done ✓", actionRunCallback<CheckInAction>(), soft = true)
-            }
             Spacer(GlanceModifier.defaultWeight())
             Box(GlanceModifier.size(34.dp).background(ImageProvider(R.drawable.widget_chip_soft)).clickable(open("bitzy")), contentAlignment = Alignment.Center) {
                 Text("✦", style = TextStyle(color = c(Color.White), fontSize = 16.sp, fontWeight = FontWeight.Bold))
-            }
-        }
-        if (tall && size.height >= 170.dp && spends.isNotEmpty() && Streaks.canCheckIn(d, now) && Streaks.counts(d, now)) {
-            Spacer(GlanceModifier.height(8.dp))
-            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Keep your ${Streaks.current(d, now)}-day streak", style = TextStyle(color = c(Color.White.copy(alpha = 0.85f)), fontSize = 12.sp),
-                    modifier = GlanceModifier.defaultWeight())
-                Chip("All done ✓", actionRunCallback<CheckInAction>(), soft = true)
             }
         }
     }
@@ -318,18 +306,6 @@ class CheckOffAction : ActionCallback {
             is CheckResult.Failed -> r.message
         }
         kotlinx.coroutines.withContext(Dispatchers.Main) { android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show() }
-        QuickWidget().update(context, glanceId)
-    }
-}
-
-/** "All done today" from the widget: keeps the streak once nothing's left to pay or save today. */
-class CheckInAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        Repo.init(context)
-        val ok = Repo.checkIn(); Repo.saveNow()
-        kotlinx.coroutines.withContext(Dispatchers.Main) {
-            android.widget.Toast.makeText(context, if (ok) "All done. Streak kept!" else "Something's still due today. Check it off first.", android.widget.Toast.LENGTH_SHORT).show()
-        }
         QuickWidget().update(context, glanceId)
     }
 }

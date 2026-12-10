@@ -221,13 +221,9 @@ object Repo {
     /** Moves the plan's pay day. The amount stays the same: it's never raised without you. */
     fun setPayDay(day: Int) = update { d -> d.copy(payPlan = d.payPlan?.copy(payDay = day.coerceIn(1, 7))) }
 
-    /** "Nothing spent today": keeps the streak going on a no-spend day. */
-    /** "All done today": only once "Did you do these?" is clear. False if there's still something to do. */
-    fun checkIn(day: Long = today()): Boolean {
-        if (data.value.checkOffs(day).any { it.isForToday(day) }) return false
-        settings { s -> if (day in s.checkIns) s else s.copy(checkIns = (s.checkIns + day).sorted().takeLast(Streaks.MAX_DAYS)) }
-        return true
-    }
+    /** The streak's daily goal: update the jar, or save [daily] to goals. Today is re-checked straight away. */
+    fun setStreakGoal(rule: StreakRule, daily: Double) =
+        settings { it.copy(streakRule = rule, streakSaveDaily = if (rule == StreakRule.SAVE) daily.coerceAtLeast(0.0) else it.streakSaveDaily) }
     fun celebrated() = settings { it.copy(freshUnlocks = emptyList()) }
     fun setDesign(id: String, on: Boolean) = settings { s ->
         if (id !in s.unlocked) s else s.copy(designsOn = if (on) (s.designsOn + id).distinct() else s.designsOn - id)

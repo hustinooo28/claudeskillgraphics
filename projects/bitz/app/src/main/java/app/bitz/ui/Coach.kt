@@ -48,7 +48,7 @@ data class Tip(val key: String, val title: String, val body: String)
 
 val homeTips = listOf(
     Tip("money", "Your money at a glance", "What's in your jar. Tap the card to see what you can still spend after what's due. Tap Expense each time you buy something."),
-    Tip("streak", "Your streak", "Do today's to-dos to keep it. The flame grows the longer you go. Tap it to see every day and its receipt."),
+    Tip("streak", "Your streak", "It keeps itself once you do today's goal (Bitz sets it). Loan payments don't affect it. The flame grows the longer you go. Tap it to see every day and its receipt."),
     Tip("add", "Add anything", "Tap Add to record an expense or money in, or to add a goal, a loan or a bill."),
     Tip("tabs", "Find your way", "Analytics shows where your money went. Goals has your savings. Loans has your debts and bills."),
     Tip("bitzy", "Ask Bitzy", "Ask in your own words, like \"how much can I spend today?\" It all stays on your phone."),

@@ -9,6 +9,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
@@ -214,6 +215,15 @@ fun BitzTheme(themePref: Int, content: @Composable () -> Unit) {
         Extra(Palette.Orange, Palette.Burnt, Palette.Orange, Palette.Gray, Color(0xFFEDEDED), Color(0xFFFFF1E8),
             Color(0xFFF3F3F3), Palette.Orange, Color.White)
     val scheme = if (dark) Dark else Light
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (!view.isInEditMode) SideEffect {
+        (view.context as? android.app.Activity)?.window?.let { w ->
+            androidx.core.view.WindowCompat.getInsetsController(w, view).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        }
+    }
     CompositionLocalProvider(LocalExtra provides extra) {
         MaterialTheme(colorScheme = scheme, typography = Type, shapes = AppShapes) {
             CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides scheme.onBackground, content = content)

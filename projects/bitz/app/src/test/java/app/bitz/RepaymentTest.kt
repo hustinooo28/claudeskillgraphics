@@ -232,7 +232,6 @@ class RepaymentTest {
         val c = d.checkOffs(fri)
         assertEquals(500.0, c.single { it.kind == CheckOff.Kind.PLAN }.amount, 0.0)
         assertEquals("only what the plan won't cover", 500.0, c.single { it.kind == CheckOff.Kind.LOAN }.amount, 0.0)
-        assertTrue(c.single { it.kind == CheckOff.Kind.PLAN }.requiredForStreak)
         val after = d.applyRepayment(planReq(50000), fri).ok().data.checkOffs(fri)
         assertTrue(after.none { it.kind == CheckOff.Kind.PLAN })
         assertEquals(500.0, after.single().amount, 0.0)
@@ -338,31 +337,21 @@ class RepaymentTest {
 
     // ---------- streak gating ----------
 
-    @Test fun payDayHoldsTheStreakUntilThePaymentIsRecorded() {
-        val d = data(2000.0, loan("a", 3000.0, 3, fri + 30)).let { it.copy(settings = it.settings.copy(checkIns = listOf(fri - 1))) }
-        assertFalse(Streaks.canCheckIn(d, fri))
-        val held = Streaks.apply(d, fri)
-        assertFalse(Streaks.doneToday(held, fri))
-        val paid = Streaks.apply(held.applyRepayment(planReq(50000), fri).ok().data, fri)
-        assertTrue(Streaks.doneToday(paid, fri))
-        assertEquals(2, Streaks.current(paid, fri))
-        assertEquals("no duplicate increments", 1, Streaks.apply(paid, fri).settings.checkIns.count { it == fri })
+    @Test fun theWeeklyLoanPaymentNeverHoldsTheStreak() {
+        // Pay day, payment not made yet: updating the jar still keeps today.
+        val d = data(2000.0, loan("a", 3000.0, 3, fri + 30)).let { it.copy(settings = it.settings.copy(checkIns = listOf(fri - 1), streakRule = StreakRule.UPDATE)) }
+        val spent = Streaks.apply(d.copy(txns = listOf(Txn(epochDay = fri, amount = 40.0, type = TxnType.OUT, category = "Food"))), fri)
+        assertEquals(WeekStatus.PENDING, spent.planWeek(fri)!!.status)
+        assertTrue(Streaks.doneToday(spent, fri))
+        assertEquals(2, Streaks.current(spent, fri))
+        assertEquals("no duplicate increments", 1, Streaks.apply(spent, fri).settings.checkIns.count { it == fri })
+        // And an unpaid week doesn't excuse a missed day any more (only days before the change).
+        val after = d.copy(settings = d.settings.copy(streakRuleSince = mon))
+        assertEquals(0, Streaks.current(after, fri + 2))
+        assertTrue(Streaks.apply(after, fri).settings.pausedDays.isEmpty())
     }
 
-    @Test fun notEnoughInTheJarPausesInsteadOfBreaking() {
-        // Paid on Mondays; grace is Monday to Wednesday. On Thursday there's still not enough in the jar.
-        val thu = mon + 3
-        val d = data(100.0, loan("a", 3000.0, 3, fri + 30), payDay = 1).let { it.copy(settings = it.settings.copy(checkIns = listOf(mon - 1))) }
-        val c = d.checkOffs(thu).single()
-        assertFalse(c.blocking)
-        assertEquals(WeekStatus.PAUSED, d.planWeek(thu)!!.status)
-        assertTrue(Streaks.paused(d, thu))
-        val a = Streaks.apply(d, thu)
-        assertTrue(thu in a.settings.pausedDays)
-        assertEquals("Thursday paused, Mon–Wed grace, Sunday counted", 1, Streaks.current(a, thu + 1))
-        assertEquals("without the pause it would have broken", 0, Streaks.current(d, thu + 1))
-    }
-
+    /** Days from before the daily goal (no streakRuleSince yet): the old grace days still hold, so old streaks stay whole. */
     @Test fun aMissedPaymentPausesForTheGraceDaysThenResets() {
         val d = data(2000.0, loan("a", 3000.0, 3, fri + 30)).let { it.copy(settings = it.settings.copy(checkIns = listOf(fri - 1))) }
         // Fri, Sat, Sun unpaid: excused. Monday it's still 1.

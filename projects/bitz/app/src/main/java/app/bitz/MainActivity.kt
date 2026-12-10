@@ -319,6 +319,18 @@ fun AppShell(data: AppData, startWithMenu: Boolean = false) {
             LaunchedEffect(Unit) { delay(900); settled = true }
             if (settled) CoachMarks(homeTips) { Repo.settings { it.copy(tipsSeen = true) } }
         }
+        // Today's streak goal just got done (it happens by itself): confetti, once, over whatever screen you're on.
+        val keptToday = app.bitz.data.Streaks.doneToday(data)
+        var wasKept by remember { mutableStateOf<Boolean?>(null) }
+        var confetti by remember { mutableIntStateOf(0) }
+        LaunchedEffect(keptToday) {
+            if (wasKept == false && keptToday && data.settings.onboarded) {
+                confetti++; feel.success()
+                ui.toast("Today counts! ${app.bitz.data.Streaks.current(data)}-day streak 🔥")
+            }
+            wasKept = keptToday
+        }
+        if (confetti > 0) key(confetti) { Confetti { confetti = 0 } }
         // Cosmetic rewards stay out of the money screens: celebrated only on the Coins screen.
         if (Launch.ready && current == Route.Coins && data.settings.freshUnlocks.isNotEmpty()) UnlockCelebration(data)
     }

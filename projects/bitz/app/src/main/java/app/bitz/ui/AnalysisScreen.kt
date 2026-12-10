@@ -37,7 +37,9 @@ fun AnalysisScreen(data: AppData) {
     val ui = LocalUi.current
     val cur = data.settings.currency
     val now = today()
-    val forecast = remember(data) { data.forecast(now) }
+    // "By payday" when payday is a few days off; when money comes in nearly every day (an allowance), a
+    // chart to tomorrow is a dot, so it looks a week ahead with the allowance days added in.
+    val forecast = remember(data) { data.forecast(now)?.let { f -> if (f.until - now < 3) data.forecast(now, minDays = 7) else f } }
     var monthView by remember { mutableStateOf(false) }
     val cmp = remember(data, monthView) { if (monthView) data.compareMonths(now, withLoans = true) else data.compareWeeks(now, withLoans = true) }
     val habits = remember(data) { data.habits(now) }
@@ -110,17 +112,23 @@ fun AnalysisScreen(data: AppData) {
             item {
                 SectionHeader("Where your jar is heading")
                 HeroCard {
-                    val until = f.untilWhat?.let { "by $it (${f.until.pretty()})" } ?: "by ${f.until.pretty()}"
+                    val until = when {
+                        f.incoming > 0 -> "in a week (${f.until.pretty()})"
+                        f.untilWhat != null -> "by ${f.untilWhat} (${f.until.pretty()})"
+                        else -> "by ${f.until.pretty()}"
+                    }
                     Text("Your jar $until", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
                     MoneyText(f.end, cur, MaterialTheme.typography.displayMedium, Color.White, decimals = false)
                     Text(
                         if (f.runsShort) "Runs out around ${f.lowestDay.pretty()} at this pace"
-                        else "At about ${money(f.dailySpend, cur, false)} a day" + if (f.dues > 0) ", with ${money(f.dues, cur, false)} due" else "",
+                        else "At about ${money(f.dailySpend, cur, false)} a day" +
+                            (if (f.incoming > 0) ", with ${money(f.incoming, cur, false)} coming in" else "") +
+                            (if (f.dues > 0) " and ${money(f.dues, cur, false)} due" else ""),
                         style = MaterialTheme.typography.titleSmall, color = Color.White,
                     )
                     Spacer(Modifier.height(14.dp))
                     ForecastChart(f, Modifier.fillMaxWidth().height(100.dp))
-                    Text("An estimate from your recent spending" + if (data.nextIncome(now)?.estimated == true) " and your usual payday." else ".",
+                    Text("An estimate from your recent spending" + if (f.incoming > 0 || data.nextIncome(now)?.estimated == true) " and your usual income." else ".",
                         style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f), modifier = Modifier.padding(top = 8.dp))
                 }
             }
@@ -200,13 +208,18 @@ fun ForecastChart(f: Forecast, modifier: Modifier = Modifier, line: Color = Colo
     val pts = f.path
     Canvas(modifier) {
         if (pts.size < 2) return@Canvas
-        val hi = max(pts.maxOf { it.second }, 1.0)
-        val lo = min(pts.minOf { it.second }, 0.0)
+        val top = pts.maxOf { it.second }; val bottom = pts.minOf { it.second }
+        // Scaled to the change itself, so ₱20 off a ₱1,000 jar still shows as a slope; zero comes into
+        // view only when the jar gets near it.
+        val change = max(top - bottom, max(abs(top), 1.0) * 0.08)
+        val hi = top + change * 0.15
+        val lo = if (bottom < change * 1.5) min(bottom, 0.0) - change * 0.1 else bottom - change * 0.6
         val span = (hi - lo).coerceAtLeast(1.0)
+        val pad = 6.dp.toPx()
         fun x(i: Int) = size.width * i / (pts.size - 1)
-        fun y(v: Double) = (size.height * (1 - (v - lo) / span)).toFloat()
+        fun y(v: Double) = (pad + (size.height - 2 * pad) * (1 - (v - lo) / span)).toFloat()
         // Zero line (only meaningful when the path gets near it).
-        if (lo < 0 || pts.minOf { it.second } < hi * 0.2) drawLine(line.copy(alpha = 0.5f), Offset(0f, y(0.0)), Offset(size.width, y(0.0)), 2f,
+        if (lo <= 0) drawLine(line.copy(alpha = 0.5f), Offset(0f, y(0.0)), Offset(size.width, y(0.0)), 2f,
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
         val p = Path().apply { pts.forEachIndexed { i, (_, v) -> if (i == 0) moveTo(x(i), y(v)) else lineTo(x(i), y(v)) } }
         val fill = Path().apply { addPath(p); lineTo(size.width, size.height); lineTo(0f, size.height); close() }

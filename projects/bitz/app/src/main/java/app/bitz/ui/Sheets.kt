@@ -1,5 +1,6 @@
 package app.bitz.ui
 
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 
@@ -39,6 +40,8 @@ sealed interface Sheet {
     /** A day on the streak calendar: that day and week, and the week's cart. */
     data class Day(val day: Long) : Sheet
     data object AddToCart : Sheet
+    data object StreakGoal : Sheet
+    data object Support : Sheet
     data class CartItem(val id: String) : Sheet
 }
 
@@ -79,6 +82,8 @@ fun SheetHost(sheet: Sheet, data: AppData, dismiss: () -> Unit) {
                 Sheet.EditProfile -> ProfileForm(data)
                 Sheet.EditJar -> JarForm(data)
                 Sheet.SafeToSpend -> SafeToSpendSheet(data)
+                Sheet.StreakGoal -> StreakGoalForm(data)
+                Sheet.Support -> SupportSheet()
             }
         }
       }
@@ -516,6 +521,60 @@ fun WeekdayPicker(on: Set<Int>, onChange: (Set<Int>) -> Unit) {
             ) { Text(names[d - 1], style = MaterialTheme.typography.labelLarge, color = if (sel) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface) }
         }
     }
+}
+
+/** Support the creator: the InstaPay QR, to scan with any bank or e-wallet app. Bitz moves no money itself. */
+@Composable
+internal fun SupportSheet() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val ui = app.bitz.LocalUi.current
+    FormTitle("Support the creator", "If Bitz helps you, you can send any amount. Thank you!")
+    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Image(androidx.compose.ui.graphics.ImageBitmap.imageResource(app.bitz.R.drawable.support_qr), "InstaPay QR code to support the creator",
+            Modifier.size(260.dp).clip(RoundedCornerShape(20.dp)).background(Color.White).padding(10.dp),
+            filterQuality = androidx.compose.ui.graphics.FilterQuality.None)
+    }
+    Text("Scan it with GCash, Maya or your bank's app (InstaPay). Or share it to save it to your photos and scan it from there.",
+        style = MaterialTheme.typography.bodySmall, color = extra.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+    Spacer(Modifier.height(16.dp))
+    GhostButton("Share QR", Modifier.fillMaxWidth()) {
+        scope.launch { if (!app.bitz.cart.ShareReceipt.shareDrawable(ctx, app.bitz.R.drawable.support_qr, "bitz-support-qr.png", "Support the creator")) ui.toast("Couldn't share the QR. Try again.") }
+    }
+}
+
+/** The streak's daily goal: set by Bitz from your plan, or your own (update the jar, or save an amount). */
+@Composable
+private fun StreakGoalForm(data: AppData) {
+    val cur = data.settings.currency
+    var rule by remember { mutableStateOf(data.settings.streakRule) }
+    var amount by remember { mutableStateOf(data.settings.streakSaveDaily.takeIf { it > 0 }?.plain() ?: "") }
+    val auto = remember(data) { Streaks.autoSaveTarget(data) }
+    FormTitle("Your daily streak goal", "Each day counts by itself once it's done. Weekly things, like loan payments, don't affect your streak.")
+    ChoiceRow(StreakRule.values().toList(), rule, {
+        when (it) { StreakRule.AUTO -> "Set by Bitz"; StreakRule.UPDATE -> "Update my jar"; StreakRule.SAVE -> "My own amount" }
+    }) { rule = it }
+    Spacer(Modifier.height(12.dp))
+    when (rule) {
+        StreakRule.AUTO -> {
+            val days = data.allowanceDays()?.size ?: 7
+            Text(
+                if (auto != null) "Bitz set it to: save ${money(auto, cur, false)} to your goals each day. That's this week's plan for your goals over the $days day${if (days == 1) "" else "s"} that count. It updates as your plan changes."
+                else "Bitz set it to: update your jar each day (add, spend or save anything). Once a savings goal is in your plan, it becomes a daily amount to save.",
+                style = MaterialTheme.typography.bodyMedium, color = extra.muted)
+        }
+        StreakRule.UPDATE -> Text("Add money, record what you spent, or save to a goal. Any of these keeps the day.",
+            style = MaterialTheme.typography.bodyMedium, color = extra.muted)
+        StreakRule.SAVE -> {
+            Field(amount, { amount = it }, "Save each day", number = true, prefix = cur, supporting = "Saved to any savings goal that day")
+            FieldLabel("Quick picks")
+            ChoiceRow(listOfNotNull(auto, 20.0, 50.0, 100.0, 200.0).distinct(), amount.toAmount(), { money(it, cur, false) }) { amount = it.plain() }
+            if (data.savingsGoals().isEmpty()) Text("You don't have a savings goal yet. Make one in Goals so there's somewhere to save to.",
+                style = MaterialTheme.typography.bodySmall, color = extra.warn, modifier = Modifier.padding(top = 10.dp))
+        }
+    }
+    FormActions("Save", rule != StreakRule.SAVE || amount.toAmount() > 0, onSave = { Repo.setStreakGoal(rule, amount.toAmount()) })
 }
 
 @Composable

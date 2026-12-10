@@ -1,6 +1,6 @@
 {
-  "version": "1.13.1",
+  "version": "1.13.2",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "947c67c3479eae6863825ee4a19f3e3ae21afa90a38d6c0238cd1dd219ef394f",
-  "notes": "Paying a loan directly now counts for your weekly loan payment: it clears \"This week's loan payment\", and anything extra carries into next week. Analytics now counts loan payments in what you spent and shows how much went to loans. Scrolling fades out softly at the top instead of being cut off."
+  "sha256": "998e0c69768eb8dd4e93ddf63790cb9e78abfc6b4ced532fb42b0cd7283434be",
+  "notes": "Your streak now keeps itself: no more \"All done today\". Bitz sets a daily goal from your plan (save your goals' share, or just update your jar), and confetti pops when you hit it. Weekly loan payments no longer affect your streak. The jar forecast chart now shows for daily allowances, looking a week ahead. Clearer setup screens, with the name box in easy reach. The basket thuds instead of clinking. New: Made by, at the bottom of Settings, with a way to support the creator."
 }

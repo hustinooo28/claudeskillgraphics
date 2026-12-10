@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -112,7 +113,8 @@ fun Welcome(startStep: Int = WelcomeStep.INTRO) {
                 Spacer(Modifier.width(16.dp))
                 // How far along: a bar, not a count of questions to dread.
                 val progress by animateFloatAsState(step / last.toFloat(), spring(dampingRatio = 0.8f, stiffness = 300f), label = "progress")
-                Bar(progress, MaterialTheme.colorScheme.primary, Modifier.weight(1f), height = 6.dp)
+                Bar(progress, MaterialTheme.colorScheme.primary, Modifier.weight(1f), height = 6.dp,
+                    track = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.1f))
                 Spacer(Modifier.width(60.dp))
             }
             AnimatedContent(
@@ -129,6 +131,8 @@ fun Welcome(startStep: Int = WelcomeStep.INTRO) {
                     when (s) {
                         WelcomeStep.INTRO -> Intro()
                         WelcomeStep.NAME -> {
+                            // In the middle of the space left above the keyboard, where a thumb reaches.
+                            Spacer(Modifier.weight(1f))
                             Question("What should Bitz call you?", "Just a first name or a nickname. It stays on this phone.")
                             val focus = remember { FocusRequester() }
                             LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -139,6 +143,7 @@ fun Welcome(startStep: Int = WelcomeStep.INTRO) {
                                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
                                 keyboardActions = KeyboardActions(onNext = { next() }),
                             )
+                            Spacer(Modifier.weight(1f))
                         }
                         WelcomeStep.KIND -> Column(Modifier.verticalScroll(rememberScrollState())) {
                             Question(name.trim().takeIf { it.isNotEmpty() }?.let { "Hi, $it! What do you do?" } ?: "What do you do?",
@@ -206,19 +211,21 @@ fun Welcome(startStep: Int = WelcomeStep.INTRO) {
 @Composable
 private fun Question(title: String, sub: String) {
     Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 12.dp))
-    Text(sub, style = MaterialTheme.typography.bodyMedium, color = extra.muted, modifier = Modifier.padding(top = 6.dp, bottom = 20.dp))
+    Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, bottom = 20.dp))
 }
 
 /** A big tappable answer. Picking one moves on. */
 @Composable
 private fun Choice(title: String, sub: String?, selected: Boolean, onClick: () -> Unit) {
-    BCard(Modifier.padding(bottom = 10.dp), padding = 16.dp, color = if (selected) extra.tint else MaterialTheme.colorScheme.surface, onClick = onClick) {
+    // White card with a visible edge on the off-white background, so every answer reads as a button.
+    BCard(Modifier.padding(bottom = 10.dp).border(1.dp, if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(26.dp)),
+        padding = 16.dp, color = if (selected) extra.tint else MaterialTheme.colorScheme.surfaceContainer, onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = extra.muted)
+                if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(20.dp), tint = if (selected) MaterialTheme.colorScheme.primary else extra.muted)
+            Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(20.dp), tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
         }
     }
 }

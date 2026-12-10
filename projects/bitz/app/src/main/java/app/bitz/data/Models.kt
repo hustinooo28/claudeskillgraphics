@@ -287,9 +287,22 @@ data class Settings(
     val supporter: Boolean = false,
     /** Share of weekly income kept as a buffer when working out how much can go to loans (0.05 = 5 %). */
     val bufferPct: Double = 0.05,
-    /** Days the streak was paused because the weekly loan payment couldn't be made (not enough in the jar). */
+    /** Days the streak was paused because the weekly loan payment couldn't be made (before 1.13.2; kept as history). */
     val pausedDays: List<Long> = emptyList(),
+    /** What keeps the streak each day; today counts by itself once it's done. */
+    val streakRule: StreakRule = StreakRule.AUTO,
+    /** With [StreakRule.SAVE]: how much to save to goals each day. */
+    val streakSaveDaily: Double = 0.0,
+    /** The day the streak started following [streakRule]. Loan grace days before it still don't break old streaks. */
+    val streakRuleSince: Long? = null,
 )
+
+/**
+ * The daily goal behind the streak. AUTO: Bitz sets it from your plan (save your goals' share each
+ * day, or just update the jar). Weekly things (like the loan payment) never count for or against it.
+ */
+@Serializable
+enum class StreakRule { AUTO, UPDATE, SAVE }
 
 @Serializable
 data class AppData(

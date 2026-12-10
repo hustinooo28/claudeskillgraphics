@@ -88,15 +88,46 @@ class AllowanceDaysTest {
         assertEquals(1, Streaks.current(monthly, mon + 4))
     }
 
-    @Test fun checkInOnlyWhenTodaysListIsClear() {
-        val d = onDays(1, 3, 5, goal = true)
+    @Test fun todayCountsByItselfOnceTheJarIsUpdated() {
+        val d = onDays(1, 3, 5).copy(settings = Settings(streakRule = StreakRule.UPDATE))
         val wed = mon + 2
-        assertFalse(Streaks.canCheckIn(d, wed))
-        assertTrue(Streaks.canCheckIn(onDays(1, 3, 5), wed))
-        // Doing what's on today's list completes the day.
-        val c = d.checkOffs(wed).first { it.kind == CheckOff.Kind.GOAL }
-        val after = Streaks.apply(d.applyCheckOff(c, c.amount, wed)!!.first, wed)
-        assertTrue(Streaks.doneToday(after, wed))
+        assertFalse(Streaks.doneToday(Streaks.apply(d, wed), wed))
+        val spent = d.copy(txns = listOf(Txn(epochDay = wed, amount = 50.0, type = TxnType.OUT, category = "Food")))
+        assertTrue("nothing to tap", Streaks.doneToday(Streaks.apply(spent, wed), wed))
+        // Reversed, it no longer counts, and today is taken back.
+        val t = spent.txns.single()
+        val undone = Streaks.apply(spent, wed).copy(txns = spent.txns + Txn(epochDay = wed, amount = 50.0, type = TxnType.IN, category = "Food", reversalOf = t.id))
+        assertFalse(Streaks.doneToday(Streaks.apply(undone, wed), wed))
+    }
+
+    @Test fun aSavingGoalCountsOnlyOnceTheAmountIsSaved() {
+        val wed = mon + 2
+        val g = Goal(id = "g", name = "Phone", target = 3000.0)
+        fun saved(vararg amts: Double) = onDays(1, 3, 5).copy(
+            goals = listOf(g.copy(saved = amts.sum(), history = amts.map { Deposit(wed, it) })),
+            txns = listOf(Txn(epochDay = wed, amount = 50.0, type = TxnType.OUT, category = "Food")),
+            settings = Settings(streakRule = StreakRule.SAVE, streakSaveDaily = 50.0),
+        )
+        assertFalse("spending alone isn't saving", Streaks.doneToday(Streaks.apply(saved(), wed), wed))
+        assertFalse("₱30 of ₱50", Streaks.doneToday(Streaks.apply(saved(30.0), wed), wed))
+        assertTrue(Streaks.doneToday(Streaks.apply(saved(30.0, 20.0), wed), wed))
+        assertFalse("taken back out the same day", Streaks.doneToday(Streaks.apply(saved(30.0, 20.0, -20.0), wed), wed))
+    }
+
+    @Test fun bitzSetsTheDailyGoalFromThePlan() {
+        val wed = mon + 2
+        // No savings goal: the goal is to update the jar.
+        assertNull(Streaks.autoSaveTarget(onDays(1, 3, 5), wed))
+        // A goal in the plan: its weekly share over the 3 allowance days, rounded up to the peso.
+        val d = onDays(1, 3, 5, goal = true).copy(profile = Profile(ProfileKind.STUDENT, "", listOf(Income(label = "Allowance", amount = 500.0, freq = Freq.DAILY, days = listOf(1, 3, 5)))))
+        val weekly = d.weeklyPlan(wed).lines.filter { it.kind == PlanLine.Kind.GOAL }.sumOf { it.weekly.cents() }
+        assertTrue(weekly > 0)
+        val target = Streaks.autoSaveTarget(d, wed)!!
+        assertEquals(kotlin.math.ceil(weekly / 100.0 / 3), target, 0.0)
+        assertEquals("AUTO is the default", target, Streaks.saveTarget(d, wed))
+        // Over income: Bitz doesn't ask for saving it can't see room for.
+        val broke = d.copy(profile = Profile(ProfileKind.STUDENT, "", listOf(Income(label = "Allowance", amount = 1.0, freq = Freq.DAILY, days = listOf(1, 3, 5)))))
+        assertNull(Streaks.autoSaveTarget(broke, wed))
     }
 
     @Test fun bitzyKeepsTheDaysYouSay() {

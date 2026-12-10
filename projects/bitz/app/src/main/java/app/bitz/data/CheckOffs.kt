@@ -34,8 +34,6 @@ data class CheckOff(
     val weekStart: Long? = null,
 ) {
     enum class Kind { GOAL, LOAN, BILL, PLAN }
-    /** This week's loan payment: today's streak needs it on the pay day. */
-    val requiredForStreak: Boolean get() = kind == Kind.PLAN && blocking
 }
 
 /** What a check-off changed, so it can be reversed as its own operation. */
@@ -89,7 +87,7 @@ fun AppData.applyCheckOff(c: CheckOff, amount: Double = c.amount, now: Long = to
     }
 }
 
-/** Something for today: late, or due today or earlier, that you can actually do. Until these are done, today's streak ring stays locked. */
+/** Something for today: late, or due today or earlier, that you can actually do.  */
 fun CheckOff.isForToday(now: Long = today()): Boolean = blocking && (late || (day ?: Long.MAX_VALUE) <= now)
 
 /** Saved into [g] since Monday. */

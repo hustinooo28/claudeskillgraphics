@@ -41,6 +41,7 @@ object Feel {
         SUCCESS(R.raw.sfx_success, 0.9f),   // milestone, goal reached, linked, unlocked
         FLIP(R.raw.sfx_flip, 0.7f),         // hide / show amounts
         ERROR(R.raw.sfx_error, 0.5f),
+        THUD(R.raw.sfx_thud, 0.7f),         // something landing in the basket
     }
 
     /** A coin hitting glass or another coin: the coin sound, quieter and pitched up, never twice the same. */
@@ -51,6 +52,14 @@ object Feel {
         pool?.play(ids[Kind.COIN.ordinal], v, v, 0, 0, 1.35f + kotlin.random.Random.nextFloat() * 0.5f)
     }
 
+    /** Something landing in the basket: a soft thud, quieter for small bumps, never twice the same. */
+    fun thud(strength: Float) {
+        val s = Repo.data.value.settings
+        if (!s.sounds || !s.jarFeedback) return
+        val v = 0.15f + 0.55f * strength.coerceIn(0f, 1f)
+        pool?.play(ids[Kind.THUD.ordinal], v, v, 0, 0, 0.85f + kotlin.random.Random.nextFloat() * 0.3f)
+    }
+
     fun play(view: View, k: Kind) {
         val s = Repo.data.value.settings
         if (s.sounds) pool?.play(ids[k.ordinal], k.vol, k.vol, 1, 0, 1f)
@@ -59,7 +68,7 @@ object Feel {
                 Kind.TAP -> HapticFeedbackConstants.KEYBOARD_TAP
                 Kind.SELECT, Kind.FLIP -> HapticFeedbackConstants.CLOCK_TICK
                 Kind.POP, Kind.CLOSE, Kind.MENU -> HapticFeedbackConstants.CONTEXT_CLICK
-                Kind.SUCCESS, Kind.COIN, Kind.INCOME, Kind.SAVE ->
+                Kind.SUCCESS, Kind.COIN, Kind.INCOME, Kind.SAVE, Kind.THUD ->
                     if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS
                 Kind.ERROR -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
             }

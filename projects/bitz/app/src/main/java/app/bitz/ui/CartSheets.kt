@@ -293,7 +293,7 @@ internal fun AddToCartForm(data: AppData, startName: String = "", startPrice: St
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             GhostButton("Edit", Modifier.weight(0.4f)) { review = false }
             SubmitButton(
-                "Add to cart", Modifier.weight(0.6f), enabled = !busy, sound = Feel.Kind.COIN,
+                "Add to cart", Modifier.weight(0.6f), enabled = !busy, sound = Feel.Kind.THUD,
                 onDone = {
                     scope.launch {
                         // The receipt balls up and is tossed into the cart.
@@ -605,31 +605,40 @@ internal fun DayForm(s: Sheet.Day, data: AppData) {
     }
 }
 
-/** Today's check-in, with the same rules as before: today's list first, then this week's loan payment. */
+/**
+ * Today and the streak: it counts by itself once today's goal is met (nothing to tap). Says what's
+ * left, and lets you change the goal. Weekly loan payments don't come into it.
+ */
 @Composable
-internal fun TodayStreakAction(data: AppData, feel: FeelHandle, ui: app.bitz.Ui, close: () -> Unit) {
+internal fun TodayStreakAction(data: AppData, feel: FeelHandle, ui: app.bitz.Ui, close: () -> Unit, line: Boolean = true) {
     val now = today()
-    val week = remember(data) { data.planWeek(now) }
-    val pending = week != null && week.isDue(now) && !week.jarShort
-    when {
-        Streaks.doneToday(data) -> Text("Today counts ✓", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+    val done = Streaks.doneToday(data, now) || Streaks.goalMet(data, now)
+    if (line) {
+        Text(streakToday(data, now), style = MaterialTheme.typography.bodyMedium,
+            color = if (done) MaterialTheme.colorScheme.primary else extra.muted, fontWeight = if (done) FontWeight.Bold else null,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-        Streaks.restDay(data, now) -> Text("No allowance today. Your streak rests.", style = MaterialTheme.typography.bodyMedium, color = extra.muted,
-            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-        pending -> {
-            Text("Pay this week's ${money(week!!.left, data.settings.currency, false)} to your loans first.", style = MaterialTheme.typography.bodyMedium,
-                color = extra.warn, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(10.dp))
-            PrimaryButton("Go to this week's payment", Modifier.fillMaxWidth()) { close(); ui.go(Route.Debts) }
+        Spacer(Modifier.height(10.dp))
+    }
+
+    GhostButton("Change daily goal", Modifier.fillMaxWidth()) { feel.select(); close(); ui.sheet(Sheet.StreakGoal) }
+}
+
+/** One line on today's streak goal: done, resting, or what's left to do. */
+fun streakToday(data: AppData, now: Long = today()): String {
+    val cur = data.settings.currency
+    val target = Streaks.saveTarget(data)
+    return when {
+        Streaks.doneToday(data, now) || Streaks.goalMet(data, now) -> "Today counts ✓"
+        Streaks.restDay(data, now) -> "No allowance today. Your streak rests."
+        target != null -> {
+            val saved = Streaks.savedCentsOn(data, now).coerceAtLeast(0) / 100.0
+            "Save ${money(target - saved, cur, false)} more to a goal today and it counts by itself" +
+                if (saved > 0) " (${money(saved, cur, false)} of ${money(target, cur, false)} so far)." else "."
         }
-        Streaks.canCheckIn(data, now) -> PrimaryButton("All done today. Keep my streak", Modifier.fillMaxWidth()) {
-            if (Repo.checkIn()) { feel.coin(); ui.toast("All done. Streak kept!"); close() } else feel.error()
-        }
-        else -> {
-            Text("Finish \"To do today\" on Home first.", style = MaterialTheme.typography.bodyMedium, color = extra.muted,
-                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(10.dp))
-            GhostButton("Show me today's list", Modifier.fillMaxWidth()) { close(); ui.go(Route.Home) }
-        }
+        else -> "Add, spend or save anything in your jar today and it counts by itself."
     }
 }
+
+/** The goal in a few words, for "… to keep your streak". */
+fun streakGoalShort(data: AppData): String =
+    Streaks.saveTarget(data)?.let { "Save ${money(it, data.settings.currency, false)} today" } ?: "Update your jar today"

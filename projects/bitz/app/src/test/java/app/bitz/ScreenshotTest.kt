@@ -96,6 +96,10 @@ class ScreenshotTest {
     /** The streak, opened from the flame: the flame, today's check-in and every month as day cards. */
     @Config(qualifiers = "w393dp-h2200dp-xxhdpi")
     @Test fun streakArchive() = shot("01d-streak-archive") { StreakScreen(sample) }
+    /** Today's goal just done: the confetti, caught mid-fall over the streak screen. */
+    @Test fun confetti() = shot("01f-streak-confetti") {
+        androidx.compose.foundation.layout.Box { StreakScreen(sample); app.bitz.ui.Confetti(frozenAt = 0.32f) {} }
+    }
     @Test fun streakArchiveDark() = shot("01e-streak-archive-dark", dark = true) { StreakScreen(sample) }
     @Config(qualifiers = "w393dp-h1500dp-xxhdpi")
     @Test fun planOwnAmount() = shot("05b-plan-choose-amount") { PayPlanScreen(sample, chooseOwn = true) }
@@ -319,7 +323,23 @@ class ScreenshotTest {
     }
     @Config(qualifiers = "w393dp-h1900dp-xxhdpi")
     @Test fun analysis() = shot("19-analytics") { AnalysisScreen(sample) }
+    /** A student on a school-day allowance: the chart looks a week ahead instead of stopping tomorrow. */
+    @Config(qualifiers = "w393dp-h1300dp-xxhdpi")
+    @Test fun analysisStudent() = shot("19c-analytics-student") {
+        val t = today()
+        AnalysisScreen(AppData(schema = 3, profile = Profile(ProfileKind.STUDENT, "Jo", listOf(Income(label = "Allowance", amount = 400.0, freq = Freq.SCHOOL_DAYS))),
+            jar = Jar(balance = 1102.0), settings = Settings(onboarded = true),
+            txns = (0L..9L).flatMap { listOf(Txn(epochDay = t - it, amount = 20.0, type = TxnType.OUT, category = "Transport"),
+                Txn(epochDay = t - it, amount = 60.0 + it * 5, type = TxnType.OUT, category = "Food")) }))
+    }
     @Test fun analysisEmpty() = shot("19b-analytics-empty") { AnalysisScreen(AppData(schema = 3, settings = Settings(onboarded = true))) }
+    @Test fun madeBy() = shot("09c-made-by") {
+        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(20.dp)) {
+            app.bitz.ui.CreatorCard {}
+            androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.padding(12.dp))
+            app.bitz.ui.SupportSheet()
+        }
+    }
     @Test fun aiSettings() = shot("09b-settings-ai") { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(20.dp)) { AiSettings(sample) } }
     @Test fun budgets() = shot("20-budgets") { BudgetsScreen(sample) }
     @Test fun activity() = shot("21-activity") { ActivityScreen(sample) }

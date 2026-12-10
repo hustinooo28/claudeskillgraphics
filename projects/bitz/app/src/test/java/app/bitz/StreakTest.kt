@@ -6,7 +6,7 @@ import org.junit.Test
 
 class StreakTest {
     private val now = 20_000L
-    /** Days "Did you do these?" was done. */
+    /** Streak days already recorded. */
     private fun days(vararg d: Long) = AppData(schema = 3, settings = Settings(checkIns = d.toList()))
 
     @Test fun countsConsecutiveDaysAndForgivesTodayUntilItEnds() {
@@ -22,9 +22,10 @@ class StreakTest {
         assertEquals(1, Streaks.current(d, now))
     }
 
-    @Test fun loggingSpendingAloneDoesNotCount() {
+    @Test fun updatingTheJarKeepsTheDayByItself() {
         val spend = Txn(epochDay = now, amount = 50.0, type = TxnType.OUT, category = "Food")
-        assertEquals(0, Streaks.current(Streaks.apply(AppData(schema = 3, txns = listOf(spend)), now), now))
+        assertEquals(1, Streaks.current(Streaks.apply(AppData(schema = 3, txns = listOf(spend)), now), now))
+        assertEquals("nothing done today", 0, Streaks.current(Streaks.apply(AppData(schema = 3), now), now))
     }
 
     @Test fun brokenStreakStartsOver() {
@@ -32,7 +33,7 @@ class StreakTest {
     }
 
     @Test fun unlocksAreEarnedOnceAndKept() {
-        val d = days(*(0L..7L).map { now - it }.toLongArray())
+        val d = days(*(0L..7L).map { now - it }.toLongArray()).copy(txns = listOf(Txn(epochDay = now, amount = 20.0, type = TxnType.OUT, category = "Food")))
         val a = Streaks.apply(d, now)
         assertEquals(8, a.settings.bestStreak)
         assertEquals(listOf("star", "heart"), a.settings.unlocked)

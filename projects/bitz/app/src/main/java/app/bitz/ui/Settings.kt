@@ -6,7 +6,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -111,7 +113,8 @@ fun SettingsScreen(data: AppData) {
                 ToggleRow("Money alerts", "Bitzy warns you before you overspend a budget or run short before payday.", s.alertsOn) { v -> Repo.settings { it.copy(alertsOn = v) } }
                 ToggleRow("Payment reminders", "A heads-up before loans and bills are due.", s.remindersOn) { v -> Repo.settings { it.copy(remindersOn = v) } }
                 ToggleRow("Evening recap", "Around 8 pm: what you recorded today and what you can still spend. Off by default.", s.recapOn) { v -> Repo.settings { it.copy(recapOn = v) } }
-                ToggleRow("Streak nudge", "Around 7:30 pm on a streak day, only if \"To do today\" isn't done yet.", s.streakNudgeOn) { v -> Repo.settings { it.copy(streakNudgeOn = v) } }
+                ListRow("Daily streak goal", streakGoalShort(data).replace(" today", " each day") + if (data.settings.streakRule == StreakRule.AUTO) " · set by Bitz" else "") { ui.sheet(Sheet.StreakGoal) }
+                ToggleRow("Streak nudge", "Around 7:30 pm on a streak day, only if today's goal isn't done yet.", s.streakNudgeOn) { v -> Repo.settings { it.copy(streakNudgeOn = v) } }
                 ToggleRow("Savings nudge", "The morning a goal's weekly amount is due: how much, and what it leaves in your jar.", s.savingsNudgeOn) { v -> Repo.settings { it.copy(savingsNudgeOn = v) } }
                 ToggleRow("Payday nudge", "The morning your weekly or monthly income is due, one tap adds it to your jar.", s.paydayOn) { v -> Repo.settings { it.copy(paydayOn = v) } }
                 Text("Nothing is sent between 9 pm and 8 am, and each kind at most once a day.",
@@ -206,6 +209,35 @@ fun SettingsScreen(data: AppData) {
                 }.padding(8.dp),
             )
             Text("Deletes all data, photo coins and the encryption key from this phone. It can't be undone.", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+        }
+        // Last: who made Bitz, and a way to say thanks.
+        item {
+            SectionHeader("Made by")
+            CreatorCard { ui.sheet(Sheet.Support) }
+        }
+    }
+}
+
+/** The person behind Bitz: photo, name, school and a few words, with a way to support the work. */
+@Composable
+internal fun CreatorCard(onSupport: () -> Unit) {
+    BCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(painterResource(R.drawable.creator_photo), "Justine Renz Capapas", Modifier.size(64.dp).clip(CircleShape),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Justine Renz Capapas", style = MaterialTheme.typography.titleMedium)
+                Text("4th year BSIT student · DSSC-SCEC", style = MaterialTheme.typography.bodySmall, color = extra.muted)
+            }
+        }
+        Text("Hi! I'm Justine. I built Bitz to make tracking allowance, loans and savings simple, private and a little fun: " +
+            "no sign-up, no ads, and everything stays on your phone. Thanks for using it!",
+            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 14.dp))
+        // The QR is only in the GitHub version; the Play version has its own way to support.
+        if (app.bitz.BuildConfig.SELF_UPDATE) {
+            Spacer(Modifier.height(14.dp))
+            PrimaryButton("Support the creator", Modifier.fillMaxWidth()) { onSupport() }
         }
     }
 }

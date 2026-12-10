@@ -239,13 +239,7 @@ internal object Engine {
         val today = when {
             Streaks.doneToday(data, now) -> "Today is already kept."
             Streaks.restDay(data, now) -> "Today is a rest day, so it's safe."
-            Streaks.paused(data, now) -> "It's paused: the jar is short for this week's loan payment."
-            Streaks.payPending(data, now) -> "Record this week's loan payment to keep it today."
-            Streaks.canCheckIn(data, now) -> "Everything's done today: tap today's square to keep it."
-            else -> {
-                val n = data.checkOffs(now).count { it.isForToday(now) }
-                "$n thing${if (n == 1) "" else "s"} to do today to keep it."
-            }
+            else -> app.bitz.ui.streakToday(data, now)
         }
         val head = if (cur == 0) "No streak running yet (best: $best)." else "You're on a $cur-day streak (best: $best)."
         val next = Streaks.nextStage(cur)?.let { " ${it.days - cur} more day${if (it.days - cur == 1) "" else "s"} to the next coin stage." } ?: ""

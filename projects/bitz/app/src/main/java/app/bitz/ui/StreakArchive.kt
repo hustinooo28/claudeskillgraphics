@@ -140,7 +140,7 @@ fun StreakBadge(data: AppData, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
     val cur = Streaks.current(data)
     val done = Streaks.doneToday(data)
-    val needsYou = remember(data) { Streaks.payPending(data) || Streaks.canCheckIn(data) }
+    val needsYou = remember(data) { !done && !Streaks.restDay(data) }
     Box(modifier) {
         Row(
             Modifier.height(44.dp).pressable(scaleTo = 0.9f) { ui.go(Route.Streak) }.lift(CircleShape, 6.dp).clip(CircleShape)
@@ -167,13 +167,9 @@ fun StreakBadge(data: AppData, modifier: Modifier = Modifier) {
 @Composable
 fun StreakScreen(data: AppData) {
     val ui = LocalUi.current
-    val close: () -> Unit = {}
     val feel = rememberFeel()
     val now = today()
     val cur = Streaks.current(data, now)
-    val best = maxOf(data.settings.bestStreak, cur)
-    val stage = Flames.stage(cur)
-    val next = Flames.next(cur)
     val start = remember(data) { data.archiveStart(now) }
     val days = remember(data) { data.streakArchive(start, now) }
     // Newest month first.
@@ -184,7 +180,7 @@ fun StreakScreen(data: AppData) {
     Page {
         item { Row(Modifier.padding(top = 8.dp)) { RoundIcon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack, "Back", onClick = ui.back) } }
         item {
-            // The flame, the number, this week, one line: the streak at a glance.
+            // The flame, the number, this week: the streak at a glance. No text to read.
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 StreakFlame(cur, Modifier.size(170.dp), lit = Streaks.doneToday(data, now) || cur == 0)
                 Text("$cur", fontSize = 88.sp, fontWeight = FontWeight.Black, lineHeight = 90.sp,
@@ -192,17 +188,9 @@ fun StreakScreen(data: AppData) {
                 Text("day streak", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Palette.Orange)
                 Spacer(Modifier.height(26.dp))
                 WeekRow(remember(data) { data.streakWeek(now) })
-                Spacer(Modifier.height(20.dp))
-                Text(streakLine(cur, Streaks.doneToday(data, now), stage, next, data.streakWeek(now).count { it.kept }),
-                    style = MaterialTheme.typography.bodyLarge, color = extra.muted, textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp))
-                Text("Best: $best day${if (best == 1) "" else "s"} · ${stage.name}", style = MaterialTheme.typography.labelMedium,
-                    color = extra.muted, modifier = Modifier.padding(top = 8.dp))
             }
         }
-        item {
-            Column(Modifier.padding(top = 16.dp)) { TodayStreakAction(data, feel, ui, close) }
-        }
+        item { Spacer(Modifier.height(8.dp)) }
         months.forEach { m ->
             item(key = m.toString()) { MonthArchive(m, days, now, data.settings.currency) { d -> feel.select(); ui.sheet(Sheet.Day(d)) } }
         }
@@ -214,20 +202,6 @@ fun StreakScreen(data: AppData) {
         }
     }
 }
-
-/** What the streak screen says under the week: one encouraging line, the key words in orange. */
-private fun streakLine(cur: Int, done: Boolean, stage: FlameStage, next: FlameStage?, keptThisWeek: Int): androidx.compose.ui.text.AnnotatedString =
-    androidx.compose.ui.text.buildAnnotatedString {
-        val hi = androidx.compose.ui.text.SpanStyle(color = Palette.Orange, fontWeight = FontWeight.Bold)
-        fun bold(s: String) { pushStyle(hi); append(s); pop() }
-        when {
-            cur == 0 -> { append("Finish today's to-dos to "); bold("light your flame"); append(".") }
-            !done -> { append("Finish today's to-dos to keep your "); bold("$cur-day streak"); append(" going.") }
-            keptThisWeek >= 7 -> { append("A "); bold("perfect week"); append("! Every day kept.") }
-            next != null -> { append("Today counts. "); bold("${next.days - cur} more day${if (next.days - cur == 1) "" else "s"}"); append(" to a ${next.name.lowercase()}.") }
-            else -> { append("You've reached the "); bold(stage.name.lowercase()); append(". Keep it burning.") }
-        }
-    }
 
 /** This week, Monday to Sunday: kept days next to each other join into one orange pill with ticks. */
 @Composable

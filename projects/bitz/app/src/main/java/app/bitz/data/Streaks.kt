@@ -50,9 +50,9 @@ object Streaks {
     )
 
     /**
-     * Streak days: days "Did you do these?" was done. A day is recorded once everything for
-     * today is done after you did at least one of them, or when you tap today's ring with nothing
-     * left. Just logging spending doesn't count. (Older days were carried over when you upgraded.)
+     * Streak days. Since 1.13.2 a day is recorded by itself once that day's goal is met ([goalMet]):
+     * you updated your jar, or saved the amount you set. Nothing to tap. (Older days, from check-ins
+     * and finished to-do lists, stay as they were.)
      */
     fun activeDays(d: AppData): Set<Long> = d.settings.checkIns.toSet()
 
@@ -90,8 +90,12 @@ object Streaks {
         return false
     }
 
-    /** Days the streak skips without breaking: no allowance that day, the weekly payment's grace days, or paused for lack of money. */
-    fun excused(d: AppData, day: Long): Boolean = !counts(d, day) || day in d.settings.pausedDays || inGrace(d, day)
+    /**
+     * Days the streak skips without breaking: no allowance that day. Before the daily goal (1.13.2) the
+     * weekly loan payment's grace days and paused days also did, so streaks from then stay whole.
+     */
+    fun excused(d: AppData, day: Long): Boolean = !counts(d, day) || day in d.settings.pausedDays ||
+        (day < (d.settings.streakRuleSince ?: Long.MAX_VALUE) && inGrace(d, day))
 
     /** Days in a row. Excused days ([excused]) neither add to the streak nor break it. */
     fun current(d: AppData, now: Long = today()): Int {
@@ -111,41 +115,63 @@ object Streaks {
     /** Today is a day off (no allowance): the streak rests. */
     fun restDay(d: AppData, now: Long = today()) = !counts(d, now) && now !in activeDays(d)
 
-    /** Today's ring can only be tapped once "Did you do these?" is clear. */
-    fun canCheckIn(d: AppData, now: Long = today()) = now !in activeDays(d) && d.checkOffs(now).none { it.isForToday(now) }
+    /** Net centavos saved to savings goals on [day] (withdrawals that day taken off). Set-asides aren't savings. */
+    fun savedCentsOn(d: AppData, day: Long): Long =
+        d.goals.filter { it.kind == GoalKind.SAVINGS }.sumOf { g -> g.history.filter { it.epochDay == day }.sumOf { it.amount.cents() } }
 
-    /** Today's weekly loan payment can't be made: not enough in the jar. The streak pauses instead of breaking. */
-    fun paused(d: AppData, now: Long = today()): Boolean = d.planWeek(now)?.let { it.isDue(now) && it.jarShort } ?: false
-
-    /** Today is the plan's pay day (or in its grace days) and this week's payment is still to do. */
-    fun payPending(d: AppData, now: Long = today()): Boolean = d.planWeek(now)?.isDue(now) ?: false
-
-    /** Something "Did you do these?" asked about was done today (and not reversed). */
-    private fun actedToday(d: AppData, now: Long): Boolean {
+    /** You updated your jar on [day]: anything added, spent, paid or saved (reversals and reversed entries don't count). */
+    fun updatedOn(d: AppData, day: Long): Boolean {
         val reversed = d.reversedTxnIds()
-        return d.txns.any { t -> t.epochDay == now && t.id !in reversed && t.reversalOf == null &&
-            (t.ref?.startsWith("repay:") == true || t.ref?.startsWith("bill:") == true || t.ref?.startsWith("loan:") == true) } ||
-            d.goals.any { g -> g.history.any { it.epochDay == now && it.amount > 0 } }
+        return d.txns.any { it.epochDay == day && it.reversalOf == null && it.id !in reversed } ||
+            d.goals.any { g -> g.history.any { it.epochDay == day && it.amount > 0 } }
+    }
+
+    /** The daily amount to save, or null when the goal is just to update the jar. */
+    fun saveTarget(d: AppData, now: Long = today()): Double? = when (d.settings.streakRule) {
+        StreakRule.SAVE -> d.settings.streakSaveDaily.takeIf { it > 0 }
+        StreakRule.UPDATE -> null
+        StreakRule.AUTO -> autoSaveTarget(d, now)
+    }
+
+    /**
+     * What Bitz sets the goal to: this week's planned amount for your savings goals (from the weekly
+     * plan, nothing worked out twice) spread over the days that count, rounded up to the peso. Null,
+     * so the goal is updating the jar, with no savings goal, no income set up, or a plan already over
+     * your income.
+     */
+    fun autoSaveTarget(d: AppData, now: Long = today()): Double? {
+        if (d.savingsGoals().none { it.saved < it.target }) return null
+        val plan = d.weeklyPlan(now)
+        if (plan.health == Health.NO_INCOME || plan.health == Health.OVER) return null
+        val weekly = plan.lines.filter { it.kind == PlanLine.Kind.GOAL }.sumOf { it.weekly.cents() }
+        if (weekly <= 0) return null
+        val days = d.allowanceDays()?.size ?: 7
+        return ((weekly + days * 100L - 1) / (days * 100L)).toDouble()
+    }
+
+    /** [day]'s goal is met: the jar was updated, or (with a saving goal) the daily amount was saved. Whole centavos, no rounding. */
+    fun goalMet(d: AppData, day: Long): Boolean {
+        val target = saveTarget(d, day) ?: return updatedOn(d, day)
+        return savedCentsOn(d, day) >= target.cents()
     }
 
     /** The next design to earn, or null when all are unlocked. */
     fun next(d: AppData): CoinReward? = rewards.firstOrNull { it.id !in d.settings.unlocked }
 
     /**
-     * After every change: records today as a streak day once everything for today is done (and
-     * takes it back if something for today is open again, e.g. a payment was reversed); records a
-     * pause when the weekly payment can't be made; updates best streak and unlocks. Newly earned
-     * designs go straight into the jar and wait to be celebrated.
+     * After every change: records today as a streak day once today's goal is met (and takes it back if
+     * it no longer is, e.g. a save was reversed); updates best streak and unlocks. Newly earned designs
+     * go straight into the jar and wait to be celebrated.
      */
     fun apply(d0: AppData, now: Long = today()): AppData {
         var d = d0
-        val pending = d.checkOffs(now).any { it.isForToday(now) }
         val s0 = d.settings
         var checkIns = s0.checkIns
-        if (pending && now in checkIns) checkIns = checkIns - now
-        else if (!pending && now !in checkIns && actedToday(d, now)) checkIns = (checkIns + now).sorted().takeLast(MAX_DAYS)
-        val pausedDays = if (paused(d, now) && now !in s0.pausedDays) (s0.pausedDays + now).sorted().takeLast(MAX_DAYS) else s0.pausedDays
-        if (checkIns != s0.checkIns || pausedDays != s0.pausedDays) d = d.copy(settings = s0.copy(checkIns = checkIns, pausedDays = pausedDays))
+        val met = goalMet(d, now)
+        if (!met && now in checkIns) checkIns = checkIns - now
+        else if (met && now !in checkIns) checkIns = (checkIns + now).sorted().takeLast(MAX_DAYS)
+        val since = s0.streakRuleSince ?: now
+        if (checkIns != s0.checkIns || since != s0.streakRuleSince) d = d.copy(settings = s0.copy(checkIns = checkIns, streakRuleSince = since))
         val cur = current(d, now)
         val best = max(d.settings.bestStreak, cur)
         val earned = rewards.filter { it.days <= best && it.id !in d.settings.unlocked }.map { it.id }

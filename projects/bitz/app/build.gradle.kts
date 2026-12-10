@@ -22,8 +22,8 @@ android {
         applicationId = "app.bitz"
         minSdk = 26
         targetSdk = 35
-        versionCode = 27
-        versionName = "1.13.1"
+        versionCode = 28
+        versionName = "1.13.2"
     }
 
     // Two versions of the same app (same id, same features):

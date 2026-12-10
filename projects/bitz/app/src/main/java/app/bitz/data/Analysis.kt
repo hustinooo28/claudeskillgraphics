@@ -202,32 +202,44 @@ data class NextIncome(val day: Long, val amount: Double, val label: String, val 
 
 fun AppData.nextIncome(now: Long = today()): NextIncome? {
     val incomes = profile?.incomes?.filter { it.amount > 0 } ?: return null
-    return incomes.mapNotNull { inc ->
-        val logged = txns.filter { it.isIncome && it.epochDay <= now && (it.category == inc.label || incomes.size == 1) }.maxOfOrNull { it.epochDay }
-        val day: Long = when (inc.freq) {
-            // The next of the days you said your allowance comes.
-            Freq.DAILY, Freq.SCHOOL_DAYS -> inc.allowanceDays().let { on -> (now + 1..now + 7).first { it.date().dayOfWeek.value in on } }
-            Freq.SEMI_MONTHLY -> {
-                val d = now.date()
-                if (d.dayOfMonth < 15) d.withDayOfMonth(15).toEpochDay()
-                else d.withDayOfMonth(min(30, d.lengthOfMonth())).toEpochDay().let { if (it > now) it else d.plusMonths(1).withDayOfMonth(15).toEpochDay() }
-            }
-            Freq.WEEKLY, Freq.BIWEEKLY -> {
-                val step = if (inc.freq == Freq.WEEKLY) 7L else 14L
-                var d = (logged ?: (now - 1)) + step
-                while (d <= now) d += step
-                d
-            }
-            Freq.MONTHLY, Freq.VARIES -> {
-                if (logged != null) {
-                    var d = logged.date().plusMonths(1)
-                    while (d.toEpochDay() <= now) d = d.plusMonths(1)
-                    d.toEpochDay()
-                } else now.date().withDayOfMonth(min(30, now.date().lengthOfMonth())).toEpochDay().let { if (it > now) it else monthEnd(it + 1) }
-            }
+    return incomes.map { nextIncomeOf(it, incomes, now) }.minByOrNull { it.day }
+}
+
+/** Every income expected after [from] up to and including [to], each source on its own days. */
+fun AppData.incomesBetween(from: Long, to: Long): List<NextIncome> {
+    val incomes = profile?.incomes?.filter { it.amount > 0 } ?: return emptyList()
+    return incomes.flatMap { inc ->
+        generateSequence(nextIncomeOf(inc, incomes, from)) { prev -> nextIncomeOf(inc, incomes, prev.day) }
+            .takeWhile { it.day <= to }.take(62).toList()
+    }.sortedBy { it.day }
+}
+
+/** When [inc] next comes in after [now]. */
+private fun AppData.nextIncomeOf(inc: Income, incomes: List<Income>, now: Long): NextIncome {
+    val logged = txns.filter { it.isIncome && it.epochDay <= now && (it.category == inc.label || incomes.size == 1) }.maxOfOrNull { it.epochDay }
+    val day: Long = when (inc.freq) {
+        // The next of the days you said your allowance comes.
+        Freq.DAILY, Freq.SCHOOL_DAYS -> inc.allowanceDays().let { on -> (now + 1..now + 7).first { it.date().dayOfWeek.value in on } }
+        Freq.SEMI_MONTHLY -> {
+            val d = now.date()
+            if (d.dayOfMonth < 15) d.withDayOfMonth(15).toEpochDay()
+            else d.withDayOfMonth(min(30, d.lengthOfMonth())).toEpochDay().let { if (it > now) it else d.plusMonths(1).withDayOfMonth(15).toEpochDay() }
         }
-        NextIncome(day, inc.amount, inc.label, estimated = logged == null || inc.freq == Freq.VARIES)
-    }.minByOrNull { it.day }
+        Freq.WEEKLY, Freq.BIWEEKLY -> {
+            val step = if (inc.freq == Freq.WEEKLY) 7L else 14L
+            var d = (logged ?: (now - 1)) + step
+            while (d <= now) d += step
+            d
+        }
+        Freq.MONTHLY, Freq.VARIES -> {
+            if (logged != null) {
+                var d = logged.date().plusMonths(1)
+                while (d.toEpochDay() <= now) d = d.plusMonths(1)
+                d.toEpochDay()
+            } else now.date().withDayOfMonth(min(30, now.date().lengthOfMonth())).toEpochDay().let { if (it > now) it else monthEnd(it + 1) }
+        }
+    }
+    return NextIncome(day, inc.amount, inc.label, estimated = logged == null || inc.freq == Freq.VARIES)
 }
 
 data class Forecast(
@@ -242,6 +254,8 @@ data class Forecast(
     val lowestDay: Long,
     /** Balance at the end of each day, for a chart. */
     val path: List<Pair<Long, Double>>,
+    /** Income expected on the way, added in (only when the forecast looks past the next income). */
+    val incoming: Double = 0.0,
 ) {
     val runsShort: Boolean get() = lowest < 0
 }
@@ -250,10 +264,14 @@ data class Forecast(
  * Your jar from today until your next income: usual daily spending plus every bill and installment
  * that falls due on the way. With no income set up, it looks two weeks ahead.
  */
-fun AppData.forecast(now: Long = today()): Forecast? {
+fun AppData.forecast(now: Long = today(), minDays: Int = 0): Forecast? {
     val daily = dailySpending(now) ?: return null
     val inc = nextIncome(now)
-    val until = (inc?.day ?: (now + 14)).coerceAtMost(now + 31)
+    val next = (inc?.day ?: (now + 14)).coerceAtMost(now + 31)
+    // Looking further than the next income (for a chart worth reading when money comes in every day):
+    // the incomes on the way are added on their days, and the forecast says so.
+    val until = max(next, now + minDays)
+    val incoming = if (until > next) incomesBetween(now, until) else emptyList()
     val dueList = upcoming((until - now).toInt()).filter { it.epochDay >= now }
     // Spending already logged today counts; the forecast starts from tomorrow.
     var bal = jar.balance
@@ -263,14 +281,16 @@ fun AppData.forecast(now: Long = today()): Forecast? {
     for (d in (now + 1)..until) {
         bal -= daily
         bal -= dueList.filter { it.epochDay == d }.sumOf { it.amount }
+        bal += incoming.filter { it.day == d }.sumOf { it.amount }
         path += d to bal
         if (bal < low) { low = bal; lowDay = d }
     }
     // Installments already overdue are owed now too.
     val overdue = upcoming(0).filter { it.epochDay < now }.sumOf { it.amount }
     if (overdue > 0) { low -= overdue; bal -= overdue }
-    val what = inc?.let { if (it.label.equals("Allowance", true)) "your next allowance" else if (it.label.equals("Salary", true)) "payday" else "your next ${it.label.lowercase()}" }
-    return Forecast(jar.balance, until, what, daily, dueList.sumOf { it.amount } + overdue, bal, low, lowDay, path)
+    val what = if (incoming.isNotEmpty()) null
+        else inc?.let { if (it.label.equals("Allowance", true)) "your next allowance" else if (it.label.equals("Salary", true)) "payday" else "your next ${it.label.lowercase()}" }
+    return Forecast(jar.balance, until, what, daily, dueList.sumOf { it.amount } + overdue, bal, low, lowDay, path, incoming.sumOf { it.amount })
 }
 
 // ---------- summaries ----------

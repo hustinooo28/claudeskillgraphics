@@ -199,6 +199,43 @@ Testers said Bitz felt "like a multiple-choice test". 1.11 gives each task a cle
   quick picks, and you see the loan-free date (or missed due dates) as you type. An amount above
   what Bitz thinks your income carries gets a warning but can still be saved: the user decides.
 
+## 1.13.2: a streak that keeps itself, a forecast chart for daily allowances, clearer setup
+
+- **The streak keeps itself.** No more "All done today" (screen, card, widget or notification). A day
+  counts by itself once its goal is met (`Streaks.goalMet`, checked in `Streaks.apply` after every
+  change; taken back if it's reversed). The goal (`Settings.streakRule`) is **set by Bitz** by default
+  (`AUTO`): this week's planned amount for your savings goals, from `weeklyPlan` (not worked out
+  again), over the days that count (allowance days, or 7), rounded up to the peso. With no savings
+  goal, no income, or a plan over your income, it's "update your jar" (anything added, spent, paid or
+  saved). You can pick your own in the streak screen or Settings ("Daily streak goal"). Saved means
+  net centavos into savings goals that day; set-asides don't count.
+- **Weekly loan payments no longer touch the streak**: no holding the day, no grace days, no pauses.
+  Days from before the change keep their old grace and pause excuses (`streakRuleSince`), so no
+  existing streak breaks on update. The "Required for streak" tag is gone.
+- **Setup contrast and reach.** Answer cards are white with a visible edge (they were the background
+  colour), the progress track shows, sub-lines are darker, and the status bar icons follow the app's
+  theme (a light app on a dark-mode phone had white icons on white). The name question and its field
+  sit in the middle of the space above the keyboard, within thumb reach.
+
+- **Confetti** over any screen the moment today's goal is done (`ui/Confetti.kt`, drawn only, no
+  library), with a "Today counts!" note. The streak screen is just the flame, number and week now.
+- **Made by**, at the bottom of Settings: the creator's photo, name (Justine Renz Capapas), "4th year
+  BSIT student · DSSC-SCEC" and a few words. The GitHub version adds "Support the creator": the
+  InstaPay QR (scan with GCash, Maya or a bank app, or share it to save it). Bitz moves no money.
+- **The basket thuds**: items landing in this week's cart and "Add to cart" play a soft thud
+  (`sfx_thud.wav`, generated) instead of the coin clink.
+
+### The jar forecast chart shows for daily allowances
+
+- "Where your jar is heading" stopped at the next income. With an allowance that comes tomorrow the
+  chart had two points: a flat line pinned to the top of the card, so it looked missing. When the next
+  income is under 3 days away, Analytics now asks `forecast(now, minDays = 7)`: a week ahead, with each
+  expected income added on its day (`incomesBetween`, built on the same per-source `nextIncomeOf` that
+  `nextIncome` uses) and the headline "Your jar in a week (date) … with ₱X coming in". Salary users keep
+  "by payday". Bitzy's forecast answers are unchanged (still to the next income, no income counted).
+- The chart scales to the change itself, so ₱20 off a ₱1,000 jar still reads as a slope; the dashed
+  zero line shows only when zero is in range.
+
 ## 1.13.1: loan payments count everywhere they should, softer top edge
 
 - **Paying a loan directly counts for the weekly plan.** `planWeekPayments(week)` takes plan payments

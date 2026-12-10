@@ -199,7 +199,7 @@ internal fun CartBasket(data: AppData, items: List<CartItem>, active: Boolean, m
                             ); lastBuzz = now
                         }
                         if (s.sounds && sim.impact > 0.5f && now - lastClink > 110) {
-                            Feel.clink((sim.impact / 3f).coerceIn(0.12f, 0.7f)); lastClink = now
+                            Feel.thud((sim.impact / 3f).coerceIn(0.12f, 0.8f)); lastClink = now
                         }
                     }
                 }

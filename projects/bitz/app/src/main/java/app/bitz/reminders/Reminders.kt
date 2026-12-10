@@ -251,17 +251,13 @@ class StreakWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         if (d.settings.streakNudgeOn && d.settings.onboarded && streak > 0 && !app.bitz.data.Streaks.doneToday(d, now) &&
             app.bitz.data.Streaks.counts(d, now) && Reminders.allowed(ctx) && prefs.getLong("streak-last", -1) != now) {
             val next = app.bitz.data.Streaks.nextStage(streak)
-            val todo = d.checkOffs(now).filter { it.isForToday(now) }
             val more = next?.let { " ${it.days - streak} more day${if (it.days - streak == 1) "" else "s"} to ${it.name.lowercase()}." } ?: ""
             val b = NotificationCompat.Builder(ctx, Reminders.ALERTS)
                 .setSmallIcon(R.drawable.ic_stat_bitz)
                 .setContentTitle("Keep your $streak-day streak")
                 .setContentIntent(Reminders.openApp(ctx, "home", 14))
                 .setAutoCancel(true)
-            if (todo.isEmpty()) b.setContentText("Nothing left to pay or save today. Tap All done to keep it.$more")
-                .addAction(0, "All done ✓", Reminders.button(ctx, 23, NotifAction.CHECK_IN) { putExtra("id", 1005) })
-            else b.setContentText(todo.first().question + (if (todo.size > 1) " (and ${todo.size - 1} more)" else "") + " Check it off to keep your streak.$more")
-                .addAction(0, "Open Bitz", Reminders.openApp(ctx, "home", 15))
+            b.setContentText(app.bitz.ui.streakToday(d, now) + more).addAction(0, "Open Bitz", Reminders.openApp(ctx, "home", 15))
             val n = b.build()
             NotificationManagerCompat.from(ctx).notify(1005, n)
             prefs.edit().putLong("streak-last", now).apply()
@@ -286,7 +282,8 @@ class NotifAction : android.content.BroadcastReceiver() {
         Repo.init(ctx)
         val cur = Repo.data.value.settings.currency
         val msg = when (intent.action) {
-            CHECK_IN -> if (Repo.checkIn()) "All done. Streak kept!" else "Something's still due today. Check it off in Bitz."
+            // Old "All done" buttons on notifications from before 1.13.2: the streak keeps itself now.
+            CHECK_IN -> "Your streak counts by itself now, once today's goal is done."
             ADD_INCOME -> {
                 val amt = intent.getDoubleExtra("amount", 0.0).takeIf { it > 0 } ?: return
                 // One entry per payday: pressing the button again doesn't add it twice.

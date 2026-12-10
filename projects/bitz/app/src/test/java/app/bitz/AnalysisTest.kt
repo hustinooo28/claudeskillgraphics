@@ -67,6 +67,32 @@ class AnalysisTest {
         assertEquals(288.0, d.compareMonths(now, withLoans = true).current, 0.01)
     }
 
+    private val student = Profile(ProfileKind.STUDENT, "", listOf(Income(label = "Allowance", amount = 400.0, freq = Freq.SCHOOL_DAYS)))
+
+    @Test fun aDailyAllowanceStillGetsAWeekLongChart() {
+        val d = AppData(profile = student, jar = Jar(balance = 1102.0), txns = (0..10).map { out(now - it, 30.0, "Transport") })
+        // For Bitzy, the forecast still stops at the next allowance (a day or three away).
+        val short = d.forecast(now)!!
+        assertEquals(d.nextIncome(now)!!.day, short.until)
+        assertEquals(0.0, short.incoming, 0.01)
+        // The chart looks a week ahead, adding the allowance on each school day on the way.
+        val f = d.forecast(now, minDays = 7)!!
+        assertEquals(now + 7, f.until)
+        assertEquals(8, f.path.size)
+        val schoolDays = (now + 1..now + 7).count { it.date().dayOfWeek.value in 1..5 }
+        assertEquals(400.0 * schoolDays, f.incoming, 0.01)
+        assertEquals(1102.0 - 7 * 30.0 + 400.0 * schoolDays, f.end, 0.01)
+        assertNull(f.untilWhat)
+    }
+
+    @Test fun incomesBetweenListsEachDayOnce() {
+        val d = AppData(profile = student)
+        val days = d.incomesBetween(now, now + 14).map { it.day }
+        assertEquals(days.distinct(), days)
+        assertTrue(days.all { it in now + 1..now + 14 && it.date().dayOfWeek.value in 1..5 })
+        assertEquals(10, days.size)
+    }
+
     @Test fun semiMonthlyPayIsOnThe15thOr30th() {
         val n = AppData(profile = salary).nextIncome(now)!!
         assertTrue(n.day > now)

@@ -66,6 +66,25 @@ object ShareReceipt {
         return out
     }
 
+    /** Shares a picture bundled with the app (the support QR). False when it couldn't be shared. */
+    suspend fun shareDrawable(ctx: Context, res: Int, name: String, title: String): Boolean {
+        val uri = withContext(Dispatchers.IO) {
+            runCatching {
+                val dir = File(ctx.cacheDir, "shared").apply { mkdirs() }
+                val f = File(dir, name)
+                ctx.resources.openRawResource(res).use { input -> FileOutputStream(f).use { input.copyTo(it) } }
+                FileProvider.getUriForFile(ctx, ctx.packageName + ".share", f)
+            }.getOrNull()
+        } ?: return false
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newRawUri(title, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        return runCatching { ctx.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false)
+    }
+
     /** Saves the picture and opens the share sheet. False when it couldn't be saved. */
     suspend fun share(ctx: Context, receipt: Bitmap, title: String): Boolean {
         val uri = withContext(Dispatchers.IO) {

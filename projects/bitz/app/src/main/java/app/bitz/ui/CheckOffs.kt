@@ -86,7 +86,7 @@ fun CheckOffCard(data: AppData, modifier: Modifier = Modifier, preview: Map<Stri
                         if (data.jar.balance.cents() < c.amount.cents()) {
                             feel.error()
                             errors[k] = "Your jar has ${money(data.jar.balance.coerceAtLeast(0.0), cur, false)}. Add money first" +
-                                (if (c.kind == CheckOff.Kind.PLAN) "; your streak is paused, not broken, until you can pay." else ", or tap the name to pay less.")
+", or tap the name to pay less."
                             return@CheckRow
                         }
                         // Money moves only after the person has seen what it leaves in the jar.
@@ -255,9 +255,6 @@ private fun CheckRow(c: CheckOff, cur: String, done: Boolean, busy: Boolean, err
                     style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = if (paused) extra.warn else if (c.late && !done) extra.negative else extra.muted,
                 )
-                if (c.requiredForStreak && !done) Text("Required for streak", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 4.dp).clip(CircleShape).background(extra.tint).padding(horizontal = 8.dp, vertical = 3.dp))
             }
             Spacer(Modifier.width(10.dp))
             Text(money(c.amount, cur, false), style = MaterialTheme.typography.titleSmall,
