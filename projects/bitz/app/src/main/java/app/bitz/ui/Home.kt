@@ -169,8 +169,17 @@ private fun JarHero(data: AppData, startPage: Int, modifier: Modifier = Modifier
     val jar = data.jar
     val fill = if (jar.full > 0) (jar.balance / jar.full).toFloat() else 0f
     val inCart = remember(data.cart) { data.cartWeek().size }
-    val pages = listOf("Jar", if (inCart > 0) "Cart · $inCart" else "Cart")
+    // Your jar, this week's cart, each other jar you look after, then a plus to make another.
+    val others = data.otherJars
+    val pages = listOf("Jar", if (inCart > 0) "Cart · $inCart" else "Cart") + others.map { it.name } + "New jar"
+    val keys = listOf("jar", "cart") + others.map { it.id } + "new"
     val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = startPage) { pages.size }
+    // A jar was just made: swipe back to it once it's on the stage.
+    var jumpTo by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(jumpTo, keys) {
+        val i = jumpTo?.let { keys.indexOf(it) } ?: -1
+        if (i >= 0) { pager.animateScrollToPage(i, animationSpec = Motion.soft()); jumpTo = null }
+    }
     val scope = rememberCoroutineScope()
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { if (it != 0) feel.select() } }
     // Something was just put in the cart: show the cart, so you see it drop in.
@@ -186,6 +195,7 @@ private fun JarHero(data: AppData, startPage: Int, modifier: Modifier = Modifier
             pager, Modifier.fillMaxWidth().padding(top = 6.dp)
                 .height(minOf(340.dp, androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.42f)),
             pageSpacing = 20.dp, beyondViewportPageCount = 1, verticalAlignment = Alignment.Top,
+            key = { keys.getOrElse(it) { i -> "p$i" } },
         ) { page ->
             // Fluid page change: the page leaving shrinks, fades and turns slightly away; the next one does the reverse.
             Box(
@@ -206,11 +216,13 @@ private fun JarHero(data: AppData, startPage: Int, modifier: Modifier = Modifier
                         CoinJar(
                             "main", fill, jar.lid, rememberCoinFaces(data.settings),
                             Modifier.fillMaxHeight().aspectRatio(0.72f).align(Alignment.Center), coinsAcross = 7f,
-                            description = "${jar.name}: ${(fill * 100).toInt()}% full",
+                            description = "${jar.name}: ${(fill * 100).toInt()}% full", shape = jar.shape,
                         )
                         Box(Modifier.align(Alignment.BottomEnd)) { RoundIcon(Icons.Outlined.Palette, "Customize coins") { ui.go(Route.Coins) } }
                     }
-                    else -> CartStage(data, active = pager.settledPage == 1)
+                    1 -> CartStage(data, active = pager.settledPage == 1)
+                    pages.lastIndex -> NewJarStage(data, active = pager.settledPage == page, startOpen = startPage == page) { jumpTo = it }
+                    else -> others.getOrNull(page - 2)?.let { OtherJarStage(data, it) }
                 }
             }
         }

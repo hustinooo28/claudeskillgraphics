@@ -333,6 +333,27 @@ class ScreenshotTest {
                 Txn(epochDay = t - it, amount = 60.0 + it * 5, type = TxnType.OUT, category = "Food")) }))
     }
     @Test fun analysisEmpty() = shot("19b-analytics-empty") { AnalysisScreen(AppData(schema = 3, settings = Settings(onboarded = true))) }
+    private val withJars = sample.copy(otherJars = listOf(
+        OtherJar(id = "council", name = "Council funds", shape = JarShape.BOTTLE, lid = LidStyle.METAL, full = 8000.0, opening = 3000.0,
+            entries = listOf(JarEntry(epochDay = t, amount = 1250.0, type = TxnType.IN, note = "Dues, Grade 11"),
+                JarEntry(epochDay = t - 2, amount = 480.0, type = TxnType.OUT, note = "Tarpaulin"))),
+        OtherJar(id = "class", name = "Class fund", shape = JarShape.FLASK, full = 2000.0, opening = 900.0),
+    ))
+    @Test fun otherJar() = shot("45-other-jar") { HomeScreen(withJars, stagePage = 2) }
+    @Test fun otherJarDark() = shot("45b-other-jar-dark", dark = true) { HomeScreen(withJars, stagePage = 3) }
+    @Test fun newJar() = shot("45c-new-jar") { HomeScreen(withJars, stagePage = 4) }
+    @Test fun manageJar() = shot("45d-other-jar-records") { app.bitz.data.Repo.setForPreview(withJars); col { ManageJarForm(Sheet.ManageJar("council"), withJars) } }
+    @Test fun jarMoney() = shot("45e-other-jar-add") { app.bitz.data.Repo.setForPreview(withJars); col { JarMoneyForm(Sheet.JarMoney("council", TxnType.IN), withJars) } }
+    @Test fun jarShapes() = shapes("44-jar-shapes", false)
+    @Test fun jarShapesDark() = shapes("44b-jar-shapes-dark", true)
+    private fun shapes(name: String, dark: Boolean) = shot(name, dark) {
+        androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.padding(8.dp)) {
+            app.bitz.data.JarShape.values().forEachIndexed { i, s -> val l = LidStyle.values()[i % LidStyle.values().size]
+                app.bitz.ui.CoinJar("shape-$i-$dark", 0.55f, l, app.bitz.ui.rememberCoinFaces(sample.settings),
+                    androidx.compose.ui.Modifier.size(64.dp, 89.dp).padding(2.dp), coinsAcross = 4.5f, shape = s)
+            }
+        }
+    }
     @Test fun madeBy() = shot("09c-made-by") {
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(20.dp)) {
             app.bitz.ui.CreatorCard {}

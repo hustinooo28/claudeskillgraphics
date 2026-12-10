@@ -199,6 +199,28 @@ Testers said Bitz felt "like a multiple-choice test". 1.11 gives each task a cle
   quick picks, and you see the loan-free date (or missed due dates) as you type. An amount above
   what Bitz thinks your income carries gets a warning but can still be saved: the user decides.
 
+## 1.14.0: other jars, and five bottles
+
+- **Other jars** (`data/OtherJars.kt`, `AppData.otherJars`) for money you look after that isn't yours:
+  a council or org treasury, a class fund, a paluwagan pot. Each has a name, a look, an opening amount
+  and its own records (`JarEntry`, IN or OUT). The balance is worked out from the opening amount and
+  the entries in whole centavos; it is never stored separately. Out can't be more than it holds. A
+  mistake is undone with a correcting record (`reversalOf`), once, never edited away; reversing money
+  that came in needs it to still be there. All changes go through `Repo.commit` (validated, saved,
+  then shown) with an audit line. Other jars are **kept apart from your money**: not in your jar,
+  spending, safe-to-spend, plan or analytics (tested). Recording in one counts as updating your jar
+  for the streak.
+- **On Home**, swipe past the cart: each other jar has its own page (coins, name, balance, − and +).
+  Tap the jar for its records (tap a record to undo it), its look, and delete (asked twice; your own
+  jar isn't touched). The last page is a round plus that grows into a squircle card (`SquircleShape`,
+  a circle at 0 and smooth-cornered square at 1) where you name the new jar, pick its look and say
+  what's already in it. Making one swipes to it.
+- **Five bottles** (`ui/JarShapes.kt`, `JarShape`): Soda (round shoulders, sea-green), Milk (wide
+  mouth, frosted), Flask (round, long neck, lilac), Tall (slim, grip rings, blue) and Square (flat
+  shoulders, thick base, amber). Same coin physics: the body is the bounds, the neck the opening, the
+  cap uses the lid colours and tips open on a drop. Your own jar can be a bottle too (Settings, Your
+  jar, Shape). The basket design was dropped.
+
 ## 1.13.2: a streak that keeps itself, a forecast chart for daily allowances, clearer setup
 
 - **The streak keeps itself.** No more "All done today" (screen, card, widget or notification). A day

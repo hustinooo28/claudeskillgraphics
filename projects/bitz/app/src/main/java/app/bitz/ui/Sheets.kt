@@ -43,6 +43,10 @@ sealed interface Sheet {
     data object StreakGoal : Sheet
     data object Support : Sheet
     data class CartItem(val id: String) : Sheet
+    /** Money in or out of another jar. */
+    data class JarMoney(val jarId: String, val type: TxnType) : Sheet
+    /** Another jar's records and look. */
+    data class ManageJar(val jarId: String) : Sheet
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -79,6 +83,8 @@ fun SheetHost(sheet: Sheet, data: AppData, dismiss: () -> Unit) {
                 is Sheet.Day -> DayForm(sheet, data)
                 is Sheet.AddToCart -> AddToCartForm(data)
                 is Sheet.CartItem -> CartItemForm(sheet, data)
+                is Sheet.JarMoney -> JarMoneyForm(sheet, data)
+                is Sheet.ManageJar -> ManageJarForm(sheet, data)
                 Sheet.EditProfile -> ProfileForm(data)
                 Sheet.EditJar -> JarForm(data)
                 Sheet.SafeToSpend -> SafeToSpendSheet(data)
@@ -584,6 +590,7 @@ private fun JarForm(data: AppData) {
     var name by remember { mutableStateOf(j.name) }
     var full by remember { mutableStateOf(j.full.plain()) }
     var lid by remember { mutableStateOf(j.lid) }
+    var shape by remember { mutableStateOf(j.shape) }
     FormTitle("Your jar", "Set how much makes it full. Coins scale to match.")
     Field(name, { name = it.take(24) }, "Name")
     Spacer(Modifier.height(10.dp))
@@ -593,14 +600,16 @@ private fun JarForm(data: AppData) {
     val picks = (listOfNotNull((weekly * 52 / 12).takeIf { it > 0 }?.let { kotlin.math.ceil(it / 500) * 500 }) +
         listOf(5000.0, 10000.0, 20000.0, 50000.0)).distinct()
     ChoiceRow(picks, full.toAmount(), { money(it, cur, false) }) { full = it.plain() }
-    FieldLabel("Lid")
+    FieldLabel("Shape")
+    ShapePicker(shape, lid) { shape = it }
+    FieldLabel(if (shape.isBottle) "Cap" else "Lid")
     ChoiceRow(LidStyle.values().toList(), lid, { it.label }) { lid = it }
     Spacer(Modifier.height(12.dp))
     val fill = if (full.toAmount() > 0) (j.balance / full.toAmount()).toFloat() else 0f
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        CoinJar("jar-preview", fill, lid, rememberCoinFaces(data.settings), Modifier.size(150.dp, 190.dp), coinsAcross = 6f)
+        CoinJar("jar-preview", fill, lid, rememberCoinFaces(data.settings), Modifier.size(150.dp, 190.dp), coinsAcross = 6f, shape = shape)
     }
     FormActions("Save", name.isNotBlank() && full.toAmount() > 0, onSave = {
-        Repo.setJar(j.copy(name = name.trim(), full = full.toAmount(), lid = lid))
+        Repo.setJar(j.copy(name = name.trim(), full = full.toAmount(), lid = lid, shape = shape))
     })
 }

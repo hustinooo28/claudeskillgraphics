@@ -216,6 +216,20 @@ object Repo {
     fun deleteTxn(id: String): String? = money { d -> d.applyDeleteTxn(id) }
 
     fun setJar(j: Jar) = update { d -> d.copy(jar = j) }
+
+    /** Other jars: validated, saved, then shown, like any money record. Null when done, else why not. */
+    private fun jarOp(event: String, op: (AppData) -> JarResult): String? = try {
+        commit { d -> when (val r = op(d)) { is JarResult.Done -> r.data.audit(event) to null; is JarResult.Rejected -> null to r.message } }
+    } catch (e: Exception) { "Couldn't save that, so nothing changed. Try again." }
+    fun addOtherJar(name: String, shape: JarShape, opening: Double) = jarOp("New jar: $name") { it.addOtherJar(name, shape, opening) }
+    fun addJarEntry(jarId: String, type: TxnType, amount: Double, note: String) = jarOp("Jar entry") { it.addJarEntry(jarId, type, amount, note) }
+    fun reverseJarEntry(jarId: String, entryId: String) = jarOp("Jar entry reversed") { it.reverseJarEntry(jarId, entryId) }
+    /** Name, look and when it's full. Money isn't touched here. */
+    fun editOtherJar(id: String, name: String, shape: JarShape, lid: LidStyle, full: Double) = update { d ->
+        d.copy(otherJars = d.otherJars.map { if (it.id == id) it.copy(name = name.trim().ifEmpty { it.name }.take(24), shape = shape, lid = lid, full = if (full > 0) full else it.full) else it })
+    }
+    /** Removes a jar and its records (asked twice in the UI). Your own money isn't touched. */
+    fun deleteOtherJar(id: String) = update { d -> d.copy(otherJars = d.otherJars.filter { it.id != id }) }
     fun setProfile(p: Profile) = update { d -> d.copy(profile = p) }
     fun setPayPlan(p: PayPlan?) = update { d -> d.copy(payPlan = p?.let { it.copy(since = it.since ?: d.payPlan?.since ?: weekStartOf(today())) }) }
     /** Moves the plan's pay day. The amount stays the same: it's never raised without you. */

@@ -75,6 +75,7 @@ data class Jar(
     val balance: Double = 0.0,
     val full: Double = 10_000.0,
     val lid: LidStyle = LidStyle.ORANGE,
+    val shape: JarShape = JarShape.JAR,
 )
 
 /** A custom coin face: a compressed photo in the app's private storage. */
@@ -328,6 +329,8 @@ data class AppData(
     val repayments: List<Repayment> = emptyList(),
     /** Things you bought, shown in this week's cart; older weeks are archived (kept for the calendar). */
     val cart: List<CartItem> = emptyList(),
+    /** Money you look after for others (a council treasury…), each with its own records. Never counted as yours. */
+    val otherJars: List<OtherJar> = emptyList(),
 )
 
 /**

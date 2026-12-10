@@ -94,6 +94,7 @@ fun CoinJar(
     modifier: Modifier = Modifier,
     coinsAcross: Float = 7f,
     description: String = "Coin jar",
+    shape: app.bitz.data.JarShape = app.bitz.data.JarShape.JAR,
     onTap: (() -> Unit)? = null,
 ) {
     val sim = remember(key) { JarSims.get(key) }
@@ -109,8 +110,10 @@ fun CoinJar(
     BoxWithConstraints(modifier) {
         val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
         val geom = remember(w, h) { JarGeom(w, h) }
-        val coinR = geom.interior.width / (2f * coinsAcross)
-        remember(geom, coinR) { sim.setBounds(geom.interior, coinR); true }
+        val bottle = remember(w, h, shape) { bottleSpec(shape)?.let { BottleGeom(w, h, it) } }
+        val interior = bottle?.interior ?: geom.interior
+        val coinR = interior.width / (2f * coinsAcross)
+        remember(interior, coinR) { sim.setBounds(interior, coinR); true }
         val cap = sim.capacity()
         val target = fill?.let { coinsFor(it, cap) }
 
@@ -174,7 +177,8 @@ fun CoinJar(
                             ); lastBuzz = now
                         }
                         if (s.sounds && sim.impact > 0.6f && now - lastClink > 85) {
-                            Feel.clink((sim.impact / 2.5f).coerceIn(0.15f, 1f)); lastClink = now
+                            Feel.clink((sim.impact / 2.5f).coerceIn(0.15f, 1f))
+                            lastClink = now
                         }
                     }
                 }
@@ -197,7 +201,7 @@ fun CoinJar(
         ) {
             @Suppress("UNUSED_EXPRESSION") frame
             val tiltX = (sim.gx / CoinSim.G).coerceIn(-1f, 1f)
-            drawJarBack(geom, dark)
+            if (bottle != null) drawBottleBack(bottle, dark) else drawJarBack(geom, dark)
             // Coins as 3D discs, back to front (higher coins first, so lower ones overlap them like a real pile).
             val nc = drawContext.canvas.nativeCanvas
             if (sprites.isNotEmpty()) {
@@ -218,8 +222,8 @@ fun CoinJar(
                         Math.toDegrees(sim.ang[i].toDouble()).toFloat(), lightDeg, bitmapPaint, rimSign, sim.thickness)
                 }
             }
-            drawJarFront(geom, dark, tiltX)
-            drawLid(geom, lid, sim.lid)
+            if (bottle != null) { drawBottleFront(bottle, dark, tiltX); drawBottleCap(bottle, lid, sim.lid) }
+            else { drawJarFront(geom, dark, tiltX); drawLid(geom, lid, sim.lid) }
         }
     }
 }
@@ -263,7 +267,7 @@ class JarGeom(val w: Float, val h: Float) {
     }
 }
 
-private fun DrawScope.drawJarBack(g: JarGeom, dark: Boolean) {
+internal fun DrawScope.drawJarBack(g: JarGeom, dark: Boolean) {
     // Soft shadow on the "table".
     drawOval(
         Brush.radialGradient(listOf(Color.Black.copy(alpha = if (dark) 0.35f else 0.13f), Color.Transparent),
@@ -289,7 +293,7 @@ private fun DrawScope.drawJarBack(g: JarGeom, dark: Boolean) {
     )
 }
 
-private fun DrawScope.drawJarFront(g: JarGeom, dark: Boolean, tiltX: Float) {
+internal fun DrawScope.drawJarFront(g: JarGeom, dark: Boolean, tiltX: Float) {
     val edge = if (dark) Color(0xFFC9D4D8).copy(alpha = 0.5f) else Color(0xFF7F8E94).copy(alpha = 0.6f)
     drawPath(g.outline, edge, style = Stroke(g.glass * 0.55f))
     drawPath(g.innerPath, Color.White.copy(alpha = if (dark) 0.18f else 0.75f), style = Stroke(1.2f * density))
@@ -323,9 +327,9 @@ private fun DrawScope.drawJarFront(g: JarGeom, dark: Boolean, tiltX: Float) {
         cornerRadius = CornerRadius(g.glass))
 }
 
-private class LidColors(val top: List<Color>, val band: List<Color>, val ridge: Color, val grain: Boolean)
+internal class LidColors(val top: List<Color>, val band: List<Color>, val ridge: Color, val grain: Boolean)
 
-private fun lidColors(s: LidStyle) = when (s) {
+internal fun lidColors(s: LidStyle) = when (s) {
     LidStyle.ORANGE -> LidColors(listOf(Color(0xFFF57A1F), Color(0xFFE85002), Color(0xFFC10801)),
         listOf(Color(0xFFCB4A02), Color(0xFFA83A01), Color(0xFF8A2600)), Color.White.copy(alpha = 0.14f), false)
     LidStyle.WOOD -> LidColors(listOf(Color(0xFFDDAB70), Color(0xFFC68C51), Color(0xFFA7703B)),
@@ -334,7 +338,7 @@ private fun lidColors(s: LidStyle) = when (s) {
         listOf(Color(0xFFC3B283), Color(0xFFA2905F), Color(0xFF837245)), Color(0xFF5E5130).copy(alpha = 0.3f), false)
 }
 
-private fun DrawScope.drawLid(g: JarGeom, style: LidStyle, open: Float) {
+internal fun DrawScope.drawLid(g: JarGeom, style: LidStyle, open: Float) {
     val c = lidColors(style)
     val lift = open * g.lidH * 1.5f
     withTransform({

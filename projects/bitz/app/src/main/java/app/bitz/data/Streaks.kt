@@ -123,7 +123,8 @@ object Streaks {
     fun updatedOn(d: AppData, day: Long): Boolean {
         val reversed = d.reversedTxnIds()
         return d.txns.any { it.epochDay == day && it.reversalOf == null && it.id !in reversed } ||
-            d.goals.any { g -> g.history.any { it.epochDay == day && it.amount > 0 } }
+            d.goals.any { g -> g.history.any { it.epochDay == day && it.amount > 0 } } ||
+            d.otherJars.any { j -> val rev = j.reversedIds(); j.entries.any { it.epochDay == day && it.reversalOf == null && it.id !in rev } }
     }
 
     /** The daily amount to save, or null when the goal is just to update the jar. */
