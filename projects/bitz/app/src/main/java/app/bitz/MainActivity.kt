@@ -1,5 +1,6 @@
 package app.bitz
 
+import app.bitz.data.upToCentavo
 import android.Manifest
 import android.app.Application
 import android.os.Build
@@ -218,7 +219,7 @@ fun AppShell(data: AppData, startWithMenu: Boolean = false) {
             null -> {}
             else -> DeepLink.pending?.takeIf { it.startsWith("save:") }?.removePrefix("save:")?.let { id ->
                 val w = data.weeklyPlan().lines.find { it.refId == id }?.weekly
-                ui.sheet(Sheet.Contribute(id, amount = w?.takeIf { it > 0 }?.let { kotlin.math.ceil(it) }))
+                ui.sheet(Sheet.Contribute(id, amount = w?.takeIf { it > 0 }?.upToCentavo()))
             }
         }
         DeepLink.pending = null

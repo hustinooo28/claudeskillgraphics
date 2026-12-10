@@ -890,7 +890,7 @@ object Bitzy {
                 chips = data.goals.filter { it.saved < it.target }.take(3).map { "Save ${amount?.let { a -> m(a, data) } ?: "100"} to ${it.name}" })
         }
         val weekly = data.weeklyPlan().lines.find { it.refId == goal.id }?.weekly ?: 0.0
-        val a = amount ?: ceil(weekly).takeIf { it > 0 } ?: 100.0
+        val a = amount ?: weekly.upToCentavo().takeIf { it > 0 } ?: 100.0
         if (a > data.jar.balance + 0.005) return Reply("Your jar has ${m(data.jar.balance, data)}, so that's a bit much for now. Try ${m(data.jar.balance, data)} or less.")
         val after = goal.saved + a
         val ms = goal.milestoneMessage(goal.saved, after)
@@ -1221,7 +1221,7 @@ object Bitzy {
         // This week's goal amounts still to go in (goal amounts are a choice, never held back from Safe to spend).
         val left = data.weeklyPlan(now).lines.filter { it.kind == PlanLine.Kind.GOAL }.mapNotNull { l ->
             val g = data.goals.find { it.id == l.refId } ?: return@mapNotNull null
-            (g to minOf(ceil(l.weekly) - max(0.0, g.savedThisWeek(now)), g.target - g.saved)).takeIf { it.second >= 1 }
+            (g to minOf(l.weekly.upToCentavo() - max(0.0, g.savedThisWeek(now)), g.target - g.saved)).takeIf { it.second >= 0.01 }
         }
         val needed = left.filter { (g, _) -> g.isSetAside && (g.deadlineEpochDay ?: Long.MAX_VALUE) <= s.until }
         val skippable = left - needed.toSet()

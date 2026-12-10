@@ -158,7 +158,7 @@ fun GoalWizard(s: Sheet.EditGoal, data: AppData, startStep: Int = 0) {
     }
 }
 
-private fun ceil0(v: Double) = kotlin.math.ceil(v)
+private fun ceil0(v: Double) = v.upToCentavo()
 
 private fun templateIcon(name: String): ImageVector = when {
     name.contains("Emergency") -> Icons.Outlined.HealthAndSafety

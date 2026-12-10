@@ -56,13 +56,17 @@ data class PayEvery(val perWeek: Double, val each: String, val every: String) {
     fun of(weekly: Double): Double = Math.round(weekly / perWeek * 100) / 100.0
     fun weekly(each: Double): Double = each * perWeek
 
-    /** A round amount per day or payday (₱25, ₱150, ₱1,250), given back as a weekly amount. */
+    /**
+     * An amount per day or payday, given back as a weekly amount. Up: the exact amount, to the
+     * centavo (a minimum is never raised to a rounder number). Down: a round amount that fits
+     * (₱25, ₱150, ₱1,250), so a suggestion never asks for more than there's room for.
+     */
     fun round(weekly: Double, up: Boolean): Double {
-        val v = of(weekly)
+        val v = if (up) (weekly / perWeek).upToCentavo() else of(weekly)
         if (v <= 0) return 0.0
+        if (up) return weekly(v)
         val step = when { v < 100 -> 5.0; v < 500 -> 10.0; v < 5000 -> 50.0; else -> 100.0 }
-        val r = (if (up) ceil(v / step - 1e-9) else floor(v / step + 1e-9)) * step
-        return weekly(r)
+        return weekly(floor(v / step + 1e-9) * step)
     }
 }
 

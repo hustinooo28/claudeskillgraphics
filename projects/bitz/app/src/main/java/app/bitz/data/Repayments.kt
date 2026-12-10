@@ -129,8 +129,8 @@ fun AppData.planWeekPayments(weekStart: Long): List<Repayment> = activeRepayment
 
 /**
  * The plan's amount for the week starting [ws]. In the week a plan starts, only the allowance days
- * from that day on count (started Thursday, school-day allowance: 2 of 5 days), rounded up to the
- * peso: money that hasn't come in yet isn't asked for. Every other week: the full amount.
+ * from that day on count (started Thursday, school-day allowance: 2 of 5 days), to the centavo:
+ * money that hasn't come in yet isn't asked for. Every other week: the full amount.
  */
 fun AppData.planDueCents(ws: Long): Long {
     val p = payPlan ?: return 0
@@ -141,7 +141,7 @@ fun AppData.planDueCents(ws: Long): Long {
     val left = (since..ws + 6).count { d -> (d - ws + 1).toInt() in days }
     if (left >= days.size) return weekly
     val share = (weekly * left + days.size - 1) / days.size
-    return min(weekly, (share + 99) / 100 * 100)
+    return min(weekly, share)
 }
 
 /**

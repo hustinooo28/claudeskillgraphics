@@ -70,10 +70,10 @@ fun AppData.goalAdvice(target: Double, saved: Double, deadline: Long?, name: Str
         // No income on file: offer plain timeframes and ask for the missing piece.
         val paces = listOf(3, 6, 12).map { mo ->
             val wk = max(1.0, ceil((addMonths(now, mo) - now) / 7.0))
-            SavePace(if (mo == 12) "1 year" else "$mo months", ceil(left / wk), addMonths(now, mo), "")
+            SavePace(if (mo == 12) "1 year" else "$mo months", (left / wk).upToCentavo(), addMonths(now, mo), "")
         }
         return GoalAdvice(null, loans, others, 0.0, paces, deadline?.let { d ->
-            SavePace("Your date", ceil(left / max(1.0, ceil((d - now) / 7.0))), d, "")
+            SavePace("Your date", (left / max(1.0, ceil((d - now) / 7.0))).upToCentavo(), d, "")
         }, GoalFit.NO_INCOME, loansDone, null,
             "Add what you earn (Settings → You) and Bitzy can tell you what fits around your loans and bills.")
     }
@@ -90,7 +90,7 @@ fun AppData.goalAdvice(target: Double, saved: Double, deadline: Long?, name: Str
     }.distinctBy { it.weekly }
 
     val wanted = deadline?.let { d ->
-        val w = ceil(left / max(1.0, ceil((d - now) / 7.0)))
+        val w = (left / max(1.0, ceil((d - now) / 7.0))).upToCentavo()
         SavePace("Your date", w, d, "")
     }
     val steady = paces.firstOrNull { it.pick } ?: paces.firstOrNull()

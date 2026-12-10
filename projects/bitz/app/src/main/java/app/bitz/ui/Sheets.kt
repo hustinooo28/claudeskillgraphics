@@ -287,7 +287,7 @@ private fun ContributeForm(s: Sheet.Contribute, data: AppData) {
     val ui = LocalUi.current
     val g = data.goals.find { it.id == s.goalId } ?: return
     val weekly = remember { data.weeklyPlan().lines.find { it.refId == g.id }?.weekly ?: 0.0 }
-    var amount by remember { mutableStateOf(if (s.withdraw) "" else s.amount?.let { "%.0f".format(it) } ?: weekly.takeIf { it > 0 }?.let { "%.0f".format(kotlin.math.ceil(it)) } ?: "") }
+    var amount by remember { mutableStateOf(if (s.withdraw) "" else s.amount?.plain() ?: weekly.takeIf { it > 0 }?.upToCentavo()?.plain() ?: "") }
     var fromJar by remember { mutableStateOf(true) }
     FormTitle(if (s.withdraw) "Take out from ${g.name}" else "Add to ${g.name}",
         "${money(g.saved, data.settings.currency)} of ${money(g.target, data.settings.currency)} saved")

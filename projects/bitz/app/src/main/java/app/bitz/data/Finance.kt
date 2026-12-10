@@ -15,9 +15,15 @@ import kotlin.math.pow
 private val moneyFmt = DecimalFormat("#,##0.00")
 private val moneyFmtShort = DecimalFormat("#,##0")
 
+/**
+ * An amount as text. Centavos are always shown when there are any: [decimals] = false only drops a
+ * ".00" (₱1,250 instead of ₱1,250.00); ₱1,250.50 is never shown as ₱1,251. Formatted from whole
+ * centavos, so a value like 0.1 + 0.2 can't print as ₱0.30000000000000004 or round the wrong way.
+ */
 fun money(v: Double, cur: String = "₱", decimals: Boolean = true): String {
-    val s = if (decimals) moneyFmt.format(abs(v)) else moneyFmtShort.format(abs(v))
-    return (if (v < 0) "−" else "") + cur + s
+    val c = abs(v).cents()
+    val s = if (decimals || c % 100 != 0L) moneyFmt.format(c / 100.0) else moneyFmtShort.format(c / 100)
+    return (if (c > 0 && v < 0) "−" else "") + cur + s
 }
 
 fun today(): Long = LocalDate.now().toEpochDay()
@@ -72,6 +78,12 @@ fun monthEnd(epochDay: Long = today()): Long = epochDay.date().withDayOfMonth(1)
 fun Double.cents(): Long = Math.round(this * 100.0)
 /** Centavos back to pesos, for storing and showing. */
 fun Long.pesos(): Double = this / 100.0
+
+/**
+ * An amount that has to cover a total (₱100 over 3 weeks), rounded up to the next centavo only
+ * (₱33.34), never to the next peso: Bitz shows and asks for the real amount.
+ */
+fun Double.upToCentavo(): Double = ceil(this * 100.0 - 1e-6) / 100.0
 
 /**
  * One installment.

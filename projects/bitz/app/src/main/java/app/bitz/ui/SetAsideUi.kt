@@ -39,7 +39,7 @@ fun SetAsideForm(s: Sheet.EditSetAside, data: AppData) {
     if (amt > 0) {
         val weeks = ((due - today()) / 7.0).let { kotlin.math.ceil(it).toInt() }.coerceAtLeast(1)
         val left = amt - (g?.saved ?: 0.0)
-        if (left > 0) Text("About ${money(kotlin.math.ceil(left / weeks), cur, false)} a week until ${due.pretty()}. Bitz keeps it out of what you can spend.",
+        if (left > 0) Text("About ${money((left / weeks).upToCentavo(), cur, false)} a week until ${due.pretty()}. Bitz keeps it out of what you can spend.",
             style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 10.dp))
     }
     FormActions(
