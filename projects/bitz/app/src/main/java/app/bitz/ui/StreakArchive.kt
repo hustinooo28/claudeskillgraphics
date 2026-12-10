@@ -144,7 +144,7 @@ fun StreakBadge(data: AppData, modifier: Modifier = Modifier) {
     Box(modifier) {
         Row(
             Modifier.height(44.dp).pressable(scaleTo = 0.9f) { ui.go(Route.Streak) }.lift(CircleShape, 6.dp).clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainer).padding(start = 10.dp, end = 16.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainer).padding(start = 10.dp, end = 14.dp)
                 .semantics(mergeDescendants = true) { contentDescription = "$cur-day streak, ${Ranks.medals[Ranks.rank(data)].name}. Open your streak and rank." },
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -153,7 +153,8 @@ fun StreakBadge(data: AppData, modifier: Modifier = Modifier) {
             // leaving even gaps flame | number | medal.
             StreakFlame(cur, Modifier.offset(y = (-2.5).dp).size(26.dp), lit = done || cur == 0)
             Text("$cur", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 2.dp))
-            MedalArt(Ranks.rank(data), Modifier.padding(start = 8.dp).size(30.dp))
+            // The medal's plate sits below the centre of its box (room for the crest), so lift it onto the same line.
+            MedalArt(Ranks.rank(data), Modifier.padding(start = 6.dp).offset(y = (-2.75).dp).size(30.dp))
         }
         if (needsYou || data.settings.rankSeen in 0 until Ranks.rank(data)) Box(Modifier.align(Alignment.TopEnd).size(12.dp).clip(CircleShape).background(MaterialTheme.colorScheme.background).padding(2.dp)
             .clip(CircleShape).background(extra.warn))
