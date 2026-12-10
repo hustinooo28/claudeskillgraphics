@@ -40,13 +40,27 @@ import kotlinx.coroutines.launch
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.drawWithContent
 
 /** Standard scrolling page with Bitz margins (room at the bottom for the tab bar). */
 @Composable
 fun Page(state: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(), content: LazyListScope.() -> Unit) {
+    // Once you scroll, the top edge fades content out instead of cutting it off under the status bar.
+    val scrolled by remember(state) { derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 0 } }
+    val fade by androidx.compose.animation.core.animateDpAsState(if (scrolled) 40.dp else 0.dp, label = "topFade")
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            Modifier.fillMaxSize(), state = state,
+            Modifier.fillMaxSize()
+                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    val f = fade.toPx()
+                    if (f > 0.5f) drawRect(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = f),
+                        size = androidx.compose.ui.geometry.Size(size.width, f), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                    )
+                },
+            state = state,
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 140.dp),
             content = content,
         )

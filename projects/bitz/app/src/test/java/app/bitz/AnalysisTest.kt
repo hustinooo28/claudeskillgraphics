@@ -52,6 +52,21 @@ class AnalysisTest {
         assertTrue(c.previous <= 500.0 + (if (now == monday) 0.0 else 9999.0))
     }
 
+    @Test fun analyticsCountsLoanPaymentsAsMoneyOutButNotReversedOnes() {
+        val paid = out(now, 265.0, LOAN_PAYMENT)
+        val wrong = out(now, 50.0, LOAN_PAYMENT)
+        val undo = Txn(epochDay = now, amount = 50.0, type = TxnType.IN, category = LOAN_PAYMENT, reversalOf = wrong.id)
+        val d = AppData(txns = listOf(out(now, 20.0, "Transport"), out(now, 3.0, "Others"), out(now, 100.0, "Savings"), paid, wrong, undo))
+        // Everyday spending (used for budgets, Bitzy) stays as it was.
+        assertEquals(23.0, d.compareWeeks(now).current, 0.01)
+        assertEquals(0.0, d.compareWeeks(now).loans, 0.01)
+        // Analytics: loans are money out too; savings are not; the reversed ₱50 doesn't count.
+        val c = d.compareWeeks(now, withLoans = true)
+        assertEquals(288.0, c.current, 0.01)
+        assertEquals(265.0, c.loans, 0.01)
+        assertEquals(288.0, d.compareMonths(now, withLoans = true).current, 0.01)
+    }
+
     @Test fun semiMonthlyPayIsOnThe15thOr30th() {
         val n = AppData(profile = salary).nextIncome(now)!!
         assertTrue(n.day > now)

@@ -199,6 +199,20 @@ Testers said Bitz felt "like a multiple-choice test". 1.11 gives each task a cle
   quick picks, and you see the loan-free date (or missed due dates) as you type. An amount above
   what Bitz thinks your income carries gets a warning but can still be saved: the user decides.
 
+## 1.13.1: loan payments count everywhere they should, softer top edge
+
+- **Paying a loan directly counts for the weekly plan.** `planWeekPayments(week)` takes plan payments
+  for that week plus installment payments made inside it; `planCarryCents` carries anything paid over
+  the weekly amount into the next weeks (never backwards into a missed week). `planWeek`, the Home
+  "Next payment", Safe to spend, check-offs and streaks all read the same ledger, so paying ₱500 on the
+  loan itself clears "This week's loan payment" with no second entry.
+- **Analytics "Spent" includes loan payments.** `compareWeeks/compareMonths(withLoans = true)` add
+  "Loan payment" outflows (reversed ones excluded, savings never counted). The card says how much of the
+  total went to loans. Budgets, Bitzy and the spending-money figure keep loans out: there they are
+  already set aside, so counting them again would subtract them twice.
+- **Scrolling fades out at the top** instead of being cut off under the status bar (`Page` masks the
+  list's top 40dp once you've scrolled).
+
 ## 1.13.0: Analytics tab, a plain onboarding, Bitzy's on-device AI
 
 - Navigation: icon-only tabs; the open one stretches into a pill with its name. The Week tab is now

@@ -70,8 +70,18 @@ data class Comparison(val label: String, val current: Double, val previous: Doub
     val change: Double? get() = if (previous < 1) null else (current - previous) / previous
 }
 
-private fun AppData.compare(label: String, cur: LongRange, prev: LongRange): Comparison {
-    val a = spending(cur.first, cur.last); val b = spending(prev.first, prev.last)
+/** Money out in [from]..[to]: everyday spending, plus loan payments when [loans] (reversed ones don't count). */
+private fun AppData.outflow(from: Long, to: Long, loans: Boolean): List<Txn> {
+    if (!loans) return spending(from, to)
+    val reversed = reversedTxnIds()
+    return txns.filter {
+        it.type == TxnType.OUT && it.epochDay in from..to && it.reversalOf == null &&
+            (it.category !in notSpending || it.category == LOAN_PAYMENT && it.id !in reversed)
+    }
+}
+
+private fun AppData.compare(label: String, cur: LongRange, prev: LongRange, loans: Boolean = false): Comparison {
+    val a = outflow(cur.first, cur.last, loans); val b = outflow(prev.first, prev.last, loans)
     val cats = (a.map { it.category } + b.map { it.category }).distinct().map { c ->
         CategoryChange(c, a.filter { it.category == c }.sumOf { it.amount }, b.filter { it.category == c }.sumOf { it.amount })
     }.sortedByDescending { abs(it.diff) }
@@ -79,17 +89,22 @@ private fun AppData.compare(label: String, cur: LongRange, prev: LongRange): Com
 }
 
 /** This month so far vs the same number of days of last month (fair even early in the month). */
-fun AppData.compareMonths(now: Long = today()): Comparison {
+fun AppData.compareMonths(now: Long = today(), withLoans: Boolean = false): Comparison {
     val s = monthStart(now); val day = (now - s).toInt()
     val ps = monthStart(s - 1); val pe = min(ps + day, s - 1)
-    return compare("vs the same days last month", s..now, ps..pe)
+    return compare("vs the same days last month", s..now, ps..pe, withLoans)
 }
 
 /** This week so far vs last week up to the same weekday. */
-fun AppData.compareWeeks(now: Long = today()): Comparison {
+fun AppData.compareWeeks(now: Long = today(), withLoans: Boolean = false): Comparison {
     val mon = periodRange(BudgetPeriod.WEEK, now).first
-    return compare("vs the same days last week", mon..now, (mon - 7)..(now - 7))
+    return compare("vs the same days last week", mon..now, (mon - 7)..(now - 7), withLoans)
 }
+
+const val LOAN_PAYMENT = "Loan payment"
+
+/** The loan payments inside [Comparison.current] (0 when the comparison leaves loans out). */
+val Comparison.loans: Double get() = byCategory.find { it.category == LOAN_PAYMENT }?.now ?: 0.0
 
 /** What was spent on each thing so far this period, biggest first (only categories with spending). */
 fun Comparison.biggest(): List<CategoryChange> = byCategory.filter { it.now > 0 }.sortedByDescending { it.now }

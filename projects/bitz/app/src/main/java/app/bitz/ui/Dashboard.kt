@@ -217,7 +217,7 @@ fun AnalyticsCard(
     brush: androidx.compose.ui.graphics.Brush? = null, radius: androidx.compose.ui.unit.Dp = 26.dp, onClick: () -> Unit,
 ) {
     val cur = data.settings.currency
-    val cmp = remember(data) { data.compareWeeks() }
+    val cmp = remember(data) { data.compareWeeks(withLoans = true) }
     val slices = remember(cmp) { cmp.slices(3) }
     BCard(modifier, onClick = onClick, brush = brush, radius = radius) {
         Row(verticalAlignment = Alignment.CenterVertically) {

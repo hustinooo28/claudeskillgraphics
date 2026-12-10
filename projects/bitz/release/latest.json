@@ -1,6 +1,6 @@
 {
-  "version": "1.13.0",
+  "version": "1.13.1",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "72b0f3c5334d68fd8900a63ea0b0ddde755a024a294f3bd5cd7317d10604d573",
-  "notes": "New Analytics tab in place of Week: what you spent and on what, compared with last week. The tab bar shows icons, and the open tab shows its name. Home is cleaner: the Analytics card replaces \"Where your money goes\", and empty loan and savings cards are hidden. This week is now one simple sum, and your income line says how it's worked out (like ₱400 a day × 5 days). Setting up asks one question at a time: your name, how often you get money, how much. New: Bitzy's AI, optional and on your phone. Turn it on in Settings (a one-time 2.6 GB download, needs a 64-bit phone with 6 GB of memory). Your questions and records never leave the phone."
+  "sha256": "947c67c3479eae6863825ee4a19f3e3ae21afa90a38d6c0238cd1dd219ef394f",
+  "notes": "Paying a loan directly now counts for your weekly loan payment: it clears \"This week's loan payment\", and anything extra carries into next week. Analytics now counts loan payments in what you spent and shows how much went to loans. Scrolling fades out softly at the top instead of being cut off."
 }

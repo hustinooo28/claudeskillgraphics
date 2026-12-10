@@ -39,7 +39,7 @@ fun AnalysisScreen(data: AppData) {
     val now = today()
     val forecast = remember(data) { data.forecast(now) }
     var monthView by remember { mutableStateOf(false) }
-    val cmp = remember(data, monthView) { if (monthView) data.compareMonths(now) else data.compareWeeks(now) }
+    val cmp = remember(data, monthView) { if (monthView) data.compareMonths(now, withLoans = true) else data.compareWeeks(now, withLoans = true) }
     val habits = remember(data) { data.habits(now) }
     val repeating = remember(data) { data.repeatingExpenses(now) }
     val unusual = remember(data) { data.unusualSpending(now) }
@@ -59,6 +59,9 @@ fun AnalysisScreen(data: AppData) {
                     MoneyText(cmp.current, cur, MaterialTheme.typography.displaySmall, decimals = false, modifier = Modifier.weight(1f))
                     cmp.change?.let { ChangeChip(it) }
                 }
+                // Loan payments are money out too, so they're in the total; this line says how much of it.
+                if (cmp.loans > 0) Text("Includes ${money(cmp.loans, cur, false)} paid to loans",
+                    style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 Text(if (cmp.previous > 0) "${money(cmp.previous, cur, false)} ${cmp.label}" else "Nothing to compare with yet",
                     style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 val slices = cmp.slices(4)

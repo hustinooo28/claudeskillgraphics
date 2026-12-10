@@ -68,16 +68,8 @@ object Streaks {
     /** Whether [day] is a streak day: one of your allowance days, or any day if you're paid weekly, monthly… */
     fun counts(d: AppData, day: Long): Boolean = d.allowanceDays()?.let { java.time.LocalDate.ofEpochDay(day).dayOfWeek.value in it } ?: true
 
-    /** The day this week's plan payment was complete, or null if it wasn't. */
-    private fun planPaidOn(d: AppData, weekStart: Long): Long? {
-        val due = d.payPlan?.weekly?.cents() ?: return null
-        var cum = 0L
-        for (r in d.activeRepayments().filter { it.kind == RepaymentKind.PLAN && it.weekStart == weekStart }.sortedBy { it.at }) {
-            cum += r.cents
-            if (cum >= due) return r.epochDay
-        }
-        return null
-    }
+    /** The day this week's plan payment was complete (plan or direct loan payments, or paid ahead), or null. */
+    private fun planPaidOn(d: AppData, weekStart: Long): Long? = d.planPaidOn(weekStart)
 
     /**
      * The weekly loan payment wasn't made yet on [day], which was its pay day or one of the

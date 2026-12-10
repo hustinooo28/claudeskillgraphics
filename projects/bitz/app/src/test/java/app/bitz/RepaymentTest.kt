@@ -56,6 +56,38 @@ class RepaymentTest {
         assertEquals(1500.0, b.jar.balance, 0.0)
     }
 
+    @Test fun payingALoanDirectlyCountsForTheWeek() {
+        // ₱500 a week plan; ₱300 paid straight on an installment on Wednesday: the week needs only ₱200 more.
+        val d = data(2000.0, loan("a", 3000.0, 3, fri + 10))
+        val a = d.applyRepayment(instReq("a", 0, 30000), mon + 2).ok().data
+        assertEquals(200.0, a.planWeek(fri)!!.left, 0.0)
+        assertEquals(WeekStatus.PARTIALLY_PAID, a.planWeek(fri)!!.status)
+        val b = a.applyRepayment(instReq("a", 0, 20000), mon + 3).ok().data
+        assertEquals(WeekStatus.PAID, b.planWeek(fri)!!.status)
+        assertTrue("nothing left to tick", b.checkOffs(fri).none { it.kind == CheckOff.Kind.PLAN })
+        assertEquals(RepayError.ALREADY_PAID, b.applyRepayment(planReq(100), fri).error())
+    }
+
+    @Test fun payingMoreCarriesIntoNextWeek() {
+        // ₱1,250 paid directly this week on a ₱500 plan: this week and next are covered, ₱250 of the one after.
+        val d = data(3000.0, loan("a", 3000.0, 3, fri + 10))
+        val a = d.applyRepayment(instReq("a", 0, 100000), mon + 1).ok().data
+            .applyRepayment(instReq("a", 1, 25000), mon + 1).ok().data
+        assertEquals(WeekStatus.PAID, a.planWeek(fri)!!.status)
+        val next = a.planWeek(fri + 7, mon + 7)!!
+        assertEquals(WeekStatus.PAID, next.status)
+        assertEquals(250.0, a.planWeek(fri + 14, mon + 14)!!.left, 0.0)
+    }
+
+    @Test fun aLaterPaymentNeverFillsAMissedWeek() {
+        val d = data(3000.0, loan("a", 3000.0, 3, fri + 10))
+        // Nothing paid last week; ₱900 paid this Monday covers this week only, and carries ₱400 forward.
+        val a = d.applyRepayment(instReq("a", 0, 90000), mon).ok().data
+        assertEquals(WeekStatus.MISSED, a.planWeek(fri, mon - 7)!!.status)
+        assertEquals(WeekStatus.PAID, a.planWeek(fri)!!.status)
+        assertEquals(100.0, a.planWeek(fri + 7, mon + 7)!!.left, 0.0)
+    }
+
     @Test fun overdueFirstThenEarliestAcrossLoans() {
         val d = data(2000.0, loan("late", 900.0, 3, fri - 5), loan("soon", 1200.0, 3, fri + 2))
         val r = d.applyRepayment(planReq(50000), fri).ok()
