@@ -220,6 +220,9 @@ class ScreenshotTest {
     }
     @Test fun nextUp() = shot("01j-home-next-up") { col { GetStarted(sample.copy(settings = sample.settings.copy(guideHidden = false), goals = emptyList())) } }
     /** A small phone (320 × 640): nothing important cut off. */
+    /** Home at the poster phone's screen size (below its status bar), so the app lays itself out for it. */
+    @Config(qualifiers = "w393dp-h803dp-xxhdpi")
+    @Test fun posterHome() = shot("50-poster-home") { AppShell(sample.copy(profile = sample.profile?.copy(name = "Justine"))) }
     @Config(qualifiers = "w320dp-h640dp-xhdpi")
     @Test fun homeSmall() = shot("01h-home-small") { AppShell(sample) }
     /** A brand-new user: an empty jar and the first steps. */
