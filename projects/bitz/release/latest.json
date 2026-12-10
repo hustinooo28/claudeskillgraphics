@@ -1,6 +1,6 @@
 {
-  "version": "1.14.1",
+  "version": "1.15.0",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "1724ccb793354108e821e609ead2062d9cf67d7323fe5ec2fe87a96b2a481421",
-  "notes": "Analytics now shows where your money went: spending, savings and loans as shares of what came in (or went out). The jar forecast chart shows from your first days, marked as an early estimate. A new repayment plan's first week only asks for the allowance days you have left. The plan card shows when your next installment is due, and a layout bug that left a big empty space is fixed. Better contrast on orange cards."
+  "sha256": "0e66d89141d0b94e70e29039c032ff2f0ef3bf326bccc8a644a752097c9463de",
+  "notes": "Ranks: climb ten medals, from Copper I to Legend, by keeping your streak, saving and finishing goals and loans. Every medal unlocks a new coin or jar, and Legend unlocks the glass piggy bank. Your streak, rank and rewards now live on one screen, and the Home streak pill shows your medal. The Get started checklist stays done once you finish it."
 }
