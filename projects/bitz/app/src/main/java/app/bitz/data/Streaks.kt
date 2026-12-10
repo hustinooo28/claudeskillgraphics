@@ -123,7 +123,7 @@ object Streaks {
 
     /**
      * What Bitz sets the goal to: this week's planned amount for your savings goals (from the weekly
-     * plan, nothing worked out twice) spread over the days that count, rounded up to the peso. Null,
+     * plan, nothing worked out twice) spread over the days that count, exact to the centavo. Null,
      * so the goal is updating the jar, with no savings goal, no income set up, or a plan already over
      * your income.
      */
@@ -134,7 +134,7 @@ object Streaks {
         val weekly = plan.lines.filter { it.kind == PlanLine.Kind.GOAL }.sumOf { it.weekly.cents() }
         if (weekly <= 0) return null
         val days = d.allowanceDays()?.size ?: 7
-        return ((weekly + days * 100L - 1) / (days * 100L)).toDouble()
+        return ((weekly + days - 1) / days).pesos()
     }
 
     /** [day]'s goal is met: the jar was updated, or (with a saving goal) the daily amount was saved. Whole centavos, no rounding. */

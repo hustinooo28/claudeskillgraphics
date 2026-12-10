@@ -78,4 +78,23 @@ class RanksTest {
         val s = Json { ignoreUnknownKeys = true }.decodeFromString(Settings.serializer(), "{}")
         assertTrue(s.points.isEmpty()); assertEquals(0, s.rank); assertEquals(-1, s.rankSeen)
     }
+
+    /** The points chip names the real daily goal: with a saving goal, adding funds alone isn't it. */
+    @Test fun todaysPointsSayWhatTheGoalIs() {
+        val g = Goal(id = "g", name = "Phone", target = 3000.0)
+        fun day(vararg saved: Double, rule: StreakRule = StreakRule.SAVE): AppData {
+            val d = base.copy(
+                goals = listOf(g.copy(saved = saved.sum(), history = saved.map { Deposit(now, it) })),
+                txns = listOf(Txn(epochDay = now, amount = 500.0, type = TxnType.IN, category = "Allowance")),
+                settings = base.settings.copy(streakRule = rule, streakSaveDaily = 50.5),
+            )
+            return Ranks.apply(Streaks.apply(d, now), now)
+        }
+        // Funds added, nothing saved: the chip asks for the saving, to the centavo.
+        assertEquals("Save ₱50.50 to a goal today for +10 points", app.bitz.ui.todayPointsText(day(), now))
+        assertEquals("Save ₱30.50 more to a goal for +10 points", app.bitz.ui.todayPointsText(day(20.0), now))
+        assertEquals("Today counts · +15 points", app.bitz.ui.todayPointsText(day(20.0, 30.5), now))
+        // With the goal set to updating the jar, adding funds is enough.
+        assertEquals("Today counts · +10 points", app.bitz.ui.todayPointsText(day(rule = StreakRule.UPDATE), now))
+    }
 }

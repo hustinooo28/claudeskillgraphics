@@ -268,14 +268,36 @@ fun RankCelebration(data: AppData) {
     }
 }
 
+/** The line on today's points: earned, resting, or what today's streak goal still needs. */
+fun todayPointsText(data: AppData, now: Long = today()): String {
+    val got = (data.settings.points["d:$now"] ?: 0) + (data.settings.points["s:$now"] ?: 0)
+    // Today's points come with today's streak goal, so say what that goal is: updating the jar, or
+    // (when Bitz or you set a daily saving goal) saving that much to a savings goal.
+    val target = Streaks.saveTarget(data, now)
+    val cur = data.settings.currency
+    return when {
+        got > 0 -> "Today counts · +$got points"
+        Streaks.restDay(data, now) -> "No allowance today · your streak rests"
+        target != null -> {
+            val saved = Streaks.savedCentsOn(data, now).coerceAtLeast(0) / 100.0
+            if (saved > 0) "Save ${money(target - saved, cur, false)} more to a goal for +${Ranks.DAY} points"
+            else "Save ${money(target, cur, false)} to a goal today for +${Ranks.DAY} points"
+        }
+        else -> "Update your jar today for +${Ranks.DAY} points"
+    }
+}
+
 /** "Today counts · +15 points" under the week: the streak and the points are the same thing. */
 @Composable
 fun TodayPoints(data: AppData, now: Long = today()) {
+    val ui = LocalUi.current
     val got = (data.settings.points["d:$now"] ?: 0) + (data.settings.points["s:$now"] ?: 0)
-    val text = if (got > 0) "Today counts · +$got points" else "Update your jar today for +${Ranks.DAY} points"
+    val text = todayPointsText(data, now)
+    // Tap to see or change the daily goal behind the points.
     Text(text, style = MaterialTheme.typography.labelLarge,
         color = if (got > 0) Color.White else MaterialTheme.colorScheme.primary,
-        modifier = Modifier.clip(CircleShape).background(if (got > 0) MaterialTheme.colorScheme.primary else extra.tint)
+        modifier = Modifier.pressable(scaleTo = 0.96f) { ui.sheet(Sheet.StreakGoal) }.clip(CircleShape)
+            .background(if (got > 0) MaterialTheme.colorScheme.primary else extra.tint)
             .padding(horizontal = 14.dp, vertical = 8.dp))
 }
 

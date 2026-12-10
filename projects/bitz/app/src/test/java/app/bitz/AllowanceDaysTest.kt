@@ -118,12 +118,12 @@ class AllowanceDaysTest {
         val wed = mon + 2
         // No savings goal: the goal is to update the jar.
         assertNull(Streaks.autoSaveTarget(onDays(1, 3, 5), wed))
-        // A goal in the plan: its weekly share over the 3 allowance days, rounded up to the peso.
+        // A goal in the plan: its weekly share over the 3 allowance days, exact to the centavo.
         val d = onDays(1, 3, 5, goal = true).copy(profile = Profile(ProfileKind.STUDENT, "", listOf(Income(label = "Allowance", amount = 500.0, freq = Freq.DAILY, days = listOf(1, 3, 5)))))
         val weekly = d.weeklyPlan(wed).lines.filter { it.kind == PlanLine.Kind.GOAL }.sumOf { it.weekly.cents() }
         assertTrue(weekly > 0)
         val target = Streaks.autoSaveTarget(d, wed)!!
-        assertEquals(kotlin.math.ceil(weekly / 100.0 / 3), target, 0.0)
+        assertEquals(((weekly + 2) / 3) / 100.0, target, 1e-9)
         assertEquals("AUTO is the default", target, Streaks.saveTarget(d, wed))
         // Over income: Bitz doesn't ask for saving it can't see room for.
         val broke = d.copy(profile = Profile(ProfileKind.STUDENT, "", listOf(Income(label = "Allowance", amount = 1.0, freq = Freq.DAILY, days = listOf(1, 3, 5)))))
