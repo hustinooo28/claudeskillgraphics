@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Bitz feedback poster</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1080px; height: 1080px; }
+  body { font-family: 'Inter Display', 'Inter', sans-serif; color: #fff; overflow: hidden; }
+  .poster { position: relative; width: 1080px; height: 1080px; overflow: hidden;
+    background:
+      radial-gradient(900px 700px at 20% 10%, rgba(255,190,110,.55), transparent 60%),
+      radial-gradient(700px 600px at 90% 100%, rgba(120,30,0,.45), transparent 60%),
+      linear-gradient(160deg, #F7A447 0%, #F0691C 45%, #C8460C 100%); }
+  /* the pale panel behind the phone */
+  .panel { position: absolute; left: 610px; top: 105px; width: 360px; height: 870px; border-radius: 34px;
+    background: linear-gradient(180deg, #FFE3C2, #FFC98F); }
+  /* a few coins drifting by */
+  .coin { position: absolute; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #FFF4C4 0 12%, #FFC93C 13% 55%, #E89A12 56% 100%);
+    box-shadow: inset 0 -6px 0 rgba(150,80,0,.35), 0 10px 22px rgba(90,25,0,.35); }
+  .coin::after { content: "₱"; position: absolute; inset: 0; display: grid; place-items: center;
+    font-weight: 900; color: rgba(150,80,0,.55); }
+  .phone { position: absolute; left: 600px; top: 120px; width: 410px; height: 860px; border-radius: 62px;
+    background: #121212; padding: 14px; transform: rotate(9deg); transform-origin: 50% 50%;
+    box-shadow: 0 40px 80px rgba(70,20,0,.45), 0 0 0 2px #2b2b2b inset; }
+  .phone .screen { width: 100%; height: 100%; border-radius: 50px; overflow: hidden; position: relative; background: #f3f2f0; }
+  .phone .screen img { width: 100%; display: block; }
+  .phone .island { position: absolute; top: 26px; left: 50%; transform: translateX(-50%); width: 110px; height: 32px;
+    border-radius: 20px; background: #0c0c0c; z-index: 2; }
+  .phone .btn { position: absolute; right: -5px; width: 5px; background: #222; border-radius: 3px; }
+  /* left: the words */
+  .rule { position: absolute; left: 92px; top: 150px; width: 5px; height: 530px; border-radius: 3px; background: #FFE3C2; }
+  .rule::after { content: ""; position: absolute; left: -7px; bottom: -8px; width: 19px; height: 19px; border-radius: 50%; background: #FFE3C2; }
+  .words { position: absolute; left: 70px; top: 150px; }
+  .small { font-weight: 500; font-size: 60px; line-height: 1.05; letter-spacing: -1px; margin-left: 52px; }
+  .big { font-weight: 900; font-size: 228px; line-height: .86; letter-spacing: -11px; }
+  .big.try { color: #FFE3C2; margin-top: 12px; }
+  .big.bitz { color: #fff; text-shadow: 0 8px 30px rgba(110,30,0,.25); position: relative; z-index: 5; }
+  .ask { margin-top: -6px; }
+  .sub { position: absolute; left: 74px; top: 760px; width: 460px; font-family: 'Inter', sans-serif; font-weight: 500;
+    font-size: 26px; line-height: 1.32; color: rgba(255,255,255,.92); }
+  .foot { position: absolute; left: 74px; bottom: 74px; display: flex; flex-direction: column; gap: 18px; }
+  .foot .line { display: flex; align-items: center; gap: 12px; font-family: 'Inter', sans-serif; font-weight: 700; font-size: 22px; }
+  .foot .chip { display: inline-flex; align-items: center; gap: 10px; background: rgba(255,255,255,.18); border-radius: 999px; padding: 10px 18px 10px 12px; }
+  .foot .chip svg { width: 26px; height: 26px; }
+  .icons { display: flex; gap: 22px; }
+  .icons svg { width: 32px; height: 32px; }
+  .by { position: absolute; right: 56px; bottom: 38px; font-family: 'Inter', sans-serif; font-size: 18px; font-weight: 500; color: rgba(255,255,255,.85); z-index: 6; }
+</style></head>
+<body><div class="poster">
+  <div class="panel"></div>
+  <div class="coin" style="left:548px; top:96px; width:70px; height:70px; font-size:34px; transform:rotate(-14deg)"></div>
+  <div class="coin" style="left:960px; top:520px; width:84px; height:84px; font-size:40px; transform:rotate(12deg); z-index:4"></div>
+
+  <div class="phone">
+    <div class="btn" style="top:190px; height:80px"></div>
+    <div class="screen"><div class="island"></div><img src="../screenshots/01-home.png" alt=""></div>
+  </div>
+
+  <div class="rule"></div>
+  <div class="words">
+    <div class="small">Help me test</div>
+    <div class="big try">Try</div>
+    <div class="big bitz">Bitz</div>
+    <div class="small ask">and tell me<br>what you think!</div>
+  </div>
+
+  <div class="sub">A free budget app for students. Fill your jar, bit by bit: no sign-up, no ads, and it all stays on your phone.</div>
+
+  <div class="foot">
+    <div class="line"><span class="chip">
+      <svg viewBox="0 0 24 24" fill="#fff"><path d="M17.6 9.48l1.84-3.18a.38.38 0 0 0-.66-.38l-1.87 3.23A11.5 11.5 0 0 0 12 8.2c-1.76 0-3.42.37-4.91.95L5.22 5.92a.38.38 0 1 0-.66.38L6.4 9.48A10.8 10.8 0 0 0 1 18h22a10.8 10.8 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>
+      Free for Android · link in comments</span></div>
+    <div class="icons">
+      <svg viewBox="0 0 24 24" fill="#FFE3C2"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2 0 3.4 1.1 4.3 2.4.9-1.3 2.3-2.4 4.3-2.4 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/></svg>
+      <svg viewBox="0 0 24 24" fill="#FFE3C2"><path d="M12 3C6.5 3 2 6.9 2 11.6c0 2.5 1.3 4.8 3.4 6.4L4.6 21.5l4-2c1.1.3 2.2.5 3.4.5 5.5 0 10-3.9 10-8.4S17.5 3 12 3z"/></svg>
+      <svg viewBox="0 0 24 24" fill="#FFE3C2"><path d="M21.7 2.3 2.9 9.6c-.9.4-.9 1.6 0 1.9l6.5 2.2 2.2 6.5c.3.9 1.6.9 1.9 0L21.7 2.3z"/></svg>
+    </div>
+  </div>
+  <div class="by">Made by Justine · BSIT, DSSC-SCEC</div>
+</div></body></html>
