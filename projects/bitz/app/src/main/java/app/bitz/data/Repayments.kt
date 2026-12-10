@@ -128,17 +128,34 @@ fun AppData.planWeekPayments(weekStart: Long): List<Repayment> = activeRepayment
 }.sortedBy { it.at }
 
 /**
+ * The plan's amount for the week starting [ws]. In the week a plan starts, only the allowance days
+ * from that day on count (started Thursday, school-day allowance: 2 of 5 days), rounded up to the
+ * peso: money that hasn't come in yet isn't asked for. Every other week: the full amount.
+ */
+fun AppData.planDueCents(ws: Long): Long {
+    val p = payPlan ?: return 0
+    val weekly = p.weekly.cents()
+    val since = p.since ?: return weekly
+    if (since <= ws || weekStartOf(since) != ws) return weekly
+    val days = allowanceDays() ?: return weekly
+    val left = (since..ws + 6).count { d -> (d - ws + 1).toInt() in days }
+    if (left >= days.size) return weekly
+    val share = (weekly * left + days.size - 1) / days.size
+    return min(weekly, (share + 99) / 100 * 100)
+}
+
+/**
  * What earlier plan weeks were paid beyond their amount, carried into the week starting [weekStart]
  * ("paid ahead"). Counted from the plan's first week; a payment only ever moves forward, so paying
  * this week never fills a week already missed.
  */
 fun AppData.planCarryCents(weekStart: Long): Long {
     val p = payPlan ?: return 0
-    val weekly = p.weekly.cents().takeIf { it > 0 } ?: return 0
+    if (p.weekly.cents() <= 0) return 0
     var w = weekStartOf(p.since ?: return 0)
     var carry = 0L
     while (w < weekStart) {
-        carry = max(0, carry + planWeekPayments(w).sumOf { it.cents } - weekly)
+        carry = max(0, carry + planWeekPayments(w).sumOf { it.cents } - planDueCents(w))
         w += 7
     }
     return carry
@@ -149,7 +166,8 @@ fun AppData.planPaidCents(weekStart: Long): Long = planCarryCents(weekStart) + p
 
 /** The day the plan week starting [weekStart] was fully covered, or null if it isn't (yet). */
 fun AppData.planPaidOn(weekStart: Long): Long? {
-    val due = payPlan?.weekly?.cents() ?: return null
+    if (payPlan == null) return null
+    val due = planDueCents(weekStart)
     var cum = planCarryCents(weekStart)
     if (cum >= due) return weekStart
     for (r in planWeekPayments(weekStart)) { cum += r.cents; if (cum >= due) return r.epochDay }
@@ -163,7 +181,7 @@ fun AppData.planWeek(now: Long = today(), ws: Long = weekStartOf(now)): PlanWeek
     val paid = planCarryCents(ws) + paidThisWeek
     // Never more than what's still owed: the last week is smaller, never padded. (Money carried in from
     // earlier weeks already came off what's owed, so only this week's payments are added back.)
-    val due = min(p.weekly.cents(), owedCents() + paidThisWeek)
+    val due = min(planDueCents(ws), owedCents() + paidThisWeek)
     if (due <= 0) return null
     val payDay = p.payDayIn(ws)
     val left = max(0, due - paid)

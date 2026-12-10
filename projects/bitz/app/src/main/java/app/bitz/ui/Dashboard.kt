@@ -218,13 +218,14 @@ fun AnalyticsCard(
 ) {
     val cur = data.settings.currency
     val cmp = remember(data) { data.compareWeeks(withLoans = true) }
-    val slices = remember(cmp) { cmp.slices(3) }
+    // Where the week's money went: spending, savings, loans (the same split as Analytics).
+    val slices = remember(data) { data.moneyFlow(false, maxCategories = 2).slices.map { it.name to it.amount } }
     BCard(modifier, onClick = onClick, brush = brush, radius = radius) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Analytics", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             Icon(Icons.AutoMirrored.Outlined.ArrowForward, "Open analytics", Modifier.size(20.dp), tint = extra.muted)
         }
-        if (cmp.current <= 0.0) {
+        if (slices.isEmpty()) {
             Text("Nothing spent this week yet. Record what you buy and it shows up here.",
                 style = MaterialTheme.typography.bodyMedium, color = extra.muted, modifier = Modifier.padding(top = 8.dp))
             return@BCard
@@ -250,9 +251,14 @@ fun ChangeChip(change: Double) {
     }
 }
 
-/** Shades of the one brand orange, biggest slice darkest. */
+/**
+ * Shades of the one brand orange, biggest slice darkest. On an orange card the slices are white and
+ * cream instead, so they stand out from the card (orange on orange can't be told apart).
+ */
 @Composable
-fun sliceColors(): List<Color> = listOf(Palette.Burnt, MaterialTheme.colorScheme.primary, Palette.OrangeBright.copy(alpha = 0.6f),
+fun sliceColors(): List<Color> = if (LocalOnHero.current)
+    listOf(Color.White, Color(0xFFFFE6A0), Color.White.copy(alpha = 0.62f), Color(0xFF5A1E00).copy(alpha = 0.55f), Color.White.copy(alpha = 0.32f))
+else listOf(Palette.Burnt, MaterialTheme.colorScheme.primary, Palette.OrangeBright.copy(alpha = 0.6f),
     MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), extra.muted.copy(alpha = 0.35f))
 
 /** One bar split by category, with the names and amounts under it. */

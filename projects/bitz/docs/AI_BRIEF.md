@@ -199,6 +199,28 @@ Testers said Bitz felt "like a multiple-choice test". 1.11 gives each task a cle
   quick picks, and you see the loan-free date (or missed due dates) as you type. An amount above
   what Bitz thinks your income carries gets a warning but can still be saved: the user decides.
 
+## 1.14.1: where your money went, an early forecast, a fair first week, clearer plan card
+
+- **Where it went** (Analytics, and the bar on Home's Analytics card) now shows savings and loan
+  payments next to each thing you spent on, as shares (`moneyFlow`, built on `compareWeeks/Months`
+  and `summary`, sums in centavos). Shares are of the money recorded coming in when it covers
+  everything that went out (with "Left over" for the rest), otherwise of everything that went out:
+  never of income that wasn't recorded.
+- **The jar forecast shows from the first days.** It used to wait for a week of records, so new users
+  never saw it. With less than a week it uses the days so far (`earlyDailySpending`) and says so
+  ("An early estimate from 2 days of records"); Bitzy says so too. Nothing recorded: still none.
+- **A plan's first week only asks for the allowance days left** (`planDueCents`): start on Thursday
+  with a school-day allowance and the first Friday asks 2/5 of the amount, rounded up to the peso;
+  every later week is the full amount. Weekly, monthly or no income: unchanged. New plans start the
+  day they're saved (`setPayPlan`); existing plans keep their start.
+- **Plan card**: the next due date and amount ("Next due Feb 5 (₱500). Paying weekly gets it ready
+  early."), and this week's smaller amount when it applies. The status chip is short and neutral
+  ("✓ Your plan", "Changed, not saved") with the saved amount on a line below: the long orange text
+  pushed "Choose my amount" to a zero-wide column that stretched the card. "Pay with what?" and the
+  missed-dates note sit on neutral cards. Bars on orange cards use white and cream slices.
+- Wording: the weekly plan row reads "About ₱600 expected · ₱360 of it for spending". Expected
+  income was never counted as money you have (safe-to-spend only counts the jar).
+
 ## 1.14.0: other jars, and five bottles
 
 - **Other jars** (`data/OtherJars.kt`, `AppData.otherJars`) for money you look after that isn't yours:

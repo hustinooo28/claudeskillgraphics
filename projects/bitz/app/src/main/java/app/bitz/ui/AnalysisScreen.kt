@@ -9,6 +9,10 @@ import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import kotlin.math.roundToInt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -42,6 +46,7 @@ fun AnalysisScreen(data: AppData) {
     val forecast = remember(data) { data.forecast(now)?.let { f -> if (f.until - now < 3) data.forecast(now, minDays = 7) else f } }
     var monthView by remember { mutableStateOf(false) }
     val cmp = remember(data, monthView) { if (monthView) data.compareMonths(now, withLoans = true) else data.compareWeeks(now, withLoans = true) }
+    val flow = remember(data, monthView) { data.moneyFlow(monthView, now) }
     val habits = remember(data) { data.habits(now) }
     val repeating = remember(data) { data.repeatingExpenses(now) }
     val unusual = remember(data) { data.unusualSpending(now) }
@@ -66,8 +71,13 @@ fun AnalysisScreen(data: AppData) {
                     style = MaterialTheme.typography.bodySmall, color = extra.muted)
                 Text(if (cmp.previous > 0) "${money(cmp.previous, cur, false)} ${cmp.label}" else "Nothing to compare with yet",
                     style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                val slices = cmp.slices(4)
-                if (slices.isNotEmpty()) ShareBar(slices, Modifier.padding(top = 16.dp))
+                // Where the money went: spending, savings and loans (and what's left of what came in), as shares.
+                if (flow.slices.isNotEmpty()) {
+                    Text((if (flow.ofIncome) "Of the ${money(flow.base, cur, false)} that came in" else "Of the ${money(flow.base, cur, false)} that went out") +
+                        if (monthView) " this month" else " this week",
+                        style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+                    ShareBar(flow.slices.map { it.name to it.amount })
+                }
                 Spacer(Modifier.height(14.dp)); Hairline(); Spacer(Modifier.height(12.dp))
                 val s = remember(data, monthView) { data.summary(monthView) }
                 Row {
@@ -77,25 +87,31 @@ fun AnalysisScreen(data: AppData) {
                 }
             }
         }
-        // 2. Each category, biggest first, with what it was before.
-        val top = cmp.biggest()
-        if (top.isNotEmpty()) item {
+        // 2. Where it went: each thing you spent on, savings, loans and what's left, with its share.
+        if (flow.slices.isNotEmpty()) item {
             SectionHeader("Where it went")
             ListCard {
-                val scale = top.first().now.coerceAtLeast(1.0)
-                top.take(6).forEachIndexed { i, c ->
+                flow.slices.forEachIndexed { i, c ->
                     if (i > 0) Hairline(56.dp)
+                    val pct = (flow.share(c) * 100).let { if (it > 0 && it < 1) "<1" else it.roundToInt().toString() }
                     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).clip(CircleShape).background(extra.panel), contentAlignment = Alignment.Center) {
-                            Icon(categoryIcon(c.category), null, Modifier.size(20.dp))
+                            Icon(when (c.kind) {
+                                FlowSlice.Kind.SAVED -> Icons.Outlined.Savings
+                                FlowSlice.Kind.LOANS -> Icons.Outlined.CreditCard
+                                FlowSlice.Kind.KEPT -> Icons.Outlined.AccountBalanceWallet
+                                FlowSlice.Kind.SPENT -> categoryIcon(c.name)
+                            }, null, Modifier.size(20.dp))
                         }
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(c.category, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 1)
-                                Text(money(c.now, cur, false), style = MaterialTheme.typography.titleSmall)
+                                Text(c.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 1)
+                                Text("$pct%", style = MaterialTheme.typography.labelMedium, color = extra.muted, modifier = Modifier.padding(end = 8.dp))
+                                Text(money(c.amount, cur, false), style = MaterialTheme.typography.titleSmall)
                             }
-                            Bar((c.now / scale).toFloat(), MaterialTheme.colorScheme.primary, Modifier.padding(top = 6.dp), height = 6.dp)
+                            Bar(flow.share(c).toFloat().coerceIn(0f, 1f), if (c.kind == FlowSlice.Kind.KEPT) extra.muted else MaterialTheme.colorScheme.primary,
+                                Modifier.padding(top = 6.dp), height = 6.dp)
                             if (c.before > 0) Text("${money(c.before, cur, false)} before", style = MaterialTheme.typography.bodySmall,
                                 color = extra.muted, modifier = Modifier.padding(top = 4.dp))
                         }
@@ -128,7 +144,8 @@ fun AnalysisScreen(data: AppData) {
                     )
                     Spacer(Modifier.height(14.dp))
                     ForecastChart(f, Modifier.fillMaxWidth().height(100.dp))
-                    Text("An estimate from your recent spending" + if (f.incoming > 0 || data.nextIncome(now)?.estimated == true) " and your usual income." else ".",
+                    Text((if (f.early) "An early estimate from ${f.basisDays} day${if (f.basisDays == 1) "" else "s"} of records. It gets better each day you log"
+                        else "An estimate from your recent spending") + if (f.incoming > 0 || data.nextIncome(now)?.estimated == true) " and your usual income." else ".",
                         style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f), modifier = Modifier.padding(top = 8.dp))
                 }
             }
@@ -142,7 +159,7 @@ fun AnalysisScreen(data: AppData) {
                 ListRow(
                     if (plan.health == Health.NO_INCOME) "Add your income" else "This week's plan",
                     if (plan.health == Health.NO_INCOME) "Bitz splits it into saving, paying and spending"
-                    else "${money(plan.income, cur, false)} coming in · ${money(kotlin.math.max(0.0, plan.free), cur, false)} to spend",
+                    else "About ${money(plan.income, cur, false)} expected · ${money(kotlin.math.max(0.0, plan.free), cur, false)} of it for spending",
                     leading = { IconBadge(Icons.Outlined.CalendarMonth, MaterialTheme.colorScheme.primary, 42.dp) },
                 ) { if (plan.health == Health.NO_INCOME) ui.sheet(Sheet.EditProfile) else ui.go(app.bitz.Route.Plan) }
             }

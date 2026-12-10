@@ -7,6 +7,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.Icons
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -104,6 +106,16 @@ fun PayPlanScreen(data: AppData, chooseOwn: Boolean = false) {
                     Text("Leaves about ${per((r.income - r.bills - w).coerceAtLeast(0.0))} for everything else",
                         style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 2.dp))
                 }
+                // When the next installment is actually due: paying each week gets it ready early.
+                dues.minByOrNull { it.day }?.takeIf { it.day > now + 7 }?.let { d ->
+                    Text("Next due ${d.day.pretty()} (${money(d.amount, cur, false)}). Paying weekly gets it ready early.",
+                        style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 2.dp))
+                }
+                // A plan started mid-week only asks for the allowance days that are left this week.
+                val thisWeek = remember(data) { data.planWeek(now) }
+                if (isSaved && thisWeek != null && thisWeek.dueCents < w.cents() && thisWeek.leftCents > 0)
+                    Text("This week: ${money(thisWeek.left, cur, false)}, for the days left since you started",
+                        style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 2.dp))
                 Spacer(Modifier.height(16.dp))
                 val paidSoFar = data.debts.sumOf { it.paidAmount() }
                 val total = paidSoFar + all.sumOf { it.amount }
@@ -112,13 +124,19 @@ fun PayPlanScreen(data: AppData, chooseOwn: Boolean = false) {
                     color = extra.muted, modifier = Modifier.padding(top = 6.dp))
                 Spacer(Modifier.height(14.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (isSaved) "✓ This is your plan" else if (saved != null) "Changed · your plan is ${per(saved.weekly)}" else "Not saved yet",
-                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clip(CircleShape).background(extra.tint).padding(horizontal = 12.dp, vertical = 7.dp))
-                    Spacer(Modifier.weight(1f))
-                    Text(if (own) "Done" else "Choose my amount", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                    // A short status on a neutral chip (orange on pale orange was hard to read).
+                    Row(Modifier.weight(1f, fill = false).clip(CircleShape).background(extra.panel).padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        if (isSaved) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp).padding(end = 2.dp), tint = extra.positive)
+                        Text(if (isSaved) " Your plan" else if (saved != null) "Changed, not saved" else "Not saved yet",
+                            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                    }
+                    Spacer(Modifier.weight(1f).widthIn(min = 8.dp))
+                    Text(if (own) "Done" else "Choose my amount", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1,
                         modifier = Modifier.clip(CircleShape).pressable { own = !own; feel.select() }.padding(horizontal = 10.dp, vertical = 7.dp))
                 }
+                if (!isSaved && saved != null) Text("Saved plan: ${per(saved.weekly)}", style = MaterialTheme.typography.bodySmall,
+                    color = extra.muted, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
             }
         }
 
@@ -154,7 +172,7 @@ fun PayPlanScreen(data: AppData, chooseOwn: Boolean = false) {
 
         // The questions: where the money comes from, and when you want to be done.
         item {
-            BCard(Modifier.padding(top = 12.dp).rise(1), color = extra.tint) {
+            BCard(Modifier.padding(top = 12.dp).rise(1), color = MaterialTheme.colorScheme.surfaceContainer) {
                 if (jarHelps) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BitzyAvatar(30.dp); Spacer(Modifier.width(10.dp))
@@ -216,7 +234,7 @@ fun PayPlanScreen(data: AppData, chooseOwn: Boolean = false) {
         }
 
         if (sim.lateCount > 0) item {
-            BCard(Modifier.padding(top = 12.dp), color = extra.tint) {
+            BCard(Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
                 Text("${sim.lateCount} due date${if (sim.lateCount == 1) "" else "s"} would be missed", style = MaterialTheme.typography.titleSmall, color = extra.negative)
                 if (presets.gentle <= presets.fastest + 0.5) {
                     Text("The gentlest amount that never misses one is ${per(presets.gentle)}.",

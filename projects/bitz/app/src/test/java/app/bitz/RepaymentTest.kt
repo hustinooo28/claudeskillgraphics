@@ -393,4 +393,30 @@ class RepaymentTest {
         assertEquals(3500.0, n.debts.sumOf { it.outstandingPrincipal() }, 0.0)
         assertEquals(3500.0, n.owedCents().pesos(), 0.0)
     }
+
+    @Test fun aPlanStartedMidWeekOnlyAsksForTheAllowanceDaysLeft() {
+        val student = Profile(ProfileKind.STUDENT, "", listOf(Income(label = "Allowance", amount = 120.0, freq = Freq.SCHOOL_DAYS)))
+        val base = data(0.0, loan("a", 3000.0, 3, mon + 60), weekly = 150.0).copy(profile = student)
+        // Started Thursday: Thursday and Friday are left, 2 of 5 school days, so ₱60 this week.
+        val thu = base.copy(payPlan = base.payPlan!!.copy(since = mon + 3))
+        assertEquals(60_00L, thu.planDueCents(mon))
+        assertEquals(60.0, thu.planWeek(mon + 3)!!.due, 0.0)
+        // Every later week asks for the full amount.
+        assertEquals(150_00L, thu.planDueCents(mon + 7))
+        // Started on a Monday: the full week. (Started on a Saturday there are no school days left, so nothing is asked that week.)
+        assertEquals(0L, base.copy(payPlan = base.payPlan!!.copy(since = mon + 5)).planDueCents(mon))
+        assertEquals(150_00L, base.copy(payPlan = base.payPlan!!.copy(since = mon)).planDueCents(mon))
+        // Rounded up to the peso: 3 of 5 days of ₱155 is ₱93.
+        val odd = thu.copy(payPlan = thu.payPlan!!.copy(weekly = 155.0, since = mon + 2))
+        assertEquals(93_00L, odd.planDueCents(mon))
+        // Paying the smaller first week in full doesn't carry anything into the next.
+        assertEquals(0L, thu.planCarryCents(mon + 7))
+    }
+
+    @Test fun weeklyPayOrNoIncomeKeepsTheFullFirstWeek() {
+        val salaried = Profile(ProfileKind.EMPLOYEE, "", listOf(Income(label = "Salary", amount = 5000.0, freq = Freq.WEEKLY)))
+        val d = data(0.0, loan("a", 3000.0, 3, mon + 60), weekly = 150.0).let { it.copy(profile = salaried, payPlan = it.payPlan!!.copy(since = mon + 3)) }
+        assertEquals(150_00L, d.planDueCents(mon))
+        assertEquals(150_00L, d.copy(profile = null).planDueCents(mon))
+    }
 }

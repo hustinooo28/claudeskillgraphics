@@ -124,4 +124,37 @@ class AnalysisTest {
         assertTrue(Bitzy.reply("will my money last until payday?", d, now).text.let { it.startsWith("Yes") || it.startsWith("Not at this pace") })
         assertTrue(Bitzy.reply("how much should I save every month?", d, now).text.contains("a month"))
     }
+
+    @Test fun whereTheMoneyWentIncludesSavingsAndLoansAsShares() {
+        val inc = Txn(epochDay = monday, amount = 600.0, type = TxnType.IN, category = "Allowance")
+        val loan = Txn(epochDay = monday, amount = 120.0, type = TxnType.OUT, category = LOAN_PAYMENT)
+        val g = Goal(name = "Phone", target = 5000.0, history = listOf(Deposit(monday, 100.0)))
+        val d = AppData(txns = listOf(inc, out(monday, 20.0, "Transport"), loan), goals = listOf(g))
+        val f = d.moneyFlow(false, monday)
+        assertTrue(f.ofIncome)
+        assertEquals(600.0, f.base, 0.0)
+        assertEquals(listOf("Transport", "Savings", "Loans", "Left over"), f.slices.map { it.name })
+        assertEquals(listOf(20.0, 100.0, 120.0, 360.0), f.slices.map { it.amount })
+        assertEquals(1.0, f.slices.sumOf { f.share(it) }, 1e-9)
+        // Without income recorded, shares are of what went out, never of income nobody logged.
+        val noIn = d.copy(txns = d.txns - inc).moneyFlow(false, monday)
+        assertFalse(noIn.ofIncome)
+        assertEquals(240.0, noIn.base, 0.0)
+        assertEquals(100.0 / 240.0, noIn.share(noIn.slices.first { it.kind == FlowSlice.Kind.SAVED }), 1e-9)
+        assertTrue(noIn.slices.none { it.kind == FlowSlice.Kind.KEPT })
+    }
+
+    @Test fun aNewUserGetsAnEarlyForecastLabelledAsSuch() {
+        val d = AppData(profile = student, jar = Jar(balance = 500.0), txns = listOf(out(now - 1, 40.0, "Transport"), out(now, 20.0, "Transport")))
+        val f = d.forecast(now, minDays = 7)!!
+        assertTrue(f.early)
+        assertEquals(2, f.basisDays)
+        assertEquals(30.0, f.dailySpend, 1e-9)
+        assertTrue(f.path.size >= 8)
+        // With nothing recorded there's nothing to go on.
+        assertNull(AppData(profile = student).forecast(now))
+        // A week or more of records: the usual forecast, not flagged.
+        val week = d.copy(txns = d.txns + out(now - 10, 50.0))
+        assertFalse(week.forecast(now)!!.early)
+    }
 }

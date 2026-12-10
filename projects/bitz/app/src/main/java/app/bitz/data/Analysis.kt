@@ -116,6 +116,44 @@ fun Comparison.slices(n: Int = 4): List<Pair<String, Double>> {
     return all.take(n).map { it.category to it.now } + ("Other" to all.drop(n).sumOf { it.now })
 }
 
+// ---------- where the money went ----------
+
+/** One part of where the period's money went. */
+data class FlowSlice(val name: String, val amount: Double, val kind: Kind, val before: Double = 0.0) {
+    enum class Kind { SPENT, SAVED, LOANS, KEPT }
+}
+
+/**
+ * Where this week's (or month's) money went: each thing you spent on, what you saved to goals, what
+ * you paid to loans, and, when what came in covers it all, what's still kept. Shares are of
+ * [base]: the money recorded coming in when it covers everything that went out ([ofIncome]), or
+ * else of everything that went out (so nothing is counted from income you haven't recorded).
+ * Built from compare*() and summary(), so no figure is worked out twice. Sums in centavos.
+ */
+data class MoneyFlow(val slices: List<FlowSlice>, val base: Double, val ofIncome: Boolean) {
+    fun share(s: FlowSlice): Double = if (base > 0) s.amount / base else 0.0
+}
+
+fun AppData.moneyFlow(month: Boolean, now: Long = today(), maxCategories: Int = 4): MoneyFlow {
+    val cmp = if (month) compareMonths(now, withLoans = true) else compareWeeks(now, withLoans = true)
+    val sum = summary(month, now)
+    val cats = cmp.biggest().filter { it.category != LOAN_PAYMENT }
+    val shown = if (cats.size <= maxCategories + 1) cats else cats.take(maxCategories)
+    val other = cats.drop(shown.size)
+    val slices = ArrayList<FlowSlice>()
+    shown.forEach { slices += FlowSlice(it.category, it.now, FlowSlice.Kind.SPENT, it.before) }
+    if (other.isNotEmpty()) slices += FlowSlice("Other", other.sumOf { it.now.cents() }.pesos(), FlowSlice.Kind.SPENT, other.sumOf { it.before.cents() }.pesos())
+    val saved = max(0L, sum.saved.cents())
+    if (saved > 0) slices += FlowSlice("Savings", saved.pesos(), FlowSlice.Kind.SAVED)
+    val loans = cmp.loans.cents()
+    if (loans > 0) slices += FlowSlice("Loans", loans.pesos(), FlowSlice.Kind.LOANS)
+    val out = slices.sumOf { it.amount.cents() }
+    val income = sum.income.cents()
+    val ofIncome = income > 0 && income >= out
+    if (ofIncome && income - out > 0) slices += FlowSlice("Left over", (income - out).pesos(), FlowSlice.Kind.KEPT)
+    return MoneyFlow(slices, (if (ofIncome) income else out).pesos(), ofIncome)
+}
+
 // ---------- patterns ----------
 
 /** Something that seems to repeat: the same thing, about the same amount, at a steady interval. */
@@ -256,6 +294,9 @@ data class Forecast(
     val path: List<Pair<Long, Double>>,
     /** Income expected on the way, added in (only when the forecast looks past the next income). */
     val incoming: Double = 0.0,
+    /** Less than a week of records: the daily spending is from only [basisDays] days, so it's an early guess. */
+    val early: Boolean = false,
+    val basisDays: Int = 28,
 ) {
     val runsShort: Boolean get() = lowest < 0
 }
@@ -265,7 +306,11 @@ data class Forecast(
  * that falls due on the way. With no income set up, it looks two weeks ahead.
  */
 fun AppData.forecast(now: Long = today(), minDays: Int = 0): Forecast? {
-    val daily = dailySpending(now) ?: return null
+    // A week or more of records: the usual. Less: what the days so far say, flagged as an early guess.
+    val usual = dailySpending(now)
+    val first = txns.minOfOrNull { it.epochDay }
+    val basis = if (usual != null || first == null) 28 else (now - first + 1).toInt().coerceIn(1, 7)
+    val daily = usual ?: earlyDailySpending(now) ?: return null
     val inc = nextIncome(now)
     val next = (inc?.day ?: (now + 14)).coerceAtMost(now + 31)
     // Looking further than the next income (for a chart worth reading when money comes in every day):
@@ -290,7 +335,15 @@ fun AppData.forecast(now: Long = today(), minDays: Int = 0): Forecast? {
     if (overdue > 0) { low -= overdue; bal -= overdue }
     val what = if (incoming.isNotEmpty()) null
         else inc?.let { if (it.label.equals("Allowance", true)) "your next allowance" else if (it.label.equals("Salary", true)) "payday" else "your next ${it.label.lowercase()}" }
-    return Forecast(jar.balance, until, what, daily, dueList.sumOf { it.amount } + overdue, bal, low, lowDay, path, incoming.sumOf { it.amount })
+    return Forecast(jar.balance, until, what, daily, dueList.sumOf { it.amount } + overdue, bal, low, lowDay, path, incoming.sumOf { it.amount },
+        early = usual == null, basisDays = basis)
+}
+
+/** Everyday spending per day over the days since your first record, for when there's less than a week of them. Null with no records. */
+fun AppData.earlyDailySpending(now: Long = today()): Double? {
+    val first = txns.minOfOrNull { it.epochDay } ?: return null
+    val days = (now - first + 1).coerceAtLeast(1)
+    return txns.filter { it.epochDay in first..now && isEveryday(it) }.sumOf { it.amount } / days
 }
 
 // ---------- summaries ----------

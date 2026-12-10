@@ -989,7 +989,8 @@ object Bitzy {
         data.unusualSpending(now).firstOrNull()?.let { parts += "${m(it.txn.amount, data)} on ${it.txn.category} (${it.txn.epochDay.pretty()}) was ${it.times.toInt()}× your usual." }
         val dues = data.upcoming(14).sumOf { it.amount }
         if (dues > 0) parts += "${m(dues, data)} in bills and installments is due in the next 2 weeks."
-        if (f != null && f.runsShort) parts += "At this pace your jar runs out around ${f.lowestDay.pretty()}, before ${f.untilWhat ?: f.until.pretty()}."
+        if (f != null && f.runsShort) parts += "At this pace your jar runs out around ${f.lowestDay.pretty()}, before ${f.untilWhat ?: f.until.pretty()}." +
+            if (f.early) " That's an early guess from ${f.basisDays} day${if (f.basisDays == 1) "" else "s"} of records." else ""
         if (parts.isEmpty()) return Reply("I don't see enough entries yet to tell. Log what you spend for a week (even small buys), and I'll show you where it goes.",
             chips = listOf("Spent 150 on lunch"))
         return Reply("Here's what I see:\n" + parts.joinToString("\n") { "• $it" }, Action.Open("analysis", "See the full picture"),

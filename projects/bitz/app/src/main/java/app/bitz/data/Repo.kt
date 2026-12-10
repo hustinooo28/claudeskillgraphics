@@ -231,7 +231,8 @@ object Repo {
     /** Removes a jar and its records (asked twice in the UI). Your own money isn't touched. */
     fun deleteOtherJar(id: String) = update { d -> d.copy(otherJars = d.otherJars.filter { it.id != id }) }
     fun setProfile(p: Profile) = update { d -> d.copy(profile = p) }
-    fun setPayPlan(p: PayPlan?) = update { d -> d.copy(payPlan = p?.let { it.copy(since = it.since ?: d.payPlan?.since ?: weekStartOf(today())) }) }
+    /** A new plan starts today (its first week only asks for the allowance days left); a changed one keeps its start. */
+    fun setPayPlan(p: PayPlan?) = update { d -> d.copy(payPlan = p?.let { it.copy(since = it.since ?: d.payPlan?.since ?: today()) }) }
     /** Moves the plan's pay day. The amount stays the same: it's never raised without you. */
     fun setPayDay(day: Int) = update { d -> d.copy(payPlan = d.payPlan?.copy(payDay = day.coerceIn(1, 7))) }
 
