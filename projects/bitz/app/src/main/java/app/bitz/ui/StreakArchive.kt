@@ -148,9 +148,11 @@ fun StreakBadge(data: AppData, modifier: Modifier = Modifier) {
                 .semantics(mergeDescendants = true) { contentDescription = "$cur-day streak, ${Ranks.medals[Ranks.rank(data)].name}. Open your streak and rank." },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Same height and padding as the Ask Bitzy pill next to it; the flame sits on the text's centre line.
-            StreakFlame(cur, Modifier.size(26.dp), lit = done || cur == 0)
-            Text("$cur", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 6.dp))
+            // Same height and padding as the Ask Bitzy pill next to it. The flame is drawn low and narrow in
+            // its box, so it is lifted onto the number's centre line and the number tucked in beside it,
+            // leaving even gaps flame | number | medal.
+            StreakFlame(cur, Modifier.offset(y = (-2.5).dp).size(26.dp), lit = done || cur == 0)
+            Text("$cur", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 2.dp))
             MedalArt(Ranks.rank(data), Modifier.padding(start = 8.dp).size(30.dp))
         }
         if (needsYou || data.settings.rankSeen in 0 until Ranks.rank(data)) Box(Modifier.align(Alignment.TopEnd).size(12.dp).clip(CircleShape).background(MaterialTheme.colorScheme.background).padding(2.dp)
