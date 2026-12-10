@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download Bitz</title>
+<meta name="description" content="Bitz: a free coin-jar budget app. No sign-up, no ads, everything stays on your phone.">
+<meta property="og:title" content="Download Bitz">
+<meta property="og:description" content="A free coin-jar budget app. No sign-up, no ads, everything stays on your phone.">
+<meta name="theme-color" content="#F26A1B">
+<link rel="icon" href="icon.png">
+<style>
+  :root { --orange:#F26A1B; --deep:#C94F0C; --cream:#FFF4E8; --ink:#2B1A0E; --muted:#7A5A45; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink);
+         background:linear-gradient(180deg,var(--orange),var(--deep)); min-height:100vh; display:flex;
+         align-items:center; justify-content:center; padding:24px 16px; }
+  main { background:var(--cream); border-radius:28px; padding:28px 22px 22px; width:100%; max-width:420px;
+         text-align:center; box-shadow:0 18px 50px rgba(0,0,0,.25); }
+  img { width:84px; height:84px; border-radius:24px; }
+  h1 { font-size:30px; margin:12px 0 4px; letter-spacing:-.5px; }
+  .tag { margin:0 0 18px; color:var(--muted); font-size:16px; line-height:1.4; }
+  .btn { display:block; background:var(--orange); color:#fff; text-decoration:none; font-weight:700;
+         font-size:19px; padding:17px; border-radius:18px; }
+  .btn:active { background:var(--deep); }
+  .meta { font-size:13px; color:var(--muted); margin:10px 0 0; }
+  .status { display:none; margin-top:16px; background:#fff; border-radius:16px; padding:14px; font-size:15px; line-height:1.45; text-align:left; }
+  .status.on { display:block; }
+  ol { text-align:left; margin:20px 0 0; padding-left:22px; font-size:15px; line-height:1.5; }
+  li { margin-bottom:6px; }
+  .tip { margin-top:16px; font-size:13px; color:var(--muted); line-height:1.4; }
+  .feats { display:flex; justify-content:center; gap:8px; flex-wrap:wrap; margin-bottom:20px; }
+  .feats span { background:#fff; border-radius:99px; padding:6px 12px; font-size:13px; font-weight:600; }
+</style>
+</head>
+<body>
+<main>
+  <img src="icon.png" alt="Bitz icon">
+  <h1>Bitz</h1>
+  <p class="tag">Fill your jar, bit by bit. A free budget app for everyone.</p>
+  <div class="feats"><span>Free, no ads</span><span>No sign-up</span><span>Stays on your phone</span></div>
+
+  <a class="btn" id="dl" href="https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk" download="bitz.apk">Download for Android</a>
+  <p class="meta" id="meta">Android 8.0 or newer · about 14 MB</p>
+
+  <div class="status" id="status">
+    <b>Your download is starting.</b> It can take a few seconds to show up.
+    Look for it in your notifications or your Downloads folder.
+  </div>
+
+  <ol>
+    <li>Tap <b>Download for Android</b>.</li>
+    <li>Open <b>bitz.apk</b> when it finishes.</li>
+    <li>If your phone asks, allow installing from this app, then tap <b>Install</b>.</li>
+  </ol>
+  <p class="tip">Bitz isn't on the Play Store yet, which is why your phone asks.
+    If nothing downloads from Facebook, tap <b>⋮</b> at the top and choose <b>Open in browser</b>.</p>
+</main>
+<script>
+  document.getElementById('dl').addEventListener('click', function () {
+    document.getElementById('status').classList.add('on');
+  });
+  fetch('https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/latest.json', {cache: 'no-store'})
+    .then(function (r) { return r.json(); })
+    .then(function (j) {
+      if (typeof j.version === 'string' && /^[0-9.]+$/.test(j.version))
+        document.getElementById('meta').textContent = 'Version ' + j.version + ' · Android 8.0+ · about 14 MB';
+    }).catch(function () {});
+</script>
+</body>
+</html>
