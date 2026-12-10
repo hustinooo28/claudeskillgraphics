@@ -1,6 +1,6 @@
 {
-  "version": "1.14.0",
+  "version": "1.14.1",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "f18d9de0636f76b245aead9a797598a95ff83ad0d9920abeba24ed0f62dd6bd2",
-  "notes": "New: other jars. Look after a club, class or council fund? Swipe past your cart and tap the plus: it opens into a card where you name the jar, pick its look and say what's in it. Each jar has its own records (add, take out, undo a mistake) and is kept apart from your own money. Five new bottle designs (Soda, Milk, Flask, Tall, Square), and your own jar can be a bottle too."
+  "sha256": "1724ccb793354108e821e609ead2062d9cf67d7323fe5ec2fe87a96b2a481421",
+  "notes": "Analytics now shows where your money went: spending, savings and loans as shares of what came in (or went out). The jar forecast chart shows from your first days, marked as an early estimate. A new repayment plan's first week only asks for the allowance days you have left. The plan card shows when your next installment is due, and a layout bug that left a big empty space is fixed. Better contrast on orange cards."
 }

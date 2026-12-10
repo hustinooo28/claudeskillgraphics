@@ -276,7 +276,7 @@ fun ShareBar(slices: List<Pair<String, Double>>, modifier: Modifier = Modifier, 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(colors[i % colors.size]))
                     Text(name, style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, modifier = Modifier.padding(start = 5.dp))
-                    Text(" ${(v / total * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
+                    Text(" ${(v / total * 100).let { if (it > 0 && it < 1) "<1" else kotlin.math.round(it).toInt().toString() }}%", style = MaterialTheme.typography.labelMedium)
                 }
             }
         }

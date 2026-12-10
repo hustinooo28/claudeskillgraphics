@@ -123,7 +123,7 @@ fun PayPlanScreen(data: AppData, chooseOwn: Boolean = false) {
                 Text("${money(paidSoFar, cur, false)} paid of ${money(total, cur, false)}", style = MaterialTheme.typography.bodySmall,
                     color = extra.muted, modifier = Modifier.padding(top = 6.dp))
                 Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                     // A short status on a neutral chip (orange on pale orange was hard to read).
                     Row(Modifier.weight(1f, fill = false).clip(CircleShape).background(extra.panel).padding(horizontal = 12.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -131,7 +131,7 @@ fun PayPlanScreen(data: AppData, chooseOwn: Boolean = false) {
                         Text(if (isSaved) " Your plan" else if (saved != null) "Changed, not saved" else "Not saved yet",
                             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
                     }
-                    Spacer(Modifier.weight(1f).widthIn(min = 8.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(if (own) "Done" else "Choose my amount", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1,
                         modifier = Modifier.clip(CircleShape).pressable { own = !own; feel.select() }.padding(horizontal = 10.dp, vertical = 7.dp))
                 }
