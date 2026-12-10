@@ -83,7 +83,7 @@ fun ShapeIcon(shape: JarShape, lid: LidStyle, modifier: Modifier = Modifier) {
     }
 }
 
-/** Pick a jar, a bottle or the piggy bank. Looks your medal hasn't unlocked yet show a lock and say which medal opens them. */
+/** Pick a jar or a bottle. Looks your medal hasn't unlocked yet show a lock and say which medal opens them. */
 @Composable
 fun ShapePicker(selected: JarShape, lid: LidStyle, data: AppData, compact: Boolean = false, onPick: (JarShape) -> Unit) {
     val ui = LocalUi.current

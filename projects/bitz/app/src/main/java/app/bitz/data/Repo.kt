@@ -16,7 +16,9 @@ import kotlin.math.min
  * nothing is sent anywhere.
  */
 object Repo {
-    val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = false }
+    // coerceInputValues: a value this version no longer knows (such as the removed PIGGY jar shape) falls back
+    // to the field's default instead of failing the whole load.
+    val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; encodeDefaults = true; prettyPrint = false }
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var file: File
     private var appCtx: Context? = null

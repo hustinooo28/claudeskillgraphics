@@ -97,4 +97,15 @@ class OtherJarsTest {
         d = d.addJarEntry(d.cj().id, TxnType.IN, 50.0, "dues", now).ok()
         assertEquals(1, Streaks.current(Streaks.apply(d.copy(txns = emptyList()), now), now))
     }
+
+    /** 1.15.0 briefly offered a PIGGY jar shape; data that still names it loads, as the classic jar. */
+    @Test fun aRemovedJarShapeLoadsAsTheClassicJar() {
+        val saved = Repo.json.encodeToString(AppData.serializer(), AppData(otherJars = listOf(OtherJar(name = "Club fund"))))
+            .replace("\"shape\":\"JAR\"", "\"shape\":\"PIGGY\"")
+        assertTrue(saved.contains("PIGGY"))
+        val d = Repo.json.decodeFromString(AppData.serializer(), saved)
+        assertEquals(JarShape.JAR, d.jar.shape)
+        assertEquals(JarShape.JAR, d.otherJars.single().shape)
+        assertEquals("Club fund", d.otherJars.single().name)
+    }
 }

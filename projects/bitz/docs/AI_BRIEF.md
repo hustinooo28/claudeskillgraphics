@@ -199,7 +199,7 @@ Testers said Bitz felt "like a multiple-choice test". 1.11 gives each task a cle
   quick picks, and you see the loan-free date (or missed due dates) as you type. An amount above
   what Bitz thinks your income carries gets a warning but can still be saved: the user decides.
 
-## 1.15.0: ranks, rewards and the glass piggy bank
+## 1.15: ranks and rewards
 
 - **Points** (`data/Ranks.kt`) for money habits, each earned once under a key in `Settings.points`:
   a streak day 10 (`d:<day>`), saving to a goal that day 5 (`s:`), paying the loan plan's week 30
@@ -213,9 +213,9 @@ Testers said Bitz felt "like a multiple-choice test". 1.11 gives each task a cle
   kept (`Settings.rank`); a new one is celebrated once on the streak screen (`rankSeen`). The first
   time ranks are worked out for an existing user, the medal from past records counts as seen.
 - **Rewards come from ranks** (`Ranks.rewards`), replacing streak-day coin unlocks: every medal from
-  II unlocks a coin design or a jar look. The glass piggy bank (`JarShape.PIGGY`, drawn in
-  `JarShapes.kt` in clear glass, side on with the snout to the left, short flared feet, pointed ears,
-  a curly tail and a coin slot with no lid; coins fall in through the slot) is the Legend reward. Coins already earned stay earned; jar looks already in use stay unlocked
+  II unlocks a coin design or a jar look. Legend unlocks the Bitz coin. (1.15.0 had a glass piggy bank
+  shape; 1.15.1 removed it as too complex. `Repo.json` has `coerceInputValues`, so data naming
+  `PIGGY` loads as the classic jar.) Coins already earned stay earned; jar looks already in use stay unlocked
   (`keptShapes`). Locked looks and coins show the medal that opens them.
 - **One path, one place**: Home's streak pill shows the flame, the day count and your medal. The
   streak screen goes flame → week → "Today counts · +15 points" → medal card (points, next medal,

@@ -64,12 +64,9 @@
   .tap { position: absolute; width: 74px; height: 74px; margin: -37px 0 0 -37px; border-radius: 50%; background: rgba(242,106,27,.35); border: 4px solid rgba(255,255,255,.9); opacity: 0; z-index: 5; }
 
   /* medals */
-  .medals { position: absolute; left: 0; right: 0; top: 520px; height: 300px; }
+  .medals { position: absolute; left: 0; right: 0; top: 580px; height: 300px; }
   .medal { position: absolute; width: 180px; height: 180px; }
   .medal svg { width: 100%; height: 100%; overflow: visible; }
-  .piggyCard { position: absolute; left: 50%; top: 600px; width: 340px; margin-left: -170px; padding: 26px 20px 22px; border-radius: 40px; background: #fff;
-    box-shadow: var(--shadow); text-align: center; font-size: 30px; }
-  .piggyCard small { display: block; font-size: 22px; font-weight: 500; color: var(--ink-2); letter-spacing: -0.01em; margin-top: 4px; }
   .flame { position: absolute; }
 
   /* dark */
@@ -107,9 +104,7 @@
   .screen { border-radius: 60px; }
   .island { width: 134px; height: 38px; margin-left: -67px; top: 16px; }
   .top { position: absolute; left: 60px; right: 60px; top: 190px; text-align: center; }
-  .medals { top: 600px; }
-  .piggyCard { top: 900px; width: 540px; margin-left: -270px; font-size: 42px; padding: 34px 24px 30px; border-radius: 52px; }
-  .piggyCard small { font-size: 30px; }
+  .medals { top: 520px; height: 1000px; }
   .lines div { font-size: 100px; line-height: 1.4; }
   .lines .ok { width: 84px; height: 84px; margin-right: 34px; }
   .lines .ok::after { left: 26px; top: 15px; width: 22px; height: 40px; }
@@ -203,29 +198,6 @@
       <div class="sub" id="t7s">Every medal unlocks a new coin or jar.</div>
     </div>
     <div class="medals" id="medals"></div>
-    <div class="piggyCard" id="piggy">
-      <svg viewBox="0 0 200 150" width="380" height="285" style="display:block;margin:0 auto 6px">
-        <defs><linearGradient id="pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#DCE8EE"/></linearGradient></defs>
-        <g stroke="#8FA3AF" stroke-width="3" fill="url(#pg)">
-          <path d="M76 116 Q80 132 70 142 L94 142 Q86 132 90 116 Z" opacity=".55"/><path d="M146 116 Q150 132 140 142 L164 142 Q156 132 160 116 Z" opacity=".55"/>
-          <path d="M84 30 Q86 12 76 4 Q96 10 102 30 Z" opacity=".6"/>
-          <path d="M56 120 Q62 134 50 144 L78 144 Q68 134 74 120 Z"/><path d="M126 120 Q132 134 120 144 L148 144 Q138 134 144 120 Z"/>
-          <ellipse cx="108" cy="76" rx="76" ry="56"/>
-          <path d="M60 34 Q60 14 48 6 Q72 10 80 30 Z"/>
-          <path d="M40 58 L18 60 L18 92 L40 94 Z"/>
-          <ellipse cx="18" cy="76" rx="8" ry="16.5"/>
-        </g>
-        <ellipse cx="15" cy="69" rx="2.6" ry="5" fill="#fff" opacity=".9"/>
-        <path d="M58 30 Q58 18 52 11" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/>
-        <path d="M183 70 C194 62 198 78 190 82 C184 85 182 76 189 74" stroke="#8FA3AF" stroke-width="3" fill="none" stroke-linecap="round"/>
-        <rect x="96" y="18" width="34" height="6" rx="3" fill="#8FA3AF" opacity=".55"/><rect x="100" y="19.5" width="26" height="3" rx="1.5" fill="#3E4A52" opacity=".45"/>
-        <g fill="#F9C23C" stroke="#C98A10" stroke-width="2"><circle cx="78" cy="112" r="11"/><circle cx="102" cy="116" r="11"/><circle cx="126" cy="114" r="11"/><circle cx="150" cy="108" r="11"/><circle cx="90" cy="96" r="11"/><circle cx="114" cy="98" r="11"/><circle cx="138" cy="94" r="11"/><circle cx="66" cy="100" r="11"/></g>
-        <path d="M48 52 Q62 30 92 24" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" opacity=".95"/>
-        <path d="M160 38 Q174 50 178 66" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round" opacity=".7"/>
-        <circle cx="150" cy="56" r="9" fill="#fff" opacity=".55"/>
-      </svg>
-      Glass piggy bank<small>Rank X reward</small>
-    </div>
   </section>
 
   <!-- 8. Dark: privacy -->
@@ -302,8 +274,9 @@ const box = document.getElementById('medals');
 [0, 3, 6, 9].forEach((m, k) => {
   const el = document.createElement('div');
   el.className = 'medal'; el.id = 'md' + k;
-  const size = [190, 220, 255, 310][k];
-  Object.assign(el.style, { width: size + 'px', height: size + 'px', left: [140, 375, 640, 880][k] - size / 2 + 'px', top: 150 - size / 2 + 'px' });
+  // Portrait: the medals climb up and to the right, a step per rank.
+  const size = [230, 270, 315, 380][k];
+  Object.assign(el.style, { width: size + 'px', height: size + 'px', left: [215, 420, 640, 790][k] - size / 2 + 'px', top: [860, 680, 480, 250][k] - size / 2 + 'px' });
   el.innerHTML = medalSVG(m);
   box.appendChild(el);
 });
@@ -380,13 +353,14 @@ tl.add(MK.zoomThrough('#s6', { scale: 2.4 }), 14.45);
 
 // 7. Streak + ranks (14.9 – 17.7)
 MK.cut(tl, '#s7', 14.9);
-tl.set('#piggy', { opacity: 0 }, 14.9);
 tl.add(MK.wordsIn('#t7', { stagger: 0.1 }), 14.95);
 tl.add(MK.wordsIn('#t7s', { from: 'below', blur: 8, stagger: 0.06 }), 15.55);
 ['#md0', '#md1', '#md2', '#md3'].forEach((id, k) => tl.add(MK.popIn(id, { y: 220, rotation: -14, scale: 0.5 }), 15.3 + k * 0.17));
-tl.to('#medals', { y: -60, scale: 0.92, opacity: 0.25, filter: 'blur(6px)', duration: 0.5, ease: MK.EASE.inOut }, 16.45);
-tl.add(MK.popIn('#piggy', { y: 260, rotation: 6, scale: 0.6 }), 16.55);
-tl.add(MK.drift('#piggy', { scale: 1.05, duration: 1.1 }), 17.0);
+// The top medal (Legend) gets the last beat: a bounce and a glow, on the coin and shimmer sounds.
+tl.to('#md3', { scale: 1.18, duration: 0.18, ease: 'power2.out' }, 16.6);
+tl.to('#md3', { scale: 1, duration: 0.5, ease: MK.EASE.pop }, 16.78);
+tl.fromTo('#md3', { filter: 'drop-shadow(0 0 0px rgba(248,181,42,0))' }, { filter: 'drop-shadow(0 0 36px rgba(248,181,42,.85))', duration: 0.4, ease: 'power2.out' }, 16.6);
+tl.add(MK.drift('#medals', { scale: 1.05, duration: 1.3 }), 16.4);
 
 // 8. Dark (17.75 – 19.85) — hard cut on the beat
 MK.cut(tl, '#s8', 17.75);

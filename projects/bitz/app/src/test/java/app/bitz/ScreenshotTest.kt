@@ -361,14 +361,6 @@ class ScreenshotTest {
         val d = sample.copy(settings = sample.settings.copy(rankSeen = 2))
         androidx.compose.foundation.layout.Box { StreakScreen(d); app.bitz.ui.RankCelebration(d) }
     }
-    @Test fun piggy() = shot("44c-piggy-bank") {
-        androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.padding(16.dp)) {
-            app.bitz.ui.CoinJar("piggy", 0.6f, LidStyle.ORANGE, app.bitz.ui.rememberCoinFaces(sample.settings),
-                androidx.compose.ui.Modifier.size(200.dp, 250.dp), coinsAcross = 7f, shape = app.bitz.data.JarShape.PIGGY)
-            app.bitz.ui.CoinJar("piggy-empty", 0.15f, LidStyle.ORANGE, app.bitz.ui.rememberCoinFaces(sample.settings),
-                androidx.compose.ui.Modifier.size(120.dp, 150.dp), coinsAcross = 7f, shape = app.bitz.data.JarShape.PIGGY)
-        }
-    }
     @Test fun jarShapes() = shapes("44-jar-shapes", false)
     @Test fun jarShapesDark() = shapes("44b-jar-shapes-dark", true)
     private fun shapes(name: String, dark: Boolean) = shot(name, dark) {

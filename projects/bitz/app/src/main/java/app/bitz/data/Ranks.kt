@@ -46,7 +46,7 @@ object Ranks {
         Reward(coins = listOf("sun"), shapes = listOf(JarShape.TALL)),
         Reward(shapes = listOf(JarShape.SQUARE)),
         Reward(coins = listOf("crown")),
-        Reward(coins = listOf("bitz"), shapes = listOf(JarShape.PIGGY)),
+        Reward(coins = listOf("bitz")),
     )
 
     /** The medal that unlocks a coin design or a jar look. */

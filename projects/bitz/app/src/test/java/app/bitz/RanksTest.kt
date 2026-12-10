@@ -17,7 +17,7 @@ class RanksTest {
         assertTrue(Ranks.medals.zipWithNext().all { (a, b) -> a.points < b.points })
         assertEquals(10, Ranks.rewards.size)
         assertTrue("every medal after the first unlocks something", Ranks.rewards.drop(1).all { it.coins.isNotEmpty() || it.shapes.isNotEmpty() })
-        assertEquals(9, Ranks.medalForShape(JarShape.PIGGY))   // the glass piggy bank is the top reward
+        assertTrue("Legend unlocks the Bitz coin", "bitz" in Ranks.rewards.last().coins)
     }
 
     @Test fun streakDaysEarnPointsOnceEach() {
@@ -53,7 +53,7 @@ class RanksTest {
         assertEquals(3, a.settings.rank)
         assertTrue(listOf("star", "heart").all { it in a.settings.unlocked && it in a.settings.designsOn })
         assertTrue(Ranks.shapeUnlocked(a, JarShape.MILK))
-        assertFalse(Ranks.shapeUnlocked(a, JarShape.PIGGY))
+        assertFalse(Ranks.shapeUnlocked(a, JarShape.SQUARE))
         // Points can't go down, and even if they did the medal stays.
         val later = Ranks.apply(a.copy(settings = a.settings.copy(points = emptyMap())), now)
         assertEquals(3, Ranks.rank(later))

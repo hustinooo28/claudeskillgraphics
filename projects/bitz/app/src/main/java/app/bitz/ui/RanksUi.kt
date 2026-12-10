@@ -151,7 +151,6 @@ fun shapeName(s: JarShape): String = when (s) {
     JarShape.FLASK -> "Flask"
     JarShape.TALL -> "Tall bottle"
     JarShape.SQUARE -> "Square bottle"
-    JarShape.PIGGY -> "Glass piggy bank"
 }
 
 /** Your medal, points and how far to the next one. On the streak screen. */

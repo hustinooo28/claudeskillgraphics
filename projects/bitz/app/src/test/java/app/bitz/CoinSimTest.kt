@@ -144,4 +144,12 @@ class CoinSimTest {
         val msPerFrame = (System.nanoTime() - t0) / 1e6 / 120
         assertTrue("$msPerFrame ms per frame", msPerFrame < 8.0)
     }
+
+    /** A jar measured with no room (zero width mid-layout) gets no coins instead of looping forever. */
+    @Test(timeout = 5_000) fun aJarWithNoRoomIsLeftEmptyInsteadOfHanging() {
+        val none = app.bitz.jar.Bounds(left = 3f, top = 78f, right = -3f, bottom = 208f, rTop = 0f, rBottom = 0f, neckLeft = 3f, neckRight = -3f, spawnY = 62f)
+        val s = CoinSim(seed = 1).apply { setBounds(none, coinR = none.width / 9f) }
+        s.prefill(10)
+        assertEquals(0, s.count)
+    }
 }
