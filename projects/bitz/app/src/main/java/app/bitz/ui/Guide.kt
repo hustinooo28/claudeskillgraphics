@@ -32,19 +32,19 @@ fun GetStarted(data: AppData, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
     val s = data.settings
     if (s.guideHidden) return
-    val hasLoans = data.debts.isNotEmpty()
+    val done = Setup.steps(data).toMap()
     val steps = buildList {
         add(GuideStep("Set up your jar", "Done when you started", true, { ui.sheet(Sheet.EditJar) }))
         add(GuideStep("Record an expense", "Tap Expense on your jar after you buy something",
-            data.txns.any { it.type == TxnType.OUT }, { ui.sheet(Sheet.AddTxn(TxnType.OUT)) }))
-        add(GuideStep("Add what you earn", "So Bitz knows what fits each week", !data.profile?.incomes.isNullOrEmpty(), { ui.sheet(Sheet.EditProfile) }))
-        add(GuideStep("Set a savings goal", "Something to save toward", data.goals.isNotEmpty(), { ui.sheet(Sheet.EditGoal()) }))
-        add(GuideStep("Add your loans", "Pay-later, loans, money you owe", hasLoans || s.noLoans, { ui.sheet(Sheet.EditDebt()) },
+            done[Setup.EXPENSE] == true, { ui.sheet(Sheet.AddTxn(TxnType.OUT)) }))
+        add(GuideStep("Add what you earn", "So Bitz knows what fits each week", done[Setup.INCOME] == true, { ui.sheet(Sheet.EditProfile) }))
+        add(GuideStep("Set a savings goal", "Something to save toward", done[Setup.GOAL] == true, { ui.sheet(Sheet.EditGoal()) }))
+        add(GuideStep("Add your loans", "Pay-later, loans, money you owe", done[Setup.LOANS] == true, { ui.sheet(Sheet.EditDebt()) },
             skip = "I have none" to { Repo.settings { it.copy(noLoans = true) } }))
-        if (hasLoans) add(GuideStep("Make a repayment plan", "One weekly amount for all your loans", data.payPlan != null, { ui.go(Route.Planner) }))
+        if (Setup.PLAN in done) add(GuideStep("Make a repayment plan", "One weekly amount for all your loans", done[Setup.PLAN] == true, { ui.go(Route.Planner) }))
     }
-    val done = steps.count { it.done }
-    if (done == steps.size) return
+    val doneCount = steps.count { it.done }
+    if (doneCount == steps.size) return
     val next = steps.indexOfFirst { !it.done }
 
     // One step at a time: the next thing to do, big, with one button. The full list is a tap away.
@@ -57,7 +57,7 @@ fun GetStarted(data: AppData, modifier: Modifier = Modifier) {
                 modifier = Modifier.clip(CircleShape).pressable { Repo.settings { it.copy(guideHidden = true) } }.padding(6.dp).size(18.dp))
         }
         Spacer(Modifier.height(6.dp))
-        Bar(done / steps.size.toFloat(), height = 6.dp)
+        Bar(doneCount / steps.size.toFloat(), height = 6.dp)
         Text(st.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 14.dp))
         Text(st.sub, style = MaterialTheme.typography.bodyMedium, color = extra.muted)
         Spacer(Modifier.height(14.dp))

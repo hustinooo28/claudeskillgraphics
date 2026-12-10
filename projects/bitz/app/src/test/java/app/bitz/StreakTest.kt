@@ -32,22 +32,11 @@ class StreakTest {
         assertEquals(0, Streaks.current(days(now - 2, now - 3), now))
     }
 
-    @Test fun unlocksAreEarnedOnceAndKept() {
+    @Test fun bestStreakIsKeptWhenTheStreakBreaks() {
         val d = days(*(0L..7L).map { now - it }.toLongArray()).copy(txns = listOf(Txn(epochDay = now, amount = 20.0, type = TxnType.OUT, category = "Food")))
         val a = Streaks.apply(d, now)
         assertEquals(8, a.settings.bestStreak)
-        assertEquals(listOf("star", "heart"), a.settings.unlocked)
-        assertEquals(listOf("star", "heart"), a.settings.freshUnlocks)
-        assertTrue("star" in a.settings.designsOn)
-        // Streak breaks: unlocks stay, nothing new is celebrated.
-        val later = Streaks.apply(a.copy(settings = a.settings.copy(freshUnlocks = emptyList())), now + 10)
-        assertEquals(listOf("star", "heart"), later.settings.unlocked)
-        assertTrue(later.settings.freshUnlocks.isEmpty())
-        assertEquals(8, later.settings.bestStreak)
-    }
-
-    @Test fun nextRewardIsTheFirstLockedOne() {
-        val d = AppData(schema = 3, settings = Settings(unlocked = listOf("star")))
-        assertEquals("heart", Streaks.next(d)!!.id)
+        assertTrue("coins now come from ranks", a.settings.unlocked.isEmpty())
+        assertEquals(8, Streaks.apply(a, now + 10).settings.bestStreak)
     }
 }

@@ -199,6 +199,32 @@ Testers said Bitz felt "like a multiple-choice test". 1.11 gives each task a cle
   quick picks, and you see the loan-free date (or missed due dates) as you type. An amount above
   what Bitz thinks your income carries gets a warning but can still be saved: the user decides.
 
+## 1.15.0: ranks, rewards and the glass piggy bank
+
+- **Points** (`data/Ranks.kt`) for money habits, each earned once under a key in `Settings.points`:
+  a streak day 10 (`d:<day>`), saving to a goal that day 5 (`s:`), paying the loan plan's week 30
+  (`w:`), reaching a savings goal 100 (`g:<id>`, goals of ₱100 or more), paying off a loan 150
+  (`l:<id>`), finishing Get started 50, and streak milestones (3 days 20 … 100 days 700, `m:`).
+  Deleting a record later doesn't take points back. Points are a game only: they never touch the
+  jar, totals or any money figure. `Ranks.apply` runs after `Streaks.apply` and `Setup.apply` in
+  `Repo.update`, `commit` and on load.
+- **Ten medals**, climbed in order (`Ranks.reached`): Copper I–III, Violet I–III, Gold I–III, Legend.
+  Each needs its points and a condition (streak length, or goals/loans finished). The best medal is
+  kept (`Settings.rank`); a new one is celebrated once on the streak screen (`rankSeen`). The first
+  time ranks are worked out for an existing user, the medal from past records counts as seen.
+- **Rewards come from ranks** (`Ranks.rewards`), replacing streak-day coin unlocks: every medal from
+  II unlocks a coin design or a jar look. The glass piggy bank (`JarShape.PIGGY`, drawn in
+  `JarShapes.kt` with legs, ears, snout, tail and a coin slot; coins fall in through the slot) is the
+  Legend reward. Coins already earned stay earned; jar looks already in use stay unlocked
+  (`keptShapes`). Locked looks and coins show the medal that opens them.
+- **One path, one place**: Home's streak pill shows the flame, the day count and your medal. The
+  streak screen goes flame → week → "Today counts · +15 points" → medal card (points, next medal,
+  its condition and reward) → rewards strip → month archive. The Coins screen card points to the
+  next medal's reward. `RanksSheet` lists all ten medals and how points are earned.
+- **"Get started" stays finished**: a step done once stays done (`Settings.guideDone`,
+  `data/Setup.kt`), and once every step is done the card is closed for good. Deleting the only
+  expense, the goal or the loan no longer brings it back.
+
 ## 1.14.1: where your money went, an early forecast, a fair first week, clearer plan card
 
 - **Where it went** (Analytics, and the bar on Home's Analytics card) now shows savings and loan

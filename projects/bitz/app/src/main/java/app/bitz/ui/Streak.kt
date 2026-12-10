@@ -36,7 +36,8 @@ fun StreakCard(data: AppData, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
     val cur = Streaks.current(data)
     val today = Streaks.doneToday(data)
-    val next = Streaks.next(data)
+    val nextRank = Ranks.nextReward(data)
+    val next = nextRank?.let { Ranks.rewards[it].coins.firstOrNull() }
     val symbol = data.settings.currency.trim().take(1).ifBlank { "₱" }
     HeroCard(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -49,15 +50,18 @@ fun StreakCard(data: AppData, modifier: Modifier = Modifier) {
                 Text("Best: ${data.settings.bestStreak} day${if (data.settings.bestStreak == 1) "" else "s"}",
                     style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(top = 2.dp))
             }
-            if (next != null) SpinningCoin(CoinFace.Design(next.id, symbol), Modifier.size(64.dp))
+            if (nextRank != null) {
+                if (next != null) SpinningCoin(CoinFace.Design(next, symbol), Modifier.size(64.dp)) else MedalArt(nextRank, Modifier.size(64.dp))
+            }
         }
-        if (next != null) {
+        if (nextRank != null) {
+            val m = Ranks.medals[nextRank]
+            val pts = Ranks.points(data)
             Spacer(Modifier.height(14.dp))
-            val base = maxOf(cur, data.settings.bestStreak)
-            Bar((base.toFloat() / next.days).coerceIn(0f, 1f), Color.White, height = 6.dp)
-            Text("${next.days - base} more day${if (next.days - base == 1) "" else "s"} for the ${CoinArt.design(next.id).name.lowercase()}",
+            Bar((pts.toFloat() / m.points.coerceAtLeast(1)).coerceIn(0f, 1f), Color.White, height = 6.dp)
+            Text("Reach ${m.name} for the ${rewardText(nextRank).lowercase()}" + if (pts < m.points) " (%,d more points)".format(m.points - pts) else "",
                 style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.9f), modifier = Modifier.padding(top = 6.dp))
-        } else Text("You've earned every coin. Keep the streak for bragging rights.", style = MaterialTheme.typography.bodySmall,
+        } else Text("You've earned every coin and jar. Keep the streak for bragging rights.", style = MaterialTheme.typography.bodySmall,
             color = Color.White.copy(alpha = 0.9f), modifier = Modifier.padding(top = 10.dp))
         Spacer(Modifier.height(14.dp))
         if (today) Text("Today counts ✓", style = MaterialTheme.typography.labelLarge, color = Color.White,
@@ -95,7 +99,7 @@ fun StreakPill(data: AppData, modifier: Modifier = Modifier) {
 fun UnlockCelebration(data: AppData) {
     val id = data.settings.freshUnlocks.firstOrNull() ?: return
     val feel = rememberFeel()
-    val reward = Streaks.rewards.firstOrNull { it.id == id }
+    val medal = Ranks.medalForCoin(id)?.let { Ranks.medals[it].name }
     val symbol = data.settings.currency.trim().take(1).ifBlank { "₱" }
     val pop = remember(id) { Animatable(if (Motion.entrance) 0f else 1f) }
     LaunchedEffect(id) { feel.success(); pop.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 260f)) }
@@ -111,7 +115,7 @@ fun UnlockCelebration(data: AppData) {
             Text("NEW COIN UNLOCKED", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             SpinningCoin(CoinFace.Design(id, symbol), Modifier.padding(vertical = 18.dp).size(150.dp), periodMs = 2200)
             Text(CoinArt.design(id).name, style = MaterialTheme.typography.headlineMedium)
-            Text((reward?.blurb ?: "") + ". It's in your jar now: watch for it.", style = MaterialTheme.typography.bodyMedium,
+            Text((medal?.let { "Earned with $it" } ?: "Earned") + ". It's in your jar now: watch for it.", style = MaterialTheme.typography.bodyMedium,
                 color = extra.muted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
             Spacer(Modifier.height(20.dp))
             PrimaryButton(if (data.settings.freshUnlocks.size > 1) "Next" else "Nice!", Modifier.fillMaxWidth()) {

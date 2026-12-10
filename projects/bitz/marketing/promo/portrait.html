@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bitz promo (portrait reel)</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/index.css">
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+<script src="motion-kit.js"></script>
+<style>
+  :root {
+    --w: 1080px; --h: 1920px;
+    --accent: #F26A1B; --deep: #D9480F; --cream: #FFE7D1;
+    --ink: #1B120C; --ink-2: #8E7F75;
+    --canvas: #FFF6EE; --dark: #140C08;
+    --shadow: 0 40px 80px -20px rgba(120,50,10,.28), 0 10px 24px rgba(0,0,0,.08);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #000; overflow: hidden; }
+  #stage {
+    position: absolute; left: 0; top: 0; width: var(--w); height: var(--h); overflow: hidden;
+    background: radial-gradient(110% 90% at 50% 40%, #fff 0%, var(--canvas) 55%, #FBE7D6 100%);
+    font-family: 'Inter Variable', 'Inter', -apple-system, 'Helvetica Neue', Arial, sans-serif;
+    color: var(--ink); letter-spacing: -0.03em; font-weight: 700;
+  }
+  .shot { position: absolute; inset: 0; visibility: hidden; }
+  .grid { display: grid; place-items: center; }
+  .tint { position: absolute; inset: -20%; background: radial-gradient(38% 34% at 50% 50%, rgba(242,106,27,.16), transparent 70%); filter: blur(40px); }
+  .center { position: relative; text-align: center; }
+  .h1 { font-size: 112px; line-height: 1.02; }
+  .h2 { font-size: 78px; line-height: 1.04; }
+  .sub { font-size: 36px; font-weight: 500; color: var(--ink-2); margin-top: 26px; letter-spacing: -0.012em; line-height: 1.3; }
+  .accent { color: var(--accent); }
+  .w, .c { display: inline-block; will-change: transform, filter; }
+
+  /* coins */
+  .coin { position: absolute; width: 120px; height: 120px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #FFE8A3 0%, #F9C23C 38%, #E09511 75%, #B86F08 100%);
+    box-shadow: inset 0 -8px 0 rgba(150,80,0,.35), inset 0 6px 0 rgba(255,255,255,.45), 0 18px 30px -8px rgba(160,80,0,.45);
+    display: grid; place-items: center; color: #B36A05; font-size: 58px; font-weight: 800; }
+  .coin::before { content: ''; position: absolute; inset: 14%; border-radius: 50%; border: 5px solid rgba(180,105,8,.45); }
+  .blurred { filter: blur(10px); opacity: .7; }
+
+  /* brand */
+  .lockup { display: flex; align-items: center; gap: 40px; }
+  .icon { width: 210px; height: 210px; border-radius: 52px; overflow: hidden; box-shadow: 0 30px 60px -12px rgba(217,72,15,.5); }
+  .icon img { width: 100%; height: 100%; display: block; }
+  .word { font-size: 190px; font-weight: 800; letter-spacing: -0.05em; }
+
+  /* phone + side text */
+  .side { position: absolute; left: 80px; top: 50%; width: 470px; transform: translateY(-50%); }
+  .side .h2 { font-size: 80px; }
+  .side .sub { font-size: 34px; }
+  .phoneRig { position: absolute; left: 598px; top: 118px; width: 392px; height: 850px; }
+  .phone { position: absolute; inset: 0; padding: 12px; border-radius: 62px; background: #16100C; box-shadow: var(--shadow), inset 0 0 0 2px #3a2c22; }
+  .screen { position: relative; width: 100%; height: 100%; border-radius: 50px; overflow: hidden; background: #fff; }
+  .screen img { position: absolute; left: 0; top: 0; width: 100%; display: block; }
+  .island { position: absolute; z-index: 3; left: 50%; top: 13px; width: 112px; height: 32px; margin-left: -56px; border-radius: 20px; background: #000; }
+
+  .card { position: absolute; border-radius: 40px; overflow: hidden; box-shadow: var(--shadow); background: #fff; }
+  .card img { display: block; width: 100%; }
+  .big { position: absolute; font-size: 120px; font-weight: 800; color: var(--accent); letter-spacing: -0.04em; }
+
+  .tap { position: absolute; width: 74px; height: 74px; margin: -37px 0 0 -37px; border-radius: 50%; background: rgba(242,106,27,.35); border: 4px solid rgba(255,255,255,.9); opacity: 0; z-index: 5; }
+
+  /* medals */
+  .medals { position: absolute; left: 0; right: 0; top: 520px; height: 300px; }
+  .medal { position: absolute; width: 180px; height: 180px; }
+  .medal svg { width: 100%; height: 100%; overflow: visible; }
+  .piggyCard { position: absolute; left: 50%; top: 600px; width: 340px; margin-left: -170px; padding: 26px 20px 22px; border-radius: 40px; background: #fff;
+    box-shadow: var(--shadow); text-align: center; font-size: 30px; }
+  .piggyCard small { display: block; font-size: 22px; font-weight: 500; color: var(--ink-2); letter-spacing: -0.01em; margin-top: 4px; }
+  .flame { position: absolute; }
+
+  /* dark */
+  .dark { background: radial-gradient(90% 80% at 50% 45%, #2A1A10 0%, var(--dark) 70%); color: #fff; }
+  .lines { position: relative; text-align: left; }
+  .lines div { font-size: 86px; line-height: 1.14; white-space: nowrap; }
+  .lines .ok { display: inline-block; width: 74px; height: 74px; border-radius: 50%; background: var(--accent); margin-right: 30px; vertical-align: -10px; position: relative; }
+  .lines .ok::after { content: ''; position: absolute; left: 22px; top: 13px; width: 20px; height: 36px; border: solid #fff; border-width: 0 9px 9px 0; transform: rotate(45deg); }
+
+  /* CTA */
+  .brand-bg { background: radial-gradient(90% 90% at 50% 40%, #FF8A3D 0%, var(--accent) 55%, var(--deep) 100%); }
+  .ctaTitle { font-size: 104px; color: #fff; text-align: center; line-height: 1.02; }
+  .ctaSub { font-size: 38px; color: var(--cream); font-weight: 600; text-align: center; margin: 22px 0 56px; letter-spacing: -0.01em; }
+  .pill { display: inline-flex; align-items: center; gap: 28px; height: 140px; padding: 0 20px 0 60px; border-radius: 999px;
+    background: #fff; color: var(--accent); font-size: 54px; white-space: nowrap; overflow: hidden; }
+  .pill .label { display: inline-block; }
+  .pill .dot { flex: none; width: 100px; height: 100px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 56px; }
+
+  .link { font-size: 50px; color: var(--accent); margin-top: 34px; letter-spacing: -0.02em; }
+  .tagline { font-size: 34px; color: var(--ink-2); font-weight: 600; margin-top: 18px; letter-spacing: -0.01em; }
+  .mk-swoosh { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; z-index: 20; pointer-events: none; }
+  .mk-swoosh path { fill: none; stroke: var(--accent); stroke-width: 1100; stroke-linecap: round; }
+
+  /* ---- portrait overrides ---- */
+  .h1 { font-size: 124px; }
+  .h2 { font-size: 92px; line-height: 1.04; }
+  .sub { font-size: 40px; }
+  .lift { margin-top: -180px; }
+  .lockup.stack { flex-direction: column; gap: 26px; }
+  .side { left: 80px; right: 80px; width: auto; top: 180px; transform: none; text-align: center; }
+  .side .h2 { font-size: 92px; }
+  .side .sub { font-size: 38px; margin-top: 22px; }
+  .phoneRig { left: 305px; top: 590px; width: 470px; height: 1020px; }
+  .phone { border-radius: 74px; padding: 14px; }
+  .screen { border-radius: 60px; }
+  .island { width: 134px; height: 38px; margin-left: -67px; top: 16px; }
+  .top { position: absolute; left: 60px; right: 60px; top: 190px; text-align: center; }
+  .medals { top: 600px; }
+  .piggyCard { top: 900px; width: 540px; margin-left: -270px; font-size: 42px; padding: 34px 24px 30px; border-radius: 52px; }
+  .piggyCard small { font-size: 30px; }
+  .lines div { font-size: 100px; line-height: 1.4; }
+  .lines .ok { width: 84px; height: 84px; margin-right: 34px; }
+  .lines .ok::after { left: 26px; top: 15px; width: 22px; height: 40px; }
+  .lines .gap { display: inline-block; width: 118px; }
+  .ctaTitle { font-size: 150px; }
+  .ctaSub { font-size: 40px; margin: 30px 0 70px; }
+  .pill { height: 160px; font-size: 62px; padding: 0 22px 0 70px; }
+  .pill .dot { width: 116px; height: 116px; font-size: 64px; }
+  .link { font-size: 62px; margin-top: 44px; }
+  .tagline { font-size: 40px; }
+  .mk-swoosh path { stroke-width: 1750; }
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <!-- 1. Hook -->
+  <section class="shot grid" id="s1">
+    <div class="tint"></div>
+    <div class="coin blurred" id="fc1" style="left:70px; top:250px; transform:scale(1.4)">₱</div>
+    <div class="coin blurred" id="fc2" style="left:850px; top:1380px; transform:scale(1.7)">₱</div>
+    <div class="coin blurred" id="fc3" style="left:860px; top:330px; transform:scale(.8)">₱</div>
+    <div class="center lift">
+      <div class="h1" id="hook">Where did<br>your <span class="accent">money</span><br>go?</div>
+      <div class="sub" id="hookSub">Again?</div>
+    </div>
+  </section>
+
+  <!-- 2. Brand -->
+  <section class="shot grid" id="s2">
+    <div class="tint"></div>
+    <div class="center lift" id="brand">
+      <div class="lockup stack">
+        <div style="position:relative; width:210px; height:210px">
+          <div class="coin" id="dropCoin" style="left:45px; top:45px">₱</div>
+          <div class="icon" id="brandIcon"><img src="icon.png" alt=""></div>
+        </div>
+        <span class="word" id="brandWord">Bitz</span>
+      </div>
+      <div class="sub" id="brandSub" style="font-size:48px">Fill your jar, bit by bit.</div>
+    </div>
+  </section>
+
+  <!-- 3. Home -->
+  <section class="shot" id="s3">
+    <div class="tint" style="left:20%"></div>
+    <div class="side">
+      <div class="h2" id="t3">Watch your<br>savings <span class="accent">grow.</span></div>
+      <div class="sub" id="t3s">Every peso drops into your jar as a coin.</div>
+    </div>
+    <div class="phoneRig" id="rig3"><div class="phone"><div class="screen"><div class="island"></div><img src="assets/home.png" alt=""></div></div></div>
+    <div class="coin" id="c3a" style="left:490px; top:-140px; width:84px; height:84px; font-size:40px">₱</div>
+    <div class="coin" id="c3b" style="left:575px; top:-140px; width:72px; height:72px; font-size:34px">₱</div>
+  </section>
+
+  <!-- 4. Record -->
+  <section class="shot" id="s4">
+    <div class="tint" style="left:20%"></div>
+    <div class="side">
+      <div class="h2" id="t4">Log spending<br>in a few <span class="accent">taps.</span></div>
+      <div class="sub" id="t4s">Amount, what it was for, done.</div>
+    </div>
+    <div class="phoneRig" id="rig4"><div class="phone"><div class="screen" style="background:#FBEFE5"><div class="island"></div><img src="assets/record.png" alt="" style="top:72px"></div></div></div>
+    <div class="tap" id="tap1"></div><div class="tap" id="tap2"></div><div class="tap" id="tap3"></div>
+  </section>
+
+  <!-- 5. Safe to spend -->
+  <section class="shot" id="s5">
+    <div class="tint"></div>
+    <div class="top">
+      <div class="h2" id="t5">Know what's <span class="accent">safe</span><br>to spend.</div>
+    </div>
+    <div class="card" id="safeCard" style="left:100px; top:560px; width:880px"><img src="assets/safe.png" alt=""></div>
+  </section>
+
+  <!-- 6. Plans -->
+  <section class="shot" id="s6">
+    <div class="tint"></div>
+    <div class="top">
+      <div class="h2" id="t6">Plan your loans<br><span class="accent">and</span> goals.</div>
+    </div>
+    <div class="card" id="planCard" style="left:50px; top:520px; width:820px"><img src="assets/plan.png" alt=""></div>
+    <div class="card" id="goalCard" style="left:230px; top:1050px; width:800px"><img src="assets/goals.png" alt=""></div>
+  </section>
+
+  <!-- 7. Streak + ranks -->
+  <section class="shot" id="s7">
+    <div class="tint"></div>
+    <div class="top">
+      <div class="h2" id="t7">Keep a streak.<br>Climb <span class="accent">10 ranks.</span></div>
+      <div class="sub" id="t7s">Every medal unlocks a new coin or jar.</div>
+    </div>
+    <div class="medals" id="medals"></div>
+    <div class="piggyCard" id="piggy">
+      <svg viewBox="0 0 200 150" width="380" height="285" style="display:block;margin:0 auto 6px">
+        <defs><linearGradient id="pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#F7C4D3"/></linearGradient></defs>
+        <g stroke="#C2849A" stroke-width="3.5" fill="url(#pg)">
+          <rect x="44" y="104" width="20" height="36" rx="8"/><rect x="128" y="104" width="20" height="36" rx="8"/>
+          <path d="M112 38 Q118 14 138 16 Q136 30 138 44 Z"/>
+          <rect x="22" y="34" width="160" height="88" rx="44"/>
+          <ellipse cx="180" cy="74" rx="14" ry="17"/>
+        </g>
+        <ellipse cx="176" cy="72" rx="2.6" ry="4" fill="#C2849A"/><ellipse cx="185" cy="72" rx="2.6" ry="4" fill="#C2849A"/>
+        <circle cx="152" cy="58" r="5" fill="#5A3442"/><rect x="84" y="30" width="34" height="7" rx="3.5" fill="#C2849A"/>
+        <path d="M24 70 C10 64 6 80 16 82 C24 84 22 72 14 74" stroke="#C2849A" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+        <g fill="#F9C23C" stroke="#C98A10" stroke-width="2"><circle cx="70" cy="98" r="11"/><circle cx="94" cy="102" r="11"/><circle cx="118" cy="98" r="11"/><circle cx="84" cy="82" r="11"/><circle cx="108" cy="84" r="11"/></g>
+        <path d="M30 50 Q40 38 56 36" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" opacity=".9"/>
+      </svg>
+      Glass piggy bank<small>Rank X reward</small>
+    </div>
+  </section>
+
+  <!-- 8. Dark: privacy -->
+  <section class="shot grid dark" id="s8">
+    <div class="lines lift">
+      <div id="l1"><span class="ok"></span>No ads.</div>
+      <div id="l2"><span class="ok"></span>No sign-up.</div>
+      <div id="l3"><span class="ok"></span>Stays on<br><span class="gap"></span><span class="accent">your phone.</span></div>
+    </div>
+  </section>
+
+  <!-- 9. CTA -->
+  <section class="shot grid brand-bg" id="s9">
+    <div class="center lift">
+      <div class="ctaTitle" id="ctaT">Try Bitz<br>free.</div>
+      <div class="ctaSub" id="ctaS">For Android 8.0 and up · about 14 MB</div>
+      <div class="pill" id="pill"><span class="label">Download now</span><span class="dot">→</span></div>
+    </div>
+  </section>
+
+  <!-- 10. End -->
+  <section class="shot grid" id="s10">
+    <div class="tint"></div>
+    <div class="center lift" id="endBox">
+      <div class="lockup stack" style="justify-content:center; align-items:center">
+        <div class="icon" id="endIcon" style="width:240px;height:240px;border-radius:58px"><img src="icon.png" alt=""></div>
+        <span class="word" id="endWord" style="font-size:170px">Bitz</span>
+      </div>
+      <div class="link" id="endLink">is.gd/Uw3Kqq</div>
+      <div class="tagline" id="endTag">Fill your jar, bit by bit.</div>
+    </div>
+  </section>
+
+  <svg class="mk-swoosh" id="swoosh" viewBox="0 0 1080 1920" preserveAspectRatio="none"><path d="M-1500 2100 C 100 1650, 700 500, 2600 -200"/></svg>
+</div>
+
+<script>
+// ---------- medals (same design as the app: hexagon plate, wings and crest grow with the rank) ----------
+const TIERS = [
+  ['#FF9C7A', '#E2603F', '#9E3322', '#C04630', '#FFD9CB'],
+  ['#DCD6FF', '#A897F5', '#6150C4', '#7C69E2', '#F1EEFF'],
+  ['#FFE58A', '#F8B52A', '#BD720A', '#E88F14', '#FFF1C2'],
+];
+const NUMS = ['I','II','III','IV','V','VI','VII','VIII','IX','X'];
+const ORN = [[0,0,0],[1,0,0],[1,1,0],[1,0,0],[1,1,0],[2,1,0],[1,0,0],[1,1,0],[2,1,0],[3,0,1]];
+function hex(cx, cy, r) { let p = ''; for (let k = 0; k < 6; k++) { const a = (-90 + 60 * k) * Math.PI / 180; p += (k ? 'L' : 'M') + (cx + r * Math.cos(a)).toFixed(1) + ' ' + (cy + r * Math.sin(a)).toFixed(1); } return p + 'Z'; }
+function medalSVG(i) {
+  const [light, face, edge, inner, text] = TIERS[i < 3 ? 0 : i < 6 ? 1 : 2];
+  const [wings, crest, crown] = ORN[i];
+  const s = 200, cx = 100, cy = 108, r = 60;
+  let g = `<defs><linearGradient id="f${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${light}"/><stop offset="1" stop-color="${face}"/></linearGradient>
+    <linearGradient id="n${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${inner}"/><stop offset="1" stop-color="${face}"/></linearGradient></defs>`;
+  if (i >= 6) g += `<circle cx="${cx}" cy="${cy}" r="98" fill="${face}" opacity=".22" filter="blur(8px)"/>`;
+  if (wings) for (const side of [-1, 1]) for (let k = 0; k <= wings; k++) {
+    const len = s * (0.2 + 0.045 * wings) * (1 - k * 0.16), th = s * (0.085 + 0.01 * wings);
+    const x = cx + side * (r * 0.78 + len * 0.42), y = cy - 12 + k * th * 0.9;
+    const rot = side * (-28 + k * 18);
+    g += `<g transform="rotate(${rot} ${x} ${y})"><ellipse cx="${x}" cy="${y + 2.4}" rx="${len / 2}" ry="${th / 2}" fill="${edge}"/><ellipse cx="${x}" cy="${y}" rx="${len / 2}" ry="${th / 2}" fill="url(#f${i})"/></g>`;
+  }
+  if (crest || crown) {
+    const top = cy - r, w = crown ? 72 : 48, h = crown ? 40 : 24;
+    const d = `M${cx - w / 2} ${top + h * .6}L${cx - w / 2} ${top - h * .55}L${cx - w / 4} ${top - h * .05}L${cx} ${top - h}L${cx + w / 4} ${top - h * .05}L${cx + w / 2} ${top - h * .55}L${cx + w / 2} ${top + h * .6}Z`;
+    g += `<path d="${d}" fill="${edge}" transform="translate(0 2)"/><path d="${d}" fill="url(#f${i})"/>`;
+    if (crown) for (const fx of [-.5, 0, .5]) g += `<circle cx="${cx + fx * w}" cy="${fx === 0 ? top - h : top - h * .55}" r="5" fill="${light}"/>`;
+  }
+  g += `<path d="${hex(cx, cy + 5, r)}" fill="${edge}"/><path d="${hex(cx, cy, r)}" fill="url(#f${i})"/>
+    <path d="${hex(cx, cy, r * .74)}" fill="${edge}" opacity=".55"/><path d="${hex(cx, cy + 1.6, r * .68)}" fill="url(#n${i})"/>
+    <path d="${hex(cx, cy, r * .96)}" fill="none" stroke="#fff" stroke-opacity=".25" stroke-width="2.4"/>
+    <text x="${cx}" y="${cy + (NUMS[i].length > 2 ? 11 : 13)}" text-anchor="middle" font-family="Inter Variable, Inter, sans-serif" font-weight="900"
+      font-size="${NUMS[i].length > 2 ? 30 : 38}" fill="${text}" style="paint-order:stroke" stroke="${edge}" stroke-width="2">${NUMS[i]}</text>`;
+  return `<svg viewBox="0 0 200 200">${g}</svg>`;
+}
+const box = document.getElementById('medals');
+[0, 3, 6, 9].forEach((m, k) => {
+  const el = document.createElement('div');
+  el.className = 'medal'; el.id = 'md' + k;
+  const size = [190, 220, 255, 310][k];
+  Object.assign(el.style, { width: size + 'px', height: size + 'px', left: [140, 375, 640, 880][k] - size / 2 + 'px', top: 150 - size / 2 + 'px' });
+  el.innerHTML = medalSVG(m);
+  box.appendChild(el);
+});
+
+// ---------- timeline ----------
+const tl = gsap.timeline({ defaults: { ease: MK.EASE.out } });
+const ACC = '#F26A1B';
+
+// 1. Hook (0 – 2.3)
+MK.cut(tl, '#s1', 0);
+tl.add(MK.wordsIn('#hook', { tint: ACC, stagger: 0.12 }), 0.08);
+tl.add(MK.wordsIn('#hookSub', { from: 'below', blur: 8 }), 1.0);
+tl.add(MK.drift('#s1 .center', { duration: 2.3 }), 0);
+tl.to('#fc1', { y: 40, rotation: 20, duration: 2.3, ease: 'none' }, 0);
+tl.to('#fc2', { y: -50, rotation: -25, duration: 2.3, ease: 'none' }, 0);
+tl.to('#fc3', { y: 60, rotation: 30, duration: 2.3, ease: 'none' }, 0);
+tl.add(MK.zoomThrough('#s1 .center', { scale: 2.6 }), 1.85);
+
+// 2. Brand (2.3 – 4.7)
+MK.cut(tl, '#s2', 2.3);
+tl.set('#brandIcon', { scale: 0, opacity: 0 }, 2.3);
+tl.fromTo('#dropCoin', { y: -700, rotation: -40 }, { y: 0, rotation: 0, duration: 0.5, ease: 'power2.in' }, 2.3);
+tl.to('#dropCoin', { scaleY: 0.8, scaleX: 1.15, duration: 0.07, ease: 'power2.out' }, 2.8);
+tl.to('#dropCoin', { scale: 0, opacity: 0, duration: 0.22, ease: MK.EASE.in }, 2.87);
+tl.to('#brandIcon', { scale: 1, opacity: 1, duration: 0.6, ease: MK.EASE.pop }, 2.9);
+tl.add(MK.typeIn('#brandWord', { style: 'pop', cps: 14 }), 3.05);
+tl.add(MK.wordsIn('#brandSub', { from: 'below', blur: 8, stagger: 0.09 }), 3.5);
+tl.add(MK.drift('#brand', { scale: 1.04, duration: 2.4 }), 2.3);
+tl.add(MK.swoosh('#swoosh', { inDur: 0.4, hold: 0.12, outDur: 0.4 }), 4.35);
+
+// 3. Home phone (4.75 – 7.3)
+MK.cut(tl, '#s3', 4.75);
+tl.fromTo('#rig3', { y: 1300, rotation: 14 }, { y: 0, rotation: 5, duration: 0.9, ease: MK.EASE.out }, 4.8);
+tl.add(MK.wordsIn('#t3', { stagger: 0.1 }), 5.0);
+tl.add(MK.wordsIn('#t3s', { from: 'below', blur: 8, stagger: 0.06 }), 5.6);
+tl.fromTo('#c3a', { y: 0 }, { y: 880, rotation: 220, duration: 0.55, ease: 'power2.in' }, 5.9);
+tl.fromTo('#c3b', { y: 0 }, { y: 910, rotation: -180, duration: 0.55, ease: 'power2.in' }, 6.15);
+tl.to(['#c3a', '#c3b'], { opacity: 0, duration: 0.1 }, 6.72);
+tl.to('#rig3', { rotation: 3, y: -10, duration: 1.6, ease: 'none' }, 5.7);
+tl.add(MK.wordsOut('#t3'), 6.95);
+tl.to('#t3s', { opacity: 0, filter: 'blur(8px)', duration: 0.3, ease: MK.EASE.in }, 6.95);
+tl.to('#rig3', { y: -1700, rotation: -6, duration: 0.45, ease: MK.EASE.in }, 6.95);
+
+// 4. Record (7.35 – 9.9)
+MK.cut(tl, '#s4', 7.35);
+tl.fromTo('#rig4', { y: 1500, rotation: -8 }, { y: 0, rotation: -4, duration: 0.8, ease: MK.EASE.out }, 7.35);
+tl.add(MK.wordsIn('#t4', { stagger: 0.1 }), 7.5);
+tl.add(MK.wordsIn('#t4s', { from: 'below', blur: 8, stagger: 0.07 }), 8.1);
+// taps on the keypad (positions in stage px)
+[['#tap1', 442, 1100, 8.4], ['#tap2', 673, 1184, 8.75], ['#tap3', 571, 1436, 9.15]].forEach(([id, x, y, at]) => {
+  tl.set(id, { left: x, top: y }, at);
+  tl.fromTo(id, { scale: 0.4, opacity: 0.9 }, { scale: 1.5, opacity: 0, duration: 0.45, ease: 'power2.out', immediateRender: false }, at);
+});
+tl.to('#rig4', { scale: 0.97, duration: 0.08, yoyo: true, repeat: 1, ease: 'power1.inOut' }, 9.15);
+tl.add(MK.zoomThrough('#s4 .side', { scale: 2.2 }), 9.5);
+tl.to('#rig4', { x: 1000, rotation: 10, duration: 0.45, ease: MK.EASE.in }, 9.5);
+
+// 5. Safe to spend (9.95 – 12.35)
+MK.cut(tl, '#s5', 9.95);
+tl.add(MK.wordsIn('#t5', { stagger: 0.1 }), 10.0);
+tl.add(MK.popIn('#safeCard', { y: 300, rotation: -8 }), 10.3);
+tl.add(MK.drift('#safeCard', { scale: 1.05, duration: 1.8 }), 10.9);
+tl.add(MK.wordsOut('#t5'), 11.95);
+tl.to('#safeCard', { y: -1500, rotation: 6, duration: 0.4, ease: MK.EASE.in }, 11.95);
+
+// 6. Plans (12.4 – 14.8)
+MK.cut(tl, '#s6', 12.4);
+tl.add(MK.wordsIn('#t6', { stagger: 0.1 }), 12.45);
+tl.add(MK.popIn('#planCard', { y: 300, rotation: -9 }), 12.75);
+tl.add(MK.popIn('#goalCard', { y: 300, rotation: 8 }), 13.05);
+tl.to('#planCard', { y: -14, duration: 1.6, ease: 'none' }, 13.4);
+tl.to('#goalCard', { y: 14, duration: 1.4, ease: 'none' }, 13.6);
+tl.add(MK.zoomThrough('#s6', { scale: 2.4 }), 14.45);
+
+// 7. Streak + ranks (14.9 – 17.7)
+MK.cut(tl, '#s7', 14.9);
+tl.set('#piggy', { opacity: 0 }, 14.9);
+tl.add(MK.wordsIn('#t7', { stagger: 0.1 }), 14.95);
+tl.add(MK.wordsIn('#t7s', { from: 'below', blur: 8, stagger: 0.06 }), 15.55);
+['#md0', '#md1', '#md2', '#md3'].forEach((id, k) => tl.add(MK.popIn(id, { y: 220, rotation: -14, scale: 0.5 }), 15.3 + k * 0.17));
+tl.to('#medals', { y: -60, scale: 0.92, opacity: 0.25, filter: 'blur(6px)', duration: 0.5, ease: MK.EASE.inOut }, 16.45);
+tl.add(MK.popIn('#piggy', { y: 260, rotation: 6, scale: 0.6 }), 16.55);
+tl.add(MK.drift('#piggy', { scale: 1.05, duration: 1.1 }), 17.0);
+
+// 8. Dark (17.75 – 19.85) — hard cut on the beat
+MK.cut(tl, '#s8', 17.75);
+['#l1', '#l2', '#l3'].forEach((id, k) => {
+  tl.fromTo(id, { opacity: 0, x: -60, filter: 'blur(10px)' }, { opacity: 1, x: 0, filter: 'blur(0px)', duration: 0.5, ease: MK.EASE.out }, 17.85 + k * 0.42);
+  tl.fromTo(id + ' .ok', { scale: 0 }, { scale: 1, duration: 0.4, ease: MK.EASE.pop }, 17.95 + k * 0.42);
+});
+tl.add(MK.drift('#s8 .lines', { scale: 1.04, duration: 2 }), 17.85);
+
+// 9. CTA (19.9 – 22.4)
+MK.cut(tl, '#s9', 19.9);
+tl.add(MK.wordsIn('#ctaT', { stagger: 0.1 }), 19.95);
+tl.add(MK.wordsIn('#ctaS', { from: 'below', blur: 8, stagger: 0.05 }), 20.4);
+tl.add(MK.popIn('#pill', { y: 160, rotation: 0, scale: 0.8 }), 20.6);
+tl.add(MK.pillToWipe('#pill'), 21.55); // frame turns white at ~22.4
+
+// 10. End (22.45 – 25.2)
+MK.cut(tl, '#s10', 22.45);
+tl.fromTo('#endIcon', { scale: 0, rotation: -20 }, { scale: 1, rotation: 0, duration: 0.6, ease: MK.EASE.pop }, 22.5);
+tl.add(MK.typeIn('#endWord', { style: 'pop', cps: 14 }), 22.65);
+tl.add(MK.wordsIn('#endLink', { from: 'below', blur: 8 }), 23.1);
+tl.add(MK.wordsIn('#endTag', { from: 'below', blur: 8, stagger: 0.07 }), 23.4);
+tl.add(MK.drift('#endBox', { scale: 1.03, duration: 2.7 }), 22.5);
+tl.to({}, { duration: 0.1 }, 25.1);
+
+MK.mount(tl);
+</script>
+</body>
+</html>

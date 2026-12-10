@@ -145,14 +145,15 @@ fun StreakBadge(data: AppData, modifier: Modifier = Modifier) {
         Row(
             Modifier.height(44.dp).pressable(scaleTo = 0.9f) { ui.go(Route.Streak) }.lift(CircleShape, 6.dp).clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceContainer).padding(start = 10.dp, end = 16.dp)
-                .semantics(mergeDescendants = true) { contentDescription = "$cur-day streak. Open your streak." },
+                .semantics(mergeDescendants = true) { contentDescription = "$cur-day streak, ${Ranks.medals[Ranks.rank(data)].name}. Open your streak and rank." },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Same height and padding as the Ask Bitzy pill next to it; the flame sits on the text's centre line.
             StreakFlame(cur, Modifier.size(26.dp), lit = done || cur == 0)
             Text("$cur", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 6.dp))
+            MedalArt(Ranks.rank(data), Modifier.padding(start = 8.dp).size(30.dp))
         }
-        if (needsYou) Box(Modifier.align(Alignment.TopEnd).size(12.dp).clip(CircleShape).background(MaterialTheme.colorScheme.background).padding(2.dp)
+        if (needsYou || data.settings.rankSeen in 0 until Ranks.rank(data)) Box(Modifier.align(Alignment.TopEnd).size(12.dp).clip(CircleShape).background(MaterialTheme.colorScheme.background).padding(2.dp)
             .clip(CircleShape).background(extra.warn))
     }
 }
@@ -188,8 +189,14 @@ fun StreakScreen(data: AppData) {
                 Text("day streak", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Palette.Orange)
                 Spacer(Modifier.height(26.dp))
                 WeekRow(remember(data) { data.streakWeek(now) })
+                Spacer(Modifier.height(14.dp))
+                TodayPoints(data, now)
             }
         }
+        // Streak, points, medal, rewards: one path. Each kept day earns points, points climb the medals,
+        // and every medal unlocks a coin or a jar.
+        item { RankCard(data, Modifier.padding(top = 22.dp)) }
+        item { RewardsStrip(data, Modifier.padding(top = 14.dp)) }
         item { Spacer(Modifier.height(8.dp)) }
         months.forEach { m ->
             item(key = m.toString()) { MonthArchive(m, days, now, data.settings.currency) { d -> feel.select(); ui.sheet(Sheet.Day(d)) } }
@@ -198,7 +205,7 @@ fun StreakScreen(data: AppData) {
             Text("Tap a day to see its receipt: what you spent, saved and paid, and that week's cart.",
                 style = MaterialTheme.typography.bodySmall, color = extra.muted, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 18.dp))
-            GhostButton("Coins you've earned", Modifier.fillMaxWidth().padding(top = 14.dp)) { ui.go(Route.Coins) }
+            GhostButton("Your coins and jars", Modifier.fillMaxWidth().padding(top = 14.dp)) { ui.go(Route.Coins) }
         }
     }
 }

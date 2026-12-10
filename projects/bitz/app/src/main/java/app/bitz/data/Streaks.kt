@@ -2,9 +2,6 @@ package app.bitz.data
 
 import kotlin.math.max
 
-/** A coin design you earn by keeping a streak going. */
-data class CoinReward(val id: String, val days: Int, val blurb: String)
-
 /**
  * Day streak: days in a row with something in Bitz (adding funds, taking some out, saving to a
  * goal, or a "nothing spent today" check-in). Today counts once you do something; until then the
@@ -38,16 +35,6 @@ object Streaks {
     fun stage(days: Int): MoneyStage? = stages.lastOrNull { it.days <= days }
     /** The next stage to grow into, or null after the bundle. */
     fun nextStage(days: Int): MoneyStage? = stages.firstOrNull { it.days > days }
-
-    val rewards = listOf(
-        CoinReward("star", 3, "3 days in a row"),
-        CoinReward("heart", 7, "A full week"),
-        CoinReward("moon", 14, "Two weeks strong"),
-        CoinReward("leaf", 21, "Three weeks: it's a habit now"),
-        CoinReward("sun", 30, "A whole month"),
-        CoinReward("crown", 60, "Two months"),
-        CoinReward("bitz", 100, "100 days. Legend."),
-    )
 
     /**
      * Streak days. Since 1.13.2 a day is recorded by itself once that day's goal is met ([goalMet]):
@@ -157,12 +144,10 @@ object Streaks {
     }
 
     /** The next design to earn, or null when all are unlocked. */
-    fun next(d: AppData): CoinReward? = rewards.firstOrNull { it.id !in d.settings.unlocked }
 
     /**
      * After every change: records today as a streak day once today's goal is met (and takes it back if
-     * it no longer is, e.g. a save was reversed); updates best streak and unlocks. Newly earned designs
-     * go straight into the jar and wait to be celebrated.
+     * it no longer is, e.g. a save was reversed) and updates the best streak. Rewards come from ranks ([Ranks]).
      */
     fun apply(d0: AppData, now: Long = today()): AppData {
         var d = d0
@@ -175,13 +160,6 @@ object Streaks {
         if (checkIns != s0.checkIns || since != s0.streakRuleSince) d = d.copy(settings = s0.copy(checkIns = checkIns, streakRuleSince = since))
         val cur = current(d, now)
         val best = max(d.settings.bestStreak, cur)
-        val earned = rewards.filter { it.days <= best && it.id !in d.settings.unlocked }.map { it.id }
-        if (best == d.settings.bestStreak && earned.isEmpty()) return d
-        return d.copy(settings = d.settings.copy(
-            bestStreak = best,
-            unlocked = d.settings.unlocked + earned,
-            designsOn = d.settings.designsOn + earned,
-            freshUnlocks = d.settings.freshUnlocks + earned,
-        ))
+        return if (best == d.settings.bestStreak) d else d.copy(settings = d.settings.copy(bestStreak = best))
     }
 }

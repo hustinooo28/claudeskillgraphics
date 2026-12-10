@@ -2,10 +2,10 @@ package app.bitz.data
 
 import kotlinx.serialization.Serializable
 
-/** What a jar looks like: the classic jar or one of five bottles. Every shape holds coins the same way. */
+/** What a jar looks like: the classic jar, five bottles, or the glass piggy bank. Every shape holds coins the same way. */
 @Serializable
 enum class JarShape(val label: String) {
-    JAR("Jar"), BOTTLE("Soda"), MILK("Milk"), FLASK("Flask"), TALL("Tall"), SQUARE("Square");
+    JAR("Jar"), BOTTLE("Soda"), MILK("Milk"), FLASK("Flask"), TALL("Tall"), SQUARE("Square"), PIGGY("Piggy");
     val isBottle get() = this != JAR
 }
 

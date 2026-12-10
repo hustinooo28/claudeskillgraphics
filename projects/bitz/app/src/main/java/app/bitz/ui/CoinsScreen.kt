@@ -90,17 +90,17 @@ fun CoinsScreen(data: AppData) {
         }
         item {
             SectionHeader("Your coins")
-            Text("Keep your streak going to earn new coins. Tap one you've earned to put it in your jar or take it out.",
+            Text("Climb the ranks to earn new coins. Tap one you've earned to put it in your jar or take it out.",
                 style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(bottom = 10.dp))
             val symbol = s.currency.trim().take(1).ifBlank { "₱" }
-            val tiles = listOf(Triple("gold", 0, "Classic")) + Streaks.rewards.map { Triple(it.id, it.days, CoinArt.design(it.id).name) }
+            val tiles = listOf(Triple("gold", 0, "Classic")) + Ranks.coinOrder.map { Triple(it, Ranks.medalForCoin(it) ?: 0, CoinArt.design(it).name) }
             tiles.chunked(4).forEach { row ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    row.forEach { (id, days, name) ->
+                    row.forEach { (id, medal, name) ->
                         val earned = id == "gold" || id in s.unlocked
                         val on = if (id == "gold") s.defaultCoin else id in s.designsOn
-                        DesignTile(CoinFace.Design(id, symbol), name, earned, on, days, Modifier.weight(1f)) {
-                            if (!earned) { feel.error(); ui.toast("Keep a $days-day streak to earn the ${name.lowercase()}."); return@DesignTile }
+                        DesignTile(CoinFace.Design(id, symbol), name, earned, on, Ranks.medals[medal].name, Modifier.weight(1f)) {
+                            if (!earned) { feel.error(); ui.toast("Reach ${Ranks.medals[medal].name} to earn the ${name.lowercase()}."); return@DesignTile }
                             feel.select()
                             if (id == "gold") Repo.settings { it.copy(defaultCoin = !on) } else Repo.setDesign(id, !on)
                             if (!on) JarSims.get(PREVIEW).drop(2)
@@ -163,7 +163,7 @@ private fun CoinThumb(face: CoinFace, size: androidx.compose.ui.unit.Dp = 56.dp)
 }
 
 @Composable
-private fun DesignTile(face: CoinFace, name: String, earned: Boolean, on: Boolean, days: Int, modifier: Modifier, onClick: () -> Unit) {
+private fun DesignTile(face: CoinFace, name: String, earned: Boolean, on: Boolean, needs: String, modifier: Modifier, onClick: () -> Unit) {
     Column(
         modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
             .background(if (on && earned) extra.tint else MaterialTheme.colorScheme.surface)
@@ -180,7 +180,7 @@ private fun DesignTile(face: CoinFace, name: String, earned: Boolean, on: Boolea
         }
         Text(name, style = MaterialTheme.typography.labelMedium, maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-        Text(if (!earned) "$days days" else if (on) "In jar" else "Off", style = MaterialTheme.typography.labelSmall,
+        Text(if (!earned) needs else if (on) "In jar" else "Off", style = MaterialTheme.typography.labelSmall,
             color = if (on && earned) MaterialTheme.colorScheme.primary else extra.muted)
     }
 }

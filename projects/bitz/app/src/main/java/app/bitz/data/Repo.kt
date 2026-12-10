@@ -39,7 +39,7 @@ object Repo {
                 }
             }.getOrNull()
             _data.value = (text?.let { runCatching { json.decodeFromString(AppData.serializer(), it) }.getOrNull() }
-                ?.let(::migrate)?.let(::applyRetention) ?: AppData()).withLedger()
+                ?.let(::migrate)?.let(::applyRetention)?.let(Setup::apply)?.let { Ranks.apply(it) } ?: AppData()).withLedger()
             loaded = true
             if (legacy.exists()) { save(_data.value); legacy.delete() }
         }
@@ -50,7 +50,7 @@ object Repo {
 
     /** Everyday changes: shown right away, saved in the background (always the latest state). */
     fun update(block: (AppData) -> AppData) {
-        synchronized(this) { _data.value = Streaks.apply(block(_data.value).withLedger()) }
+        synchronized(this) { _data.value = Ranks.apply(Setup.apply(Streaks.apply(block(_data.value).withLedger()))) }
         io.launch { synchronized(this@Repo) { runCatching { persist(_data.value) } } }
         appCtx?.let { app.bitz.widget.Widgets.refresh(it) }
     }
@@ -82,7 +82,7 @@ object Repo {
         synchronized(this) {
             val (changed, r) = block(_data.value)
             if (changed == null) return r
-            val next = Streaks.apply(changed.withLedger())
+            val next = Ranks.apply(Setup.apply(Streaks.apply(changed.withLedger())))
             persist(next)   // throws → nothing below runs, the old state stays
             _data.value = next
             result = r

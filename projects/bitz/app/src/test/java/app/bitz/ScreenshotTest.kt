@@ -71,7 +71,8 @@ class ScreenshotTest {
             CartItem(id = "c5", name = "Plushie", emoji = "🧸", epochDay = t),
             CartItem(id = "old", name = "Cap", emoji = "🧢", price = 450.0, epochDay = weekStartOf(t) - 3),
         ),
-        settings = Settings(onboarded = true, tutorialSeen = true, tipsSeen = true, bestStreak = 9, checkIns = (1L..4L).map { t - it }, unlocked = listOf("star", "heart"), designsOn = listOf("star", "heart")),
+        settings = Settings(onboarded = true, tutorialSeen = true, tipsSeen = true, bestStreak = 9, checkIns = (1L..4L).map { t - it }, unlocked = listOf("star", "heart"), designsOn = listOf("star", "heart"),
+            points = mapOf("setup" to 50, "m:3" to 20, "m:7" to 50, "d:$t" to 10, "s:$t" to 5) + (1..40).associate { "d:${t - it}" to 10 }, rank = 3, rankSeen = 3),
     )
 
     private val ui = Ui(go = {}, back = {}, sheet = {}, toast = {})
@@ -347,13 +348,38 @@ class ScreenshotTest {
     @Test fun newJar() = shot("45c-new-jar") { HomeScreen(withJars, stagePage = 4) }
     @Test fun manageJar() = shot("45d-other-jar-records") { app.bitz.data.Repo.setForPreview(withJars); col { ManageJarForm(Sheet.ManageJar("council"), withJars) } }
     @Test fun jarMoney() = shot("45e-other-jar-add") { app.bitz.data.Repo.setForPreview(withJars); col { JarMoneyForm(Sheet.JarMoney("council", TxnType.IN), withJars) } }
+    @Test fun ranks() = shot("46-ranks") { col { app.bitz.ui.RanksSheet(sample) } }
+    @Test fun medals() = shot("46b-medals", dark = true) {
+        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(12.dp)) {
+            (0..9).chunked(5).forEach { row ->
+                androidx.compose.foundation.layout.Row { row.forEach { app.bitz.ui.MedalArt(it, androidx.compose.ui.Modifier.size(74.dp)) } }
+            }
+            androidx.compose.foundation.layout.Row { (0..4).forEach { app.bitz.ui.MedalArt(it * 2 + 1, androidx.compose.ui.Modifier.size(74.dp), locked = true) } }
+        }
+    }
+    @Test fun newRank() = shot("46c-new-rank") {
+        val d = sample.copy(settings = sample.settings.copy(rankSeen = 2))
+        androidx.compose.foundation.layout.Box { StreakScreen(d); app.bitz.ui.RankCelebration(d) }
+    }
+    @Test fun piggy() = shot("44c-piggy-bank") {
+        androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.padding(16.dp)) {
+            app.bitz.ui.CoinJar("piggy", 0.6f, LidStyle.ORANGE, app.bitz.ui.rememberCoinFaces(sample.settings),
+                androidx.compose.ui.Modifier.size(200.dp, 250.dp), coinsAcross = 7f, shape = app.bitz.data.JarShape.PIGGY)
+            app.bitz.ui.CoinJar("piggy-empty", 0.15f, LidStyle.ORANGE, app.bitz.ui.rememberCoinFaces(sample.settings),
+                androidx.compose.ui.Modifier.size(120.dp, 150.dp), coinsAcross = 7f, shape = app.bitz.data.JarShape.PIGGY)
+        }
+    }
     @Test fun jarShapes() = shapes("44-jar-shapes", false)
     @Test fun jarShapesDark() = shapes("44b-jar-shapes-dark", true)
     private fun shapes(name: String, dark: Boolean) = shot(name, dark) {
-        androidx.compose.foundation.layout.Row(androidx.compose.ui.Modifier.padding(8.dp)) {
-            app.bitz.data.JarShape.values().forEachIndexed { i, s -> val l = LidStyle.values()[i % LidStyle.values().size]
-                app.bitz.ui.CoinJar("shape-$i-$dark", 0.55f, l, app.bitz.ui.rememberCoinFaces(sample.settings),
-                    androidx.compose.ui.Modifier.size(64.dp, 89.dp).padding(2.dp), coinsAcross = 4.5f, shape = s)
+        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(8.dp)) {
+            app.bitz.data.JarShape.values().toList().withIndex().chunked(4).forEach { row ->
+                androidx.compose.foundation.layout.Row {
+                    row.forEach { (i, s) -> val l = LidStyle.values()[i % LidStyle.values().size]
+                        app.bitz.ui.CoinJar("shape-$i-$dark", 0.55f, l, app.bitz.ui.rememberCoinFaces(sample.settings),
+                            androidx.compose.ui.Modifier.size(88.dp, 120.dp).padding(3.dp), coinsAcross = 5f, shape = s)
+                    }
+                }
             }
         }
     }

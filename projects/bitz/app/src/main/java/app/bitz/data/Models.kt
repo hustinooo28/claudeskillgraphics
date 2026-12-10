@@ -262,7 +262,7 @@ data class Settings(
     val checkIns: List<Long> = emptyList(),
     /** Longest day streak ever: unlocks stay unlocked even if a streak breaks. */
     val bestStreak: Int = 0,
-    /** Coin designs earned with streaks (see [Streaks.rewards]). */
+    /** Coin designs earned (see [Ranks.rewards]). */
     val unlocked: List<String> = emptyList(),
     /** Earned designs that are in the jar. */
     val designsOn: List<String> = emptyList(),
@@ -272,6 +272,16 @@ data class Settings(
     val guideHidden: Boolean = false,
     /** Said "I have no loans" in the checklist. */
     val noLoans: Boolean = false,
+    /** "Get started" steps done at least once ([Setup]): they stay done even if undone later. */
+    val guideDone: List<String> = emptyList(),
+    /** Points earned, by what earned them ([Ranks]): each thing counts once. */
+    val points: Map<String, Int> = emptyMap(),
+    /** Best medal reached (index into [Ranks.medals]); never goes down. */
+    val rank: Int = 0,
+    /** The medal last celebrated; -1 until ranks are first worked out. */
+    val rankSeen: Int = -1,
+    /** Jar looks ([JarShape] names) in use before ranks came in: they stay unlocked. */
+    val keptShapes: List<String> = emptyList(),
     /** Bitzy's heads-ups (budget at 80 %, may run short before payday…) as notifications. */
     val alertsOn: Boolean = true,
     /** Bitzy's on-device AI: the id of the model the user chose to download ([app.bitz.assistant.AiModels]), or null (off). */

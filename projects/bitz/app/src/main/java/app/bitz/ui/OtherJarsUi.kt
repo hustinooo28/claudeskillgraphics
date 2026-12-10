@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Tune
@@ -82,22 +83,31 @@ fun ShapeIcon(shape: JarShape, lid: LidStyle, modifier: Modifier = Modifier) {
     }
 }
 
-/** Pick a jar or one of the five bottles. */
+/** Pick a jar, a bottle or the piggy bank. Looks your medal hasn't unlocked yet show a lock and say which medal opens them. */
 @Composable
-fun ShapePicker(selected: JarShape, lid: LidStyle, compact: Boolean = false, onPick: (JarShape) -> Unit) {
+fun ShapePicker(selected: JarShape, lid: LidStyle, data: AppData, compact: Boolean = false, onPick: (JarShape) -> Unit) {
+    val ui = LocalUi.current
+    val feel = rememberFeel()
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         JarShape.values().forEach { s ->
             val on = s == selected
+            val open = Ranks.shapeUnlocked(data, s)
             val shape = RoundedCornerShape(18.dp)
             Column(
                 Modifier.width(if (compact) 56.dp else 66.dp).clip(shape).background(extra.panel)
                     .border(2.dp, if (on) MaterialTheme.colorScheme.primary else Color.Transparent, shape)
-                    .pressable(scaleTo = 0.92f, feedback = { it.select() }) { onPick(s) }
+                    .pressable(scaleTo = 0.92f, feedback = { if (open) it.select() }) {
+                        if (open) onPick(s)
+                        else { feel.error(); ui.toast("Reach ${Ranks.medals[Ranks.medalForShape(s)].name} to unlock the ${shapeName(s).lowercase()}.") }
+                    }
                     .padding(vertical = if (compact) 6.dp else 8.dp)
-                    .semantics { contentDescription = s.label + if (on) ", selected" else "" },
+                    .semantics { contentDescription = s.label + (if (on) ", selected" else "") + if (open) "" else ", locked" },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                ShapeIcon(s, lid, if (compact) Modifier.size(26.dp, 36.dp) else Modifier.size(38.dp, 52.dp))
+                Box(contentAlignment = Alignment.Center) {
+                    ShapeIcon(s, lid, (if (compact) Modifier.size(26.dp, 36.dp) else Modifier.size(38.dp, 52.dp)).graphicsLayer { alpha = if (open) 1f else 0.35f })
+                    if (!open) Icon(Icons.Outlined.Lock, null, tint = extra.muted, modifier = Modifier.size(if (compact) 14.dp else 18.dp))
+                }
                 Text(s.label, style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(top = if (compact) 2.dp else 4.dp), maxLines = 1)
             }
@@ -146,7 +156,7 @@ internal fun NewJarStage(data: AppData, active: Boolean, startOpen: Boolean = fa
     LaunchedEffect(active) { if (active) { delay(180); open = true } else if (!startOpen) open = false }
     val m by animateFloatAsState(if (open) 1f else 0f, spring(dampingRatio = 0.8f, stiffness = 240f), label = "newJarMorph")
     var name by remember { mutableStateOf("") }
-    var shape by remember { mutableStateOf(JarShape.BOTTLE) }
+    var shape by remember { mutableStateOf(if (Ranks.shapeUnlocked(data, JarShape.BOTTLE)) JarShape.BOTTLE else JarShape.JAR) }
     var start by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -170,7 +180,7 @@ internal fun NewJarStage(data: AppData, active: Boolean, startOpen: Boolean = fa
                         modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
                     Field(name, { name = it.take(24); error = null }, "Name")
                     Spacer(Modifier.height(8.dp))
-                    ShapePicker(shape, LidStyle.ORANGE, compact = true) { shape = it }
+                    ShapePicker(shape, LidStyle.ORANGE, data, compact = true) { shape = it }
                     Spacer(Modifier.height(8.dp))
                     Field(start, { start = it; error = null }, "Already in it", number = true, prefix = cur)
                     error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.warn, modifier = Modifier.padding(top = 6.dp)) }
@@ -270,7 +280,7 @@ internal fun ManageJarForm(s: Sheet.ManageJar, data: AppData) {
     FieldLabel("Look")
     Field(name, { name = it.take(24) }, "Name")
     Spacer(Modifier.height(10.dp))
-    ShapePicker(shape, lid) { shape = it }
+    ShapePicker(shape, lid, data) { shape = it }
     FieldLabel(if (shape.isBottle) "Cap" else "Lid")
     ChoiceRow(LidStyle.values().toList(), lid, { it.label }) { lid = it }
     Spacer(Modifier.height(10.dp))

@@ -333,6 +333,8 @@ fun AppShell(data: AppData, startWithMenu: Boolean = false) {
         if (confetti > 0) key(confetti) { Confetti { confetti = 0 } }
         // Cosmetic rewards stay out of the money screens: celebrated only on the Coins screen.
         if (Launch.ready && current == Route.Coins && data.settings.freshUnlocks.isNotEmpty()) UnlockCelebration(data)
+        // A new medal is celebrated on the streak screen, where your rank lives.
+        if (Launch.ready && current == Route.Streak) RankCelebration(data)
     }
 }
 

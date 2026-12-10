@@ -47,6 +47,8 @@ sealed interface Sheet {
     data class JarMoney(val jarId: String, val type: TxnType) : Sheet
     /** Another jar's records and look. */
     data class ManageJar(val jarId: String) : Sheet
+    /** The ten medals, what they need and unlock, and how points are earned. */
+    data object RankList : Sheet
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -90,6 +92,7 @@ fun SheetHost(sheet: Sheet, data: AppData, dismiss: () -> Unit) {
                 Sheet.SafeToSpend -> SafeToSpendSheet(data)
                 Sheet.StreakGoal -> StreakGoalForm(data)
                 Sheet.Support -> SupportSheet()
+                Sheet.RankList -> RanksSheet(data)
             }
         }
       }
@@ -601,7 +604,7 @@ private fun JarForm(data: AppData) {
         listOf(5000.0, 10000.0, 20000.0, 50000.0)).distinct()
     ChoiceRow(picks, full.toAmount(), { money(it, cur, false) }) { full = it.plain() }
     FieldLabel("Shape")
-    ShapePicker(shape, lid) { shape = it }
+    ShapePicker(shape, lid, data) { shape = it }
     FieldLabel(if (shape.isBottle) "Cap" else "Lid")
     ChoiceRow(LidStyle.values().toList(), lid, { it.label }) { lid = it }
     Spacer(Modifier.height(12.dp))

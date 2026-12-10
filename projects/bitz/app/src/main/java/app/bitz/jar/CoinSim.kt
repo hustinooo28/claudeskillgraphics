@@ -215,6 +215,8 @@ class CoinSim(val maxCoins: Int = 240, seed: Int = 11) {
     /** Instantly fills the jar with [n] settled coins (no animation). */
     fun prefill(n: Int) {
         val b = bounds ?: return
+        // A jar laid out with no room (zero width while measuring) has nothing to fill: never loop on it.
+        if (baseR <= 0f || b.width <= 2f * baseR || b.height <= 2f * baseR) { count = 0; initialized = true; return }
         count = 0; pendingAdd = 0; pendingRemove = 0
         val want = n.coerceIn(0, maxCoins)
         // Loose layers of mostly flat coins, then let real physics settle them.
@@ -300,6 +302,7 @@ class CoinSim(val maxCoins: Int = 240, seed: Int = 11) {
     /** Advances the simulation by [dt] seconds. */
     fun step(dt: Float) {
         val b = bounds ?: return
+        if (baseR <= 0f || b.width <= 2f * baseR || b.height <= 2f * baseR) return
         landings = 0; impact = 0f
         val d = dt.coerceIn(0f, 1f / 30f)
 

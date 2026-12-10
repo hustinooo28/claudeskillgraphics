@@ -32,6 +32,8 @@ class BottleSpec(
     val base: Float = 0.02f,
     /** A wide rolled lip at the mouth (milk bottle). */
     val lip: Boolean = false,
+    /** A glass piggy bank: a round body on four legs, ears, a snout and a tail; coins go in through the slot on top. */
+    val piggy: Boolean = false,
 )
 
 fun bottleSpec(s: JarShape): BottleSpec? = when (s) {
@@ -46,6 +48,8 @@ fun bottleSpec(s: JarShape): BottleSpec? = when (s) {
     JarShape.TALL -> BottleSpec(0.3f, 0.07f, 0.05f, 0.24f, 0.15f, 0.27f, 0.32f, 0.07f, Color(0xFFD7EBFB), Color(0xFF7D9DBA), ridges = 4)
     // Square bottle with flat shoulders and a thick base, warm amber tint.
     JarShape.SQUARE -> BottleSpec(0.4f, 0.085f, 0.07f, 0.3f, 0.06f, 0.22f, 0.11f, 0.05f, Color(0xFFF8EAD0), Color(0xFFAD8D5A), base = 0.05f)
+    // Glass piggy bank, rose-pink glass, with a stopper over the coin slot.
+    JarShape.PIGGY -> BottleSpec(0.24f, 0.045f, 0.245f, 0.2f, 0.1f, 0.3f, 0.4f, 0.34f, Color(0xFFFBDDE6), Color(0xFFC2849A), base = 0f, piggy = true)
 }
 
 /** A glass bottle with a neck and a screw cap, laid out for a w × h box; coins drop in through the neck. */
@@ -60,7 +64,9 @@ class BottleGeom(val w: Float, val h: Float, val spec: BottleSpec) {
     val bodyL = w * spec.inset
     val bodyR = w - bodyL
     val bodyT = h * spec.bodyT
-    val bodyB = h * 0.965f
+    /** Where it stands: the base of a bottle, or the piggy's feet. */
+    val floor = h * 0.965f
+    val bodyB = if (spec.piggy) h * 0.83f else floor
     val rTop = min((bodyR - bodyL) * spec.rTop, (bodyR - bodyL) / 2f)
     val rBot = min(w * spec.rBot, min((bodyR - bodyL) / 2f, bodyB - bodyT - rTop))
     val glass = max(3f, w * 0.02f)
@@ -87,8 +93,9 @@ internal fun DrawScope.drawBottleBack(g: BottleGeom, dark: Boolean) {
     val tint = g.spec.tint
     drawOval(
         Brush.radialGradient(listOf(Color.Black.copy(alpha = if (dark) 0.35f else 0.13f), Color.Transparent), center = Offset(g.w / 2f, g.bodyB), radius = g.w * 0.46f),
-        topLeft = Offset(g.w * 0.08f, g.bodyB - g.h * 0.02f), size = Size(g.w * 0.84f, g.h * 0.045f),
+        topLeft = Offset(g.w * 0.08f, g.floor - g.h * 0.02f), size = Size(g.w * 0.84f, g.h * 0.045f),
     )
+    if (g.spec.piggy) drawPiggyBack(g, dark)
     drawPath(g.outline, Brush.verticalGradient(
         if (dark) listOf(tint.copy(alpha = 0.06f), tint.copy(alpha = 0.14f))
         else listOf(Color.White.copy(alpha = 0.55f), tint.copy(alpha = 0.85f)),
@@ -102,6 +109,7 @@ internal fun DrawScope.drawBottleFront(g: BottleGeom, dark: Boolean, tiltX: Floa
     val edge = if (dark) s.tint.copy(alpha = 0.5f) else s.edge.copy(alpha = 0.6f)
     drawPath(g.outline, edge, style = Stroke(g.glass * 0.55f))
     drawPath(g.innerPath, Color.White.copy(alpha = if (dark) 0.16f else 0.7f), style = Stroke(1.2f * density))
+    if (s.piggy) { drawPiggyFront(g, dark, edge, tiltX); return }
     // Thick glass base.
     if (g.base > g.h * 0.03f) drawRoundRect(
         Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.1f else 0.5f), s.tint.copy(alpha = if (dark) 0.25f else 0.9f)), startY = g.bodyB - g.base - g.glass, endY = g.bodyB),
@@ -157,4 +165,74 @@ internal fun DrawScope.drawBottleCap(g: BottleGeom, style: LidStyle, open: Float
         drawRoundRect(Color.White.copy(alpha = 0.3f), topLeft = Offset(g.capL + g.capW * 0.12f, g.capT + g.capH * 0.06f),
             size = Size(g.capW * 0.4f, g.capH * 0.07f), cornerRadius = CornerRadius(g.capH * 0.04f))
     }
+}
+
+/** Behind the piggy's body: four stubby legs and two ears, in the same glass. */
+private fun DrawScope.drawPiggyBack(g: BottleGeom, dark: Boolean) {
+    val s = g.spec
+    val fill = Brush.verticalGradient(
+        if (dark) listOf(s.tint.copy(alpha = 0.1f), s.tint.copy(alpha = 0.2f)) else listOf(Color.White.copy(alpha = 0.6f), s.tint),
+        startY = g.bodyB - g.h * 0.05f, endY = g.floor,
+    )
+    val edge = if (dark) s.tint.copy(alpha = 0.45f) else s.edge.copy(alpha = 0.55f)
+    val legW = g.w * 0.11f
+    val legTop = g.bodyB - g.h * 0.06f
+    listOf(0.2f, 0.33f, 0.6f, 0.73f).forEachIndexed { i, fx ->
+        val back = i == 1 || i == 3
+        val x = g.w * fx - legW / 2f
+        val bottom = if (back) g.floor - g.h * 0.012f else g.floor
+        drawRoundRect(fill, alpha = if (back) 0.75f else 1f, topLeft = Offset(x, legTop), size = Size(legW, bottom - legTop), cornerRadius = CornerRadius(legW * 0.4f))
+        drawRoundRect(edge, alpha = if (back) 0.6f else 1f, topLeft = Offset(x, legTop), size = Size(legW, bottom - legTop),
+            cornerRadius = CornerRadius(legW * 0.4f), style = Stroke(g.glass * 0.45f))
+    }
+    // Ears: soft triangles leaning forward, near the head (right).
+    listOf(0.58f to 0.8f, 0.71f to 1f).forEach { (fx, a) ->
+        val cx = g.w * fx
+        val ear = Path().apply {
+            moveTo(cx - g.w * 0.07f, g.bodyT + g.h * 0.03f)
+            quadraticTo(cx - g.w * 0.02f, g.bodyT - g.h * 0.08f, cx + g.w * 0.06f, g.bodyT - g.h * 0.075f)
+            quadraticTo(cx + g.w * 0.05f, g.bodyT - g.h * 0.01f, cx + g.w * 0.06f, g.bodyT + g.h * 0.04f)
+            close()
+        }
+        drawPath(ear, fill, alpha = a)
+        drawPath(ear, edge, alpha = a, style = Stroke(g.glass * 0.45f))
+    }
+}
+
+/** In front of the coins: the snout, an eye, a curly tail, and the glass shine. */
+private fun DrawScope.drawPiggyFront(g: BottleGeom, dark: Boolean, edge: Color, tiltX: Float) {
+    val s = g.spec
+    val bodyH = g.bodyB - g.bodyT
+    // Snout: a round disc on the right, with two nostrils.
+    val sw = g.w * 0.13f; val sh = bodyH * 0.3f
+    val sx = g.bodyR - sw * 0.55f; val sy = g.bodyT + bodyH * 0.42f
+    drawOval(Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.15f else 0.75f), s.tint.copy(alpha = if (dark) 0.35f else 0.95f)), startY = sy, endY = sy + sh),
+        topLeft = Offset(sx, sy), size = Size(sw, sh))
+    drawOval(edge, topLeft = Offset(sx, sy), size = Size(sw, sh), style = Stroke(g.glass * 0.55f))
+    val nostril = Size(sw * 0.2f, sh * 0.3f)
+    drawOval(edge.copy(alpha = 0.8f), topLeft = Offset(sx + sw * 0.25f, sy + sh * 0.35f), size = nostril)
+    drawOval(edge.copy(alpha = 0.8f), topLeft = Offset(sx + sw * 0.58f, sy + sh * 0.35f), size = nostril)
+    // Eye, with a catch-light.
+    val ex = g.bodyR - g.w * 0.17f; val ey = g.bodyT + bodyH * 0.28f; val er = g.w * 0.022f
+    drawCircle(if (dark) Color.White.copy(alpha = 0.75f) else Color(0xFF5A3442), er, Offset(ex, ey))
+    drawCircle(Color.White.copy(alpha = 0.9f), er * 0.35f, Offset(ex + er * 0.3f, ey - er * 0.3f))
+    // Curly tail on the left.
+    val ty = g.bodyT + bodyH * 0.38f
+    val tail = Path().apply {
+        moveTo(g.bodyL + g.glass, ty)
+        cubicTo(g.bodyL - g.w * 0.05f, ty - g.h * 0.02f, g.bodyL - g.w * 0.08f, ty + g.h * 0.03f, g.bodyL - g.w * 0.045f, ty + g.h * 0.04f)
+        cubicTo(g.bodyL - g.w * 0.015f, ty + g.h * 0.05f, g.bodyL - g.w * 0.02f, ty + g.h * 0.005f, g.bodyL - g.w * 0.05f, ty + g.h * 0.015f)
+    }
+    drawPath(tail, edge, style = Stroke(g.glass * 0.9f, cap = StrokeCap.Round))
+    // Coin slot rim on top.
+    drawRoundRect(edge.copy(alpha = 0.55f), topLeft = Offset(g.neckL - g.glass * 0.6f, g.bodyT - g.glass * 0.2f),
+        size = Size(g.neckW + g.glass * 1.2f, g.glass * 1.3f), cornerRadius = CornerRadius(g.glass))
+    // Shine: an arc across the back and a soft glint on the belly.
+    val shift = -tiltX * g.w * 0.02f
+    val inset = g.glass * 1.8f
+    drawArc(Color.White.copy(alpha = if (dark) 0.3f else 0.8f), startAngle = 195f, sweepAngle = 60f, useCenter = false,
+        topLeft = Offset(g.bodyL + inset + shift, g.bodyT + inset), size = Size((g.rTop - inset) * 2f, (g.rTop - inset) * 2f),
+        style = Stroke(g.glass * 0.7f, cap = StrokeCap.Round))
+    drawRoundRect(Color.White.copy(alpha = if (dark) 0.15f else 0.45f), topLeft = Offset(g.w * 0.36f + shift, g.bodyB - bodyH * 0.16f),
+        size = Size(g.w * 0.22f, g.glass * 0.8f), cornerRadius = CornerRadius(g.glass))
 }
