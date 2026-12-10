@@ -18,12 +18,17 @@
     box-shadow: inset 0 -6px 0 rgba(150,80,0,.35), 0 10px 22px rgba(90,25,0,.35); }
   .coin::after { content: "₱"; position: absolute; inset: 0; display: grid; place-items: center;
     font-weight: 900; color: rgba(150,80,0,.55); }
-  .phone { position: absolute; left: 600px; top: 120px; width: 410px; height: 860px; border-radius: 62px;
-    background: #121212; padding: 14px; transform: rotate(9deg); transform-origin: 50% 50%;
+  .rig { position: absolute; left: 605px; top: 125px; width: 400px; height: 840px; transform: rotate(9deg); transform-origin: 50% 50%; }
+  .phone { position: absolute; inset: 0; border-radius: 58px; z-index: 1;
+    background: #121212; padding: 13px;
     box-shadow: 0 40px 80px rgba(70,20,0,.45), 0 0 0 2px #2b2b2b inset; }
-  .phone .screen { width: 100%; height: 100%; border-radius: 50px; overflow: hidden; position: relative; background: #f3f2f0; }
+  .phone .screen { width: 100%; height: 100%; border-radius: 46px; overflow: hidden; position: relative; background: #F6E9DD; }
+  /* a status bar of its own, so the island sits above the app, not on its buttons */
+  .status { height: 50px; display: flex; align-items: center; justify-content: space-between; padding: 6px 30px 0 34px;
+    font-family: 'Inter', sans-serif; font-weight: 700; font-size: 15px; color: #111; background: #F6E9DD; }
+  .status .ico { display: flex; gap: 6px; align-items: center; }
   .phone .screen img { width: 100%; display: block; }
-  .phone .island { position: absolute; top: 26px; left: 50%; transform: translateX(-50%); width: 110px; height: 32px;
+  .phone .island { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 104px; height: 30px;
     border-radius: 20px; background: #0c0c0c; z-index: 2; }
   .phone .btn { position: absolute; right: -5px; width: 5px; background: #222; border-radius: 3px; }
   /* left: the words */
@@ -50,9 +55,20 @@
   <div class="coin" style="left:548px; top:96px; width:70px; height:70px; font-size:34px; transform:rotate(-14deg)"></div>
   <div class="coin" style="left:960px; top:520px; width:84px; height:84px; font-size:40px; transform:rotate(12deg); z-index:4"></div>
 
-  <div class="phone">
-    <div class="btn" style="top:190px; height:80px"></div>
-    <div class="screen"><div class="island"></div><img src="../screenshots/01-home.png" alt=""></div>
+  <div class="rig">
+
+    <div class="phone">
+      <div class="btn" style="top:170px; height:76px"></div>
+      <div class="screen">
+        <div class="island"></div>
+        <div class="status"><span>9:41</span><span class="ico">
+          <svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2.5" width="3" height="9.5" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+          <svg width="26" height="12" viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3" fill="none" stroke="#111" stroke-opacity=".5"/><rect x="2.5" y="2.5" width="15" height="7" rx="1.5"/><rect x="23.5" y="4" width="2" height="4" rx="1" fill-opacity=".5"/></svg>
+        </span></div>
+        <img src="../screenshots/01-home.png" alt="">
+      </div>
+    </div>
+
   </div>
 
   <div class="rule"></div>
@@ -63,7 +79,7 @@
     <div class="small ask">and tell me<br>what you think!</div>
   </div>
 
-  <div class="sub">A free budget app for students. Fill your jar, bit by bit: no sign-up, no ads, and it all stays on your phone.</div>
+  <div class="sub">A free budget app for everyone. Fill your jar, bit by bit: no sign-up, no ads, and it all stays on your phone.</div>
 
   <div class="foot">
     <div class="line"><span class="chip">
