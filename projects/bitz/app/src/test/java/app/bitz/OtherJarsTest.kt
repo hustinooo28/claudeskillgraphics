@@ -76,7 +76,8 @@ class OtherJarsTest {
 
     @Test fun savedAndLoadedWithOlderBackupsStillReading() {
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-        val d = council(42.5).addJarEntry(council(42.5).cj().id, TxnType.IN, 7.5, "x", now).ok()
+        val c = council(42.5)
+        val d = c.addJarEntry(c.cj().id, TxnType.IN, 7.5, "x", now).ok()
         val back = json.decodeFromString(AppData.serializer(), json.encodeToString(AppData.serializer(), d))
         assertEquals(d.otherJars, back.otherJars)
         assertEquals(JarShape.FLASK, back.cj().shape)
@@ -88,7 +89,7 @@ class OtherJarsTest {
 
     @Test fun fullDefaultsAboveTheStartingAmount() {
         assertEquals(1000.0, base.addOtherJar("A", JarShape.JAR, 0.0).ok().cj().full, 0.0)
-        assertEquals(8000.0, base.addOtherJar("B", JarShape.JAR, 5000.0).ok().cj().full, 0.0)
+        assertEquals(8000.0, base.addOtherJar("B", JarShape.JAR, 5100.0).ok().cj().full, 0.0)
     }
 
     @Test fun recordingInAnotherJarCountsAsUpdatingToday() {

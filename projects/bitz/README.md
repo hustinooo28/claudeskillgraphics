@@ -2,7 +2,7 @@
 
 **Fill your jar, bit by bit.**
 
-Bitz is a private, manual budget planner for Android. Your money lives in a glass jar: add funds and take some out by hand, and coins drop in or fly out. Bitz turns your goals, loans and bills into what to set aside each week, plans how to pay off loans without leaving you short, and rewards streaks with new coins. No account, no bank login, everything on the phone. Bitzy, the built-in assistant, can optionally run an open AI model (Gemma 4 E2B) on the phone itself; your records never leave it.
+Bitz is a private, manual budget planner for Android. Your money lives in a glass jar: add funds and take some out by hand, and coins drop in or fly out. Bitz turns your goals, loans and bills into what to set aside each week, plans how to pay off loans without leaving you short, and rewards streaks with new coins. Looking after a club or council fund too? Swipe for another jar (or one of five bottles) with its own records, kept apart from your money. No account, no bank login, everything on the phone. Bitzy, the built-in assistant, can optionally run an open AI model (Gemma 4 E2B) on the phone itself; your records never leave it.
 
 <p>
 <img src="screenshots/01-home.png" width="200">
@@ -20,6 +20,11 @@ Bitz is a private, manual budget planner for Android. Your money lives in a glas
 <img src="screenshots/16-coin-designs.png" width="300">
 <img src="screenshots/11-widget-jar.png" width="300">
 <img src="screenshots/13-widget-goal.png" width="150">
+</p>
+<p>
+<img src="screenshots/45-other-jar.png" width="200">
+<img src="screenshots/45c-new-jar.png" width="200">
+<img src="screenshots/44-jar-shapes.png" width="400">
 </p>
 
 ## Install

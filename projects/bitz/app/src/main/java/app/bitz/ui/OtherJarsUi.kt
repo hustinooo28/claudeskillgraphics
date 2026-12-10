@@ -84,22 +84,22 @@ fun ShapeIcon(shape: JarShape, lid: LidStyle, modifier: Modifier = Modifier) {
 
 /** Pick a jar or one of the five bottles. */
 @Composable
-fun ShapePicker(selected: JarShape, lid: LidStyle, onPick: (JarShape) -> Unit) {
+fun ShapePicker(selected: JarShape, lid: LidStyle, compact: Boolean = false, onPick: (JarShape) -> Unit) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         JarShape.values().forEach { s ->
             val on = s == selected
             val shape = RoundedCornerShape(18.dp)
             Column(
-                Modifier.width(66.dp).clip(shape).background(extra.panel)
+                Modifier.width(if (compact) 56.dp else 66.dp).clip(shape).background(extra.panel)
                     .border(2.dp, if (on) MaterialTheme.colorScheme.primary else Color.Transparent, shape)
                     .pressable(scaleTo = 0.92f, feedback = { it.select() }) { onPick(s) }
-                    .padding(vertical = 8.dp)
+                    .padding(vertical = if (compact) 6.dp else 8.dp)
                     .semantics { contentDescription = s.label + if (on) ", selected" else "" },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                ShapeIcon(s, lid, Modifier.size(38.dp, 52.dp))
-                Text(s.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(top = 4.dp), maxLines = 1)
+                ShapeIcon(s, lid, if (compact) Modifier.size(26.dp, 36.dp) else Modifier.size(38.dp, 52.dp))
+                Text(s.label, style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(top = if (compact) 2.dp else 4.dp), maxLines = 1)
             }
         }
     }
@@ -162,18 +162,19 @@ internal fun NewJarStage(data: AppData, active: Boolean, startOpen: Boolean = fa
             if (m > 0.5f) OnWarm {
                 Column(
                     Modifier.fillMaxSize().graphicsLayer { alpha = ((m - 0.5f) / 0.5f).coerceIn(0f, 1f) }
-                        .verticalScroll(rememberScrollState()).padding(18.dp),
+                        .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
                     Text("Another jar", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-                    Text("For money you look after, like a club fund. Kept apart from your own.",
-                        style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
+                    Text("For a club or class fund. Kept apart from yours.",
+                        style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
                     Field(name, { name = it.take(24); error = null }, "Name")
-                    Spacer(Modifier.height(10.dp))
-                    ShapePicker(shape, LidStyle.ORANGE) { shape = it }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
+                    ShapePicker(shape, LidStyle.ORANGE, compact = true) { shape = it }
+                    Spacer(Modifier.height(8.dp))
                     Field(start, { start = it; error = null }, "Already in it", number = true, prefix = cur)
                     error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.warn, modifier = Modifier.padding(top = 6.dp)) }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
                     PrimaryButton("Make jar", Modifier.fillMaxWidth(), enabled = name.isNotBlank()) {
                         val err = Repo.addOtherJar(name, shape, start.toAmount())
                         if (err != null) { error = err; feel.error() }
