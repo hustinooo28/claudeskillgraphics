@@ -1,6 +1,6 @@
 {
-  "version": "1.17.0",
+  "version": "1.17.1",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "44a5ddaf986504a7d4eac396637c61714465a161ffea3ee130ebc3166bbea77b",
-  "notes": "Faster and clearer. Log a spend in two taps: pick the category and it's saved, with Undo. Every tab now shows its name. Your jar balance is bigger and bolder. The + menu uses the same words as your jar card (Expense, Add money). The streak dot only shows when your streak needs you today. Clearer first-time setup, calmer repayment-plan advice, nothing cut off on small phones or large text, and no more pep-talk lines under titles."
+  "sha256": "673c26a6e7d0819f48313c0627fea89a4fd3adcf05745b93f0c65f763369f66d",
+  "notes": "Cleaner charts and cards. Where your money went now uses one colour per part, the same everywhere: spending orange, savings teal, loans violet, and what's left is the empty part of the bar (no more two whites). The Analytics card shows the total, one comparison and the bar; every category is in the list below it. The repayment plan card shows the amount, when you're done, what leaves your jar today and your progress, with the rest under Details."
 }
