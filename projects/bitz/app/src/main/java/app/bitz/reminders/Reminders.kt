@@ -35,6 +35,7 @@ import app.bitz.data.nextIncome
 import app.bitz.data.checkOffs
 import app.bitz.data.isForToday
 import app.bitz.data.isIncome
+import app.bitz.data.MoneyTips
 import java.time.Duration
 import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
@@ -42,6 +43,7 @@ import java.util.concurrent.TimeUnit
 object Reminders {
     const val CHANNEL = "dues"
     const val ALERTS = "alerts"
+    const val MORNING = "morning"
 
     fun schedule(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -52,6 +54,10 @@ object Reminders {
         nm.createNotificationChannel(
             NotificationChannel(ALERTS, "Money alerts", NotificationManager.IMPORTANCE_DEFAULT)
                 .apply { description = "Heads-ups before you overspend a budget or run short before payday" }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(MORNING, "Morning reminder", NotificationManager.IMPORTANCE_DEFAULT)
+                .apply { description = "Around 8 am: today's streak goal and a money tip" }
         )
         val req = PeriodicWorkRequestBuilder<DueWorker>(12, TimeUnit.HOURS).build()
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("bitz-dues", ExistingPeriodicWorkPolicy.KEEP, req)
@@ -96,6 +102,13 @@ object Reminders {
 class RecapWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val ctx = applicationContext
+        // A failed run must not end the daily chain: the next one is booked whatever happens.
+        runCatching { recap(ctx) }
+        Reminders.scheduleRecap(ctx, ExistingWorkPolicy.APPEND_OR_REPLACE)
+        return Result.success()
+    }
+
+    private fun recap(ctx: Context) {
         Repo.init(ctx)
         val d = Repo.data.value
         val prefs = ctx.getSharedPreferences("reminders", Context.MODE_PRIVATE)
@@ -117,8 +130,6 @@ class RecapWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
             NotificationManagerCompat.from(ctx).notify(1003, n)
             prefs.edit().putLong("recap-last", today()).apply()
         }
-        Reminders.scheduleRecap(ctx, ExistingWorkPolicy.APPEND_OR_REPLACE)
-        return Result.success()
     }
 }
 
@@ -135,6 +146,11 @@ class DueWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, p
             ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         // Quiet at night: this runs every 12 hours, so one of each day's two runs is always in the day.
+        // Watchdog: if a daily chain (morning, evening streak, recap) ever stopped, this restarts it.
+        // KEEP leaves a chain that is still booked alone.
+        Reminders.scheduleDaily(ctx, "bitz-morning", 8, 5, MorningWorker::class.java, ExistingWorkPolicy.KEEP)
+        Reminders.scheduleDaily(ctx, "bitz-streak", 19, 30, StreakWorker::class.java, ExistingWorkPolicy.KEEP)
+        Reminders.scheduleRecap(ctx, ExistingWorkPolicy.KEEP)
         if (inQuietHours(LocalDateTime.now().hour) || !d.settings.onboarded) return Result.success()
         if (d.settings.remindersOn) dues(ctx, d, prefs, pi)
         if (d.settings.alertsOn) alert(ctx, d, prefs, pi)
@@ -189,25 +205,42 @@ class DueWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, p
     }
 }
 
-/** Morning, on the day your income usually comes (weekly or less often): one tap adds it to the jar. */
+/**
+ * Every morning around 8 am, at most one notification: the payday nudge on a payday, else the savings
+ * nudge when a goal's amount is due, else the everyday morning reminder (today's streak goal). Each
+ * carries the day's money tip when the morning reminder is on.
+ */
 class MorningWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val ctx = applicationContext
+        // A failed run must not end the daily chain: tomorrow is booked whatever happens today.
+        runCatching { morning(ctx) }
+        Reminders.scheduleDaily(ctx, "bitz-morning", 8, 5, MorningWorker::class.java, ExistingWorkPolicy.APPEND_OR_REPLACE)
+        return Result.success()
+    }
+
+    private fun morning(ctx: Context) {
         Repo.init(ctx)
         val d = Repo.data.value
         val now = today()
         val prefs = ctx.getSharedPreferences("reminders", Context.MODE_PRIVATE)
+        if (!d.settings.onboarded || !Reminders.allowed(ctx) || prefs.getLong("morning-last", -1) == now) return
+        val tip = if (d.settings.morningOn) "\n\n💡 ${MoneyTips.forDay(now)}" else ""
+        var sent = false
+
         val inc = d.nextIncome(now - 1)?.takeIf { it.day == now }
         val freq = d.profile?.incomes?.firstOrNull { it.label == inc?.label }?.freq
-        // Daily and school-day income would mean a nudge every morning: too many. Those are left out.
+        // Daily and school-day income would mean a payday nudge every morning: too many. Those are left out.
         val rare = freq != null && freq != app.bitz.data.Freq.DAILY && freq != app.bitz.data.Freq.SCHOOL_DAYS
         val alreadyIn = d.txns.any { it.isIncome && it.epochDay == now }
-        if (inc != null && rare && !alreadyIn && d.settings.paydayOn && d.settings.onboarded && Reminders.allowed(ctx) && prefs.getLong("payday-last", -1) != now) {
+        if (inc != null && rare && !alreadyIn && d.settings.paydayOn && prefs.getLong("payday-last", -1) != now) {
             val cur = d.settings.currency
+            val text = "Did your ${inc.label.lowercase()} come in? Add it and Bitz shows what to pay and save."
             val n = NotificationCompat.Builder(ctx, Reminders.ALERTS)
                 .setSmallIcon(R.drawable.ic_stat_bitz)
                 .setContentTitle("${inc.label} day")
-                .setContentText("Did your ${inc.label.lowercase()} come in? Add it and Bitz shows what to pay and save.")
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text + tip))
                 .setContentIntent(Reminders.openApp(ctx, "add", 12))
                 .setAutoCancel(true)
                 .addAction(0, "Add ${money(inc.amount, cur, false)}", Reminders.button(ctx, 22, NotifAction.ADD_INCOME) {
@@ -217,31 +250,67 @@ class MorningWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
                 .build()
             NotificationManagerCompat.from(ctx).notify(1004, n)
             prefs.edit().putLong("payday-last", now).apply()
+            sent = true
         }
         // A goal's planned amount is due today. Not on a payday morning (one nudge is enough).
-        val savings = d.savingsNotice(now)
-        if (savings != null && d.settings.savingsNudgeOn && d.settings.onboarded && Reminders.allowed(ctx) &&
-            prefs.getLong("payday-last", -1) != now && prefs.getLong("save-last", -1) != now) {
+        val savings = if (sent) null else d.savingsNotice(now)
+        if (savings != null && d.settings.savingsNudgeOn && prefs.getLong("save-last", -1) != now) {
             val n = NotificationCompat.Builder(ctx, Reminders.ALERTS)
                 .setSmallIcon(R.drawable.ic_stat_bitz)
                 .setContentTitle(savings.title)
                 .setContentText(savings.lines.first())
-                .setStyle(NotificationCompat.BigTextStyle().bigText(savings.lines.first()))
+                .setStyle(NotificationCompat.BigTextStyle().bigText(savings.lines.first() + tip))
                 .setContentIntent(Reminders.openApp(ctx, "home", 16))
                 .setAutoCancel(true)
                 .build()
             NotificationManagerCompat.from(ctx).notify(1006, n)
             prefs.edit().putLong("save-last", now).apply()
+            sent = true
         }
-        Reminders.scheduleDaily(ctx, "bitz-morning", 8, 5, MorningWorker::class.java, ExistingWorkPolicy.APPEND_OR_REPLACE)
-        return Result.success()
+        // Any other morning: today's goal and the tip. Skipped if Android ran this late (after noon),
+        // so it is never a "good morning" in the afternoon.
+        if (!sent && d.settings.morningOn && LocalDateTime.now().hour < 12) {
+            val note = morningNote(d, now)
+            val n = NotificationCompat.Builder(ctx, Reminders.MORNING)
+                .setSmallIcon(R.drawable.ic_stat_bitz)
+                .setContentTitle(note.title)
+                .setContentText(note.line)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(note.line + tip))
+                .setContentIntent(Reminders.openApp(ctx, "home", 17))
+                .setAutoCancel(true)
+                .build()
+            NotificationManagerCompat.from(ctx).notify(1007, n)
+            sent = true
+        }
+        if (sent) prefs.edit().putLong("morning-last", now).apply()
     }
+}
+
+/** The everyday morning reminder's words: a greeting and today's streak goal, from the same rules as Home. */
+data class MorningNote(val title: String, val line: String)
+
+fun morningNote(d: AppData, now: Long): MorningNote {
+    val name = d.profile?.name?.trim().orEmpty()
+    val streak = app.bitz.data.Streaks.current(d, now)
+    val goal = app.bitz.ui.streakToday(d, now)
+    val keep = streak > 0 && !app.bitz.data.Streaks.doneToday(d, now) && app.bitz.data.Streaks.counts(d, now)
+    return MorningNote(
+        title = if (name.isEmpty()) "Good morning" else "Good morning, $name",
+        line = if (keep) "Keep your $streak-day streak: ${goal.replaceFirstChar { it.lowercase() }}" else goal,
+    )
 }
 
 /** Evening, only when a streak would break tonight: log something, or say nothing was spent. */
 class StreakWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val ctx = applicationContext
+        // A failed run must not end the daily chain: the next one is booked whatever happens.
+        runCatching { streak(ctx) }
+        Reminders.scheduleDaily(ctx, "bitz-streak", 19, 30, StreakWorker::class.java, ExistingWorkPolicy.APPEND_OR_REPLACE)
+        return Result.success()
+    }
+
+    private fun streak(ctx: Context) {
         Repo.init(ctx)
         val d = Repo.data.value
         val now = today()
@@ -262,8 +331,6 @@ class StreakWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             NotificationManagerCompat.from(ctx).notify(1005, n)
             prefs.edit().putLong("streak-last", now).apply()
         }
-        Reminders.scheduleDaily(ctx, "bitz-streak", 19, 30, StreakWorker::class.java, ExistingWorkPolicy.APPEND_OR_REPLACE)
-        return Result.success()
     }
 }
 

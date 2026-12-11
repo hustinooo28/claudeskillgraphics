@@ -140,6 +140,7 @@ fun BitzyScreen(data: AppData) {
                         "alerts" -> st.copy(alertsOn = a.on)
                         "streak" -> st.copy(streakNudgeOn = a.on)
                         "payday" -> st.copy(paydayOn = a.on)
+                        "morning" -> st.copy(morningOn = a.on)
                         "sounds" -> st.copy(sounds = a.on)
                         "haptics" -> st.copy(haptics = a.on)
                         "clinks" -> st.copy(jarFeedback = a.on)

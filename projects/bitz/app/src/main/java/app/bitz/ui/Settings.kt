@@ -110,6 +110,7 @@ fun SettingsScreen(data: AppData) {
             SectionHeader("Reminders")
             NotificationsOffBanner()
             BCard {
+                ToggleRow("Morning reminder", "Around 8 am: what today's streak goal is, plus a money tip. One a day.", s.morningOn) { v -> Repo.settings { it.copy(morningOn = v) } }
                 ToggleRow("Money alerts", "Bitzy warns you before you overspend a budget or run short before payday.", s.alertsOn) { v -> Repo.settings { it.copy(alertsOn = v) } }
                 ToggleRow("Payment reminders", "A heads-up before loans and bills are due.", s.remindersOn) { v -> Repo.settings { it.copy(remindersOn = v) } }
                 ToggleRow("Evening recap", "Around 8 pm: what you recorded today and what you can still spend. Off by default.", s.recapOn) { v -> Repo.settings { it.copy(recapOn = v) } }

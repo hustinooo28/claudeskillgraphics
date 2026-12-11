@@ -294,6 +294,8 @@ data class Settings(
     val paydayOn: Boolean = true,
     /** Morning nudge on the day a goal's weekly amount is planned. */
     val savingsNudgeOn: Boolean = true,
+    /** Every morning around 8 am: today's streak goal and a money tip ([MoneyTips]). At most one morning notification a day. */
+    val morningOn: Boolean = true,
     /** Bought the optional "Support Bitz" (Play version). A thank-you only: nothing is locked without it. */
     val supporter: Boolean = false,
     /** Share of weekly income kept as a buffer when working out how much can go to loans (0.05 = 5 %). */
