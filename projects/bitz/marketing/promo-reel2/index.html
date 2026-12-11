@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bitz reel</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/index.css">
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+<script src="motion-kit.js"></script>
+<style>
+  /*
+   * Bitz reel, cut shot for shot to the user's reference ad and its music (16.5 s, 1080×1920).
+   * Every cut, colour flash and word lands on the reference's own timestamps, so it sits on the same beats.
+   */
+  :root { --w: 1080px; --h: 1920px; --acc: #F26A1B; --accLite: #FF7A2B; --dark: #0F0F0F; --ink: #111; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #000; overflow: hidden; }
+  #stage { position: absolute; left: 0; top: 0; width: var(--w); height: var(--h); overflow: hidden; background: #fff;
+    font-family: 'Inter Variable', 'Inter', -apple-system, 'Helvetica Neue', Arial, sans-serif; font-weight: 800; letter-spacing: -0.045em; color: var(--ink); }
+  .shot { position: absolute; inset: 0; visibility: hidden; overflow: hidden; perspective: 2400px; perspective-origin: 50% 45%; }
+  .abs { position: absolute; }
+  .w { display: inline-block; }
+
+  /* phone */
+  .rig { position: absolute; transform-style: preserve-3d; }
+  .phone { position: absolute; inset: 0; border-radius: 15.5em; background: #0B0B0C; padding: 3.5em;
+    box-shadow: 0 0 0 0.45em #2A2A2C inset, 0 6em 12em -3em rgba(0,0,0,.35), 0 2em 4em rgba(0,0,0,.15); }
+  .scr { position: relative; width: 100%; height: 100%; border-radius: 12.2em; overflow: hidden; background: #fff; }
+  .scr > img, .scr > .lock { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+  .scr > :first-child { opacity: 1; }
+  .island { position: absolute; left: 50%; top: 5.6em; width: 30em; height: 8.6em; margin-left: -15em; border-radius: 5em; background: #000; z-index: 3; }
+  .pop { position: absolute; display: block; border-radius: 4.5em; box-shadow: 0 4em 9em -2em rgba(0,0,0,.35); will-change: transform; }
+
+  /* lock screen, drawn here (no real phone UI copied) */
+  .lock { background: radial-gradient(120% 70% at 70% 30%, #FF8A3D 0%, #D9480F 38%, #6E1E05 75%, #2B0A01 100%); color: #fff; letter-spacing: -0.02em; }
+  .lock .date { position: absolute; left: 0; right: 0; top: 13%; text-align: center; font-size: 5.2em; font-weight: 600; opacity: .9; }
+  .lock .time { position: absolute; left: 0; right: 0; top: 15.5%; text-align: center; font-size: 26em; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+  .lock .btn { position: absolute; bottom: 5%; width: 13em; height: 13em; border-radius: 50%; background: rgba(255,255,255,.18); }
+  .lock .bar { position: absolute; bottom: 1.6%; left: 50%; width: 36em; margin-left: -18em; height: 1.4em; border-radius: 1em; background: #fff; }
+  .notif { position: absolute; display: flex; gap: 3.4em; align-items: center; padding: 4em 4.4em; border-radius: 6em;
+    background: rgba(255,255,255,.78); color: #111; font-size: 1em; letter-spacing: -0.01em; box-shadow: 0 3em 7em -2em rgba(0,0,0,.4); }
+  .notif img { width: 12em; height: 12em; border-radius: 3em; flex: none; }
+  .notif b { display: block; font-size: 4.6em; font-weight: 700; }
+  .notif span { display: block; font-size: 4.2em; font-weight: 500; line-height: 1.25; color: #333; }
+  .unlock { position: absolute; inset: 0; background: #fff; opacity: 0; z-index: 4; border-radius: 12.2em; }
+
+  /* type */
+  .big { position: absolute; white-space: nowrap; line-height: .92; }
+  .coin { position: absolute; border-radius: 50%; display: grid; place-items: center; color: #B36A05; font-weight: 800;
+    background: radial-gradient(circle at 35% 30%, #FFE8A3 0%, #F9C23C 38%, #E09511 75%, #B86F08 100%);
+    box-shadow: inset 0 -0.07em 0 rgba(150,80,0,.35), inset 0 0.05em 0 rgba(255,255,255,.45); }
+  .icon { position: absolute; border-radius: 22.5%; overflow: hidden; box-shadow: 0 1.2em 2.4em -0.6em rgba(217,72,15,.45); }
+  .icon img { width: 100%; height: 100%; display: block; }
+
+  /* rows staircase */
+  .rows { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; }
+  .row { position: absolute; left: -330px; width: 660px; height: 150px; border-radius: 75px; background: #fff; display: flex; align-items: center; gap: 34px; padding-left: 40px;
+    font-size: 58px; font-weight: 650; letter-spacing: -0.02em; color: #111;
+    box-shadow: -40px 60px 70px -20px rgba(0,0,0,.18), 0 2px 0 rgba(0,0,0,.04); }
+  .row svg { width: 70px; height: 70px; flex: none; }
+
+  /* tiles */
+  .tile { position: absolute; width: 470px; height: 330px; border-radius: 44px; overflow: hidden; color: #fff; padding: 34px 38px; font-size: 52px; line-height: 1;
+    box-shadow: 0 40px 70px -20px rgba(0,0,0,.3); letter-spacing: -0.03em; }
+  .tile .c { position: absolute; right: -30px; bottom: -40px; width: 230px; height: 230px; font-size: 120px; opacity: .95; }
+  .tile small { display: block; font-size: 30px; font-weight: 600; opacity: .85; margin-top: 12px; letter-spacing: -0.01em; }
+
+  .end { position: absolute; left: 0; right: 0; top: 820px; display: flex; justify-content: center; align-items: center; gap: 26px; }
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <!-- 0 – 2.43 "This is" -->
+  <section class="shot" id="s1" style="background:var(--dark)">
+    <div class="big" id="thisIs" style="left:0; right:0; top:930px; text-align:center; font-size:96px; color:#fff"><span id="tT" style="color:var(--accLite)">T</span>his is</div>
+  </section>
+
+  <!-- 2.43 – 3.0 "Bitz" + coin → icon -->
+  <section class="shot" id="s2" style="background:#fff">
+    <div class="big" id="bitzWord" style="left:0; right:0; top:840px; text-align:center; font-size:190px; color:var(--acc)">Bitz</div>
+    <div class="coin" id="s2coin" style="left:495px; top:1080px; width:90px; height:90px; font-size:52px">₱</div>
+    <div class="icon" id="s2icon" style="left:478px; top:960px; width:124px; height:124px; font-size:124px"><img src="icon.png" alt=""></div>
+  </section>
+
+  <!-- 3.0 – 4.0 lock screen, notification lifts off -->
+  <section class="shot" id="s3" style="background:var(--acc)"></section>
+  <!-- 4.0 – 4.6 card flies into Home -->
+  <section class="shot" id="s4" style="background:#fff"></section>
+  <!-- 4.6 – 5.07 small phone on black -->
+  <section class="shot" id="s5" style="background:#000"></section>
+  <!-- 5.07 – 5.57 nav close-up -->
+  <section class="shot" id="s6" style="background:#fff">
+    <img id="navImg" src="s/nav.png" alt="" style="position:absolute; left:-40px; top:820px; width:2500px; border-radius:110px; box-shadow:0 30px 60px -20px rgba(0,0,0,.18)">
+  </section>
+  <!-- 5.57 – 6.57 big phone turning -->
+  <section class="shot" id="s7" style="background:#fff"></section>
+  <!-- 6.57 – 8.13 "Your money companion" -->
+  <section class="shot" id="s8" style="background:var(--dark)">
+    <div class="big" id="t8a" style="left:-8px; top:96px; font-size:196px"><span class="w">Your</span> <span class="w">money</span></div>
+    <div class="big" id="t8b" style="left:52px; top:270px; font-size:186px"><span class="w">companion</span></div>
+  </section>
+  <!-- 8.13 – 8.73 feature rows -->
+  <section class="shot" id="s9" style="background:#fff"><div class="rows" id="rows"></div></section>
+  <!-- 8.73 – 9.13 small phone on black -->
+  <section class="shot" id="s10" style="background:#000"></section>
+  <!-- 9.13 – 10.3 cards pop out of the goals screen -->
+  <section class="shot" id="s11" style="background:#fff"></section>
+  <!-- 10.3 – 11.27 "Save it." -->
+  <section class="shot" id="s12" style="background:var(--acc)">
+    <div class="big" id="t12" style="left:0; right:0; top:250px; text-align:center; font-size:300px; color:#fff">Save it.</div>
+  </section>
+  <!-- 11.27 – 11.8 tiles -->
+  <section class="shot" id="s13" style="background:#fff"><div id="tiles" class="abs" style="left:0; top:0; width:1080px; height:1920px; transform-style:preserve-3d"></div></section>
+  <!-- 11.8 – 12.87 phone turning -->
+  <section class="shot" id="s14" style="background:#fff"></section>
+  <!-- 12.87 – 14.43 "Tailored to you" -->
+  <section class="shot" id="s15" style="background:var(--dark)">
+    <div class="big" id="t15a" style="left:-8px; top:96px; font-size:206px"><span class="w">Tailored</span></div>
+    <div class="big" id="t15b" style="right:-6px; top:282px; font-size:206px"><span class="w">to</span> <span class="w">you</span></div>
+  </section>
+  <!-- 14.43 – 16.5 end card -->
+  <section class="shot" id="s16" style="background:#fff">
+    <div class="end"><div class="icon" style="position:relative; width:150px; height:150px; font-size:150px"><img src="icon.png" alt=""></div>
+      <div style="font-size:150px; letter-spacing:-0.05em; color:#111">Bitz</div></div>
+    <div id="endLink" style="position:absolute; left:0; right:0; top:1010px; text-align:center; font-size:44px; font-weight:600; letter-spacing:-0.01em; color:#8A8A8E">is.gd/Uw3Kqq</div>
+  </section>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const SW = 1179, SH = 2556;
+
+/**
+ * A phone on [shot], centred at (cx, cy) on the stage, [pw] px wide. [screens]: image names stacked in the
+ * screen (first shown). [pops]: crops of screen elements, placed exactly over them so they can lift out in 3D
+ * ({ id, src, x, y, w } in the 1179-wide screenshot's pixels).
+ */
+function phone(shot, id, pw, cx, cy, screens, pops = [], lock = false) {
+  const b = pw * 0.035, sw = pw - 2 * b, sh = sw * SH / SW, ph = sh + 2 * b, k = sw / SW;
+  const rig = document.createElement('div');
+  rig.className = 'rig'; rig.id = id;
+  Object.assign(rig.style, { width: pw + 'px', height: ph + 'px', fontSize: pw / 100 + 'px', left: cx - pw / 2 + 'px', top: cy - ph / 2 + 'px' });
+  const imgs = screens.map((n) => `<img data-n="${n}" src="s/${n}.jpg" alt="">`).join('');
+  rig.innerHTML = `<div class="phone"><div class="scr">${lock ? lockScreen() : ''}${imgs}<div class="unlock"></div></div><div class="island"></div></div>`;
+  for (const p of pops) {
+    const el = p.html ? Object.assign(document.createElement('div'), { innerHTML: p.html }).firstElementChild : Object.assign(document.createElement('img'), { src: `s/${p.src}.png` });
+    el.classList.add('pop'); el.id = p.id;
+    Object.assign(el.style, { left: b + p.x * k + 'px', top: b + p.y * k + 'px', width: p.w * k + 'px' });
+    rig.appendChild(el);
+  }
+  $('#' + shot).appendChild(rig);
+  return rig;
+}
+function lockScreen() {
+  return `<div class="lock"><div class="date">Thursday, December 11</div><div class="time">9:41</div>
+    <div class="btn" style="left:9%"></div><div class="btn" style="right:9%"></div><div class="bar"></div></div>`;
+}
+const notifHtml = `<div class="notif"><img src="icon.png" alt=""><div><b>Bitz</b><span>Payday! Add your ₱2,000 allowance to your jar.</span></div></div>`;
+
+// ---------- build the phones ----------
+phone('s3', 'p3', 1750, 1240, 1280, [], [{ id: 'notif', html: notifHtml, x: 60, y: 1330, w: 1059 }], true);
+phone('s4', 'p4', 480, 540, 900, ['home'], [{ id: 'popJar', src: 'cardJar', x: 52, y: 1478, w: 1075 }]);
+phone('s5', 'p5', 390, 540, 930, ['home']);
+phone('s7', 'p7', 980, 545, 1420, ['plan']);
+phone('s8', 'p8', 720, 540, 1330, ['streakDark', 'loansDark', 'week', 'bitzy', 'homeDark']);
+phone('s10', 'p10', 340, 540, 930, ['goals']);
+phone('s11', 'p11', 860, 600, 1080, ['goals'], [
+  { id: 'popG1', src: 'cardGoal1', x: 52, y: 1120, w: 1075 },
+  { id: 'popG2', src: 'cardGoal2', x: 52, y: 1822, w: 1075 },
+]);
+phone('s12', 'p12', 380, 540, 1110, ['goals']);
+phone('s14', 'p14', 560, 540, 940, ['ranks']);
+phone('s15', 'p15', 720, 540, 1330, ['home', 'analytics', 'budgets', 'otherJar', 'streak', 'coins', 'goals', 'plan']);
+
+// ---------- feature rows (a staircase in 3D) ----------
+const ICONS = {
+  Jar: '<path d="M18 14h28M20 14v6c-4 3-6 7-6 12v18a6 6 0 0 0 6 6h24a6 6 0 0 0 6-6V32c0-5-2-9-6-12v-6M16 8h32v6H16z"/>',
+  Goals: '<path d="M16 56V10M16 12h30l-6 9 6 9H16"/>',
+  Loans: '<rect x="8" y="16" width="48" height="32" rx="6"/><path d="M8 26h48M16 40h10"/>',
+  Bills: '<path d="M16 8h32v48l-6-4-5 4-5-4-5 4-5-4-6 4zM23 20h18M23 29h18M23 38h11"/>',
+  Streaks: '<path d="M32 58c-11 0-18-7-18-17 0-9 7-14 9-22 4 4 5 8 5 12 3-2 4-6 4-11 8 5 16 13 16 22 0 9-6 16-16 16z"/>',
+  Ranks: '<path d="M32 6l16 9v18L32 42 16 33V15zM24 42l-4 16 12-6 12 6-4-16"/>',
+};
+Object.keys(ICONS).forEach((name, i) => {
+  const r = document.createElement('div');
+  r.className = 'row'; r.id = 'row' + i; r.style.top = (i * 190 - 560) + 'px';
+  r.innerHTML = `<svg viewBox="0 0 64 64" fill="none" stroke="#F26A1B" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>${name}`;
+  $('#rows').appendChild(r);
+});
+
+// ---------- goal tiles ----------
+[
+  ['Emergency fund', 'Ipon for the unexpected', 'linear-gradient(135deg,#FF8A3D,#D9480F)', 70, 330, -16, 'm'],
+  ['New phone', '₱18,500 to go', 'linear-gradient(135deg,#FFC24D,#F08A00)', 560, 250, 12, 't'],
+  ['Tuition', 'Due June', 'linear-gradient(135deg,#B8571B,#6E2A08)', 40, 820, 10, 'p'],
+  ['Beach trip', '₱11,200 saved', 'linear-gradient(135deg,#FF7E6B,#E0434A)', 560, 760, -9, 'b'],
+  ['Pay off loans', 'Debt-free by April', 'linear-gradient(135deg,#7E8F2C,#4E5C12)', 170, 1260, -12, 'l'],
+].forEach(([name, sub, bg, x, y, rot], i) => {
+  const t = document.createElement('div');
+  t.className = 'tile'; t.id = 'tile' + i;
+  Object.assign(t.style, { left: x + 'px', top: y + 'px', background: bg });
+  t.innerHTML = `${name}<small>${sub}</small><div class="coin c">₱</div>`;
+  t.dataset.rot = rot;
+  $('#tiles').appendChild(t);
+});
+
+// ---------- timeline ----------
+const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
+const ACC = '#F26A1B', LITE = '#FF7A2B', DARK = '#0F0F0F';
+const cut = (t, id) => MK.cut(tl, '#' + id, t);
+const show = (t, rig, n) => { tl.set(`#${rig} .scr > img`, { opacity: 0 }, t); tl.set(`#${rig} .scr > img[data-n="${n}"]`, { opacity: 1 }, t); };
+gsap.set('.rig', { transformPerspective: 0 });
+
+// 1. "This is" (0 – 2.43): holds, then shrinks and turns orange.
+cut(0, 's1');
+tl.fromTo('#thisIs', { opacity: 0 }, { opacity: 1, duration: 0.25, ease: 'none' }, 0);
+tl.to('#thisIs', { color: LITE, duration: 0.2, ease: 'none' }, 1.9);
+tl.to('#thisIs', { scale: 0.52, y: 70, duration: 0.5, ease: 'power2.inOut' }, 1.9);
+
+// 2. "Bitz" (2.43 – 3.0): a coin rises under the word and turns into the app icon.
+cut(2.43, 's2');
+tl.fromTo('#bitzWord', { scale: 1.06 }, { scale: 1, duration: 0.57, ease: 'power2.out' }, 2.43);
+tl.fromTo('#s2coin', { y: 60, opacity: 1 }, { y: -40, duration: 0.25, ease: 'power3.out' }, 2.43);
+tl.set('#s2icon', { scale: 0, opacity: 0 }, 2.43);
+tl.to('#s2coin', { scale: 0, duration: 0.08, ease: 'power2.in' }, 2.66);
+tl.to('#s2icon', { scale: 1, opacity: 1, duration: 0.3, ease: 'back.out(2.2)' }, 2.7);
+
+// 3. Lock screen (3.0 – 4.0): huge phone pulls back, the stage turns white, the phone turns and the notification lifts off.
+cut(3.0, 's3');
+gsap.set('#p3', { rotationY: -10, rotationX: 4 });
+tl.fromTo('#p3', { scale: 1.08, x: 0, y: 0 }, { scale: 0.96, x: -60, y: -20, duration: 0.43, ease: 'none' }, 3.0);
+tl.set('#s3', { backgroundColor: '#fff' }, 3.43);
+tl.to('#p3', { scale: 0.74, x: -330, y: -60, rotationY: -32, rotationX: 6, duration: 0.55, ease: 'power2.inOut' }, 3.43);
+tl.to('#notif', { z: 420, x: -170, y: -30, rotationY: 22, duration: 0.45, ease: 'power3.out' }, 3.5);
+tl.to('#p3 .unlock', { opacity: 1, duration: 0.12, ease: 'none' }, 3.86);
+
+// 4. Home (4.0 – 4.6): the jar card flies in and lands in its place on the screen.
+cut(4.0, 's4');
+tl.fromTo('#p4', { rotationY: -20, rotationX: 8, scale: 1.08 }, { rotationY: -4, rotationX: 2, scale: 1, duration: 0.6, ease: 'power3.out' }, 4.0);
+tl.fromTo('#popJar', { z: 700, x: -330, y: -260, rotationY: 38, rotationZ: -10 }, { z: 0, x: 0, y: 0, rotationY: 0, rotationZ: 0, duration: 0.42, ease: 'power3.out' }, 4.0);
+
+// 5. Small phone on black (4.6 – 5.07), turning.
+cut(4.6, 's5');
+tl.fromTo('#p5', { rotationY: -6 }, { rotationY: 22, duration: 0.47, ease: 'none' }, 4.6);
+
+// 6. The nav bar up close (5.07 – 5.57), panning.
+cut(5.07, 's6');
+tl.fromTo('#navImg', { x: 120, rotationY: 12 }, { x: -260, rotationY: 4, duration: 0.5, ease: 'power1.out' }, 5.07);
+
+// 7. Big phone turning (5.57 – 6.57).
+cut(5.57, 's7');
+tl.fromTo('#p7', { rotationY: 24, rotationX: 6, x: -30 }, { rotationY: -18, rotationX: 3, x: 30, duration: 1.0, ease: 'none' }, 5.57);
+
+// 8. "Your money companion" (6.57 – 8.13): words land, then the frame flashes on the beat.
+cut(6.57, 's8');
+gsap.set('#p8', { rotationX: 6, rotationY: -6 });
+tl.fromTo('#p8', { scale: 1 }, { scale: 1.07, duration: 1.56, ease: 'none' }, 6.57);
+const w8 = document.querySelectorAll('#s8 .w');
+tl.set(w8, { opacity: 0 }, 6.57);
+tl.set('#s8 .big', { color: LITE }, 6.57);
+[6.57, 6.7, 6.8].forEach((t, i) => tl.fromTo(w8[i], { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.12, ease: 'power2.out' }, t));
+const flash = (t, shot, bg, ink) => { tl.set('#' + shot, { backgroundColor: bg }, t); tl.set(`#${shot} .big`, { color: ink }, t); };
+flash(6.9, 's8', DARK, '#fff');
+flash(7.1, 's8', ACC, '#fff');
+show(7.17, 'p8', 'loansDark');
+flash(7.3, 's8', '#fff', '#111'); show(7.3, 'p8', 'week');
+flash(7.47, 's8', ACC, '#fff'); show(7.47, 'p8', 'bitzy');
+flash(7.63, 's8', DARK, '#fff'); show(7.63, 'p8', 'homeDark');
+
+// 9. Feature rows (8.13 – 8.73): a staircase sliding up through the frame.
+cut(8.13, 's9');
+gsap.set('#rows', { rotationX: 42, rotationZ: -30, transformPerspective: 2400 });
+tl.fromTo('#rows', { x: -120, y: 380, scale: 1.75 }, { x: 0, y: 40, scale: 1.55, duration: 0.6, ease: 'power1.out' }, 8.13);
+document.querySelectorAll('.row').forEach((r, i) => tl.fromTo(r, { x: -500, y: 700, opacity: 0 }, { x: 0, y: 0, opacity: 1, duration: 0.32, ease: 'power3.out' }, 8.13 + i * 0.045));
+
+// 10. Small phone on black (8.73 – 9.13).
+cut(8.73, 's10');
+tl.fromTo('#p10', { scale: 1 }, { scale: 1.05, duration: 0.4, ease: 'none' }, 8.73);
+
+// 11. Goals (9.13 – 10.3): the small phone on white, then close and tilted while the goal cards lift out, then back.
+cut(9.13, 's11');
+tl.set('#p11', { scale: 0.395, x: -60, y: -150, rotationY: 0, rotationX: 0, rotationZ: 0 }, 9.13);
+tl.set('#p11', { scale: 1, x: 0, y: 0, rotationY: 26, rotationX: 10, rotationZ: -4 }, 9.27);
+tl.to('#p11', { rotationY: 16, duration: 0.43, ease: 'none' }, 9.27);
+tl.fromTo('#popG1', { z: 0, x: 0 }, { z: 260, x: -190, y: -40, duration: 0.4, ease: 'power3.out' }, 9.3);
+tl.fromTo('#popG2', { z: 0, x: 0 }, { z: 180, x: -120, y: 10, duration: 0.4, ease: 'power3.out' }, 9.36);
+tl.to('#p11', { scale: 0.62, x: -60, y: -130, rotationY: 0, rotationX: 0, rotationZ: 0, duration: 0.3, ease: 'power3.inOut' }, 9.7);
+tl.to(['#popG1', '#popG2'], { z: 0, x: 0, y: 0, duration: 0.3, ease: 'power3.inOut' }, 9.9);
+tl.to('#p11', { scale: 0.5, duration: 0.3, ease: 'power2.out' }, 10.0);
+
+// 12. "Save it." (10.3 – 11.27) behind a small phone, flashing orange, white, black.
+cut(10.3, 's12');
+tl.fromTo(['#p12', '#t12'], { scale: 1 }, { scale: 1.07, duration: 0.97, ease: 'none' }, 10.3);
+flash(10.3, 's12', ACC, '#fff');
+flash(10.7, 's12', '#fff', ACC);
+flash(10.83, 's12', '#000', LITE);
+
+// 13. Goal tiles tumbling (11.27 – 11.8).
+cut(11.27, 's13');
+document.querySelectorAll('.tile').forEach((t, i) => {
+  const r = +t.dataset.rot;
+  tl.fromTo(t, { rotationZ: r, rotationX: 24, rotationY: -18 + i * 9, y: 140 + i * 30, z: -80 * i },
+    { rotationZ: r * 0.55, rotationX: 10, rotationY: -6 + i * 4, y: -40, duration: 0.53, ease: 'power2.out' }, 11.27);
+});
+tl.to('#tiles', { scale: 0.72, duration: 0.18, ease: 'power2.in' }, 11.62);
+
+// 14. Ranks screen turning (11.8 – 12.87).
+cut(11.8, 's14');
+tl.fromTo('#p14', { rotationY: -24, rotationX: 6, scale: 1 }, { rotationY: 22, rotationX: 3, scale: 1.04, duration: 1.07, ease: 'none' }, 11.8);
+
+// 15. "Tailored to you" (12.87 – 14.43) with a new screen on every beat.
+cut(12.87, 's15');
+gsap.set('#p15', { rotationX: 6, rotationY: 5 });
+tl.fromTo('#p15', { scale: 1 }, { scale: 1.07, duration: 1.56, ease: 'none' }, 12.87);
+const w15 = document.querySelectorAll('#s15 .w');
+tl.set(w15, { opacity: 0 }, 12.87);
+tl.set('#s15 .big', { color: LITE }, 12.87);
+[12.87, 13.0, 13.1].forEach((t, i) => tl.fromTo(w15[i], { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.1, ease: 'power2.out' }, t));
+flash(13.2, 's15', DARK, '#fff');
+flash(13.43, 's15', ACC, '#fff'); show(13.43, 'p15', 'analytics');
+flash(13.6, 's15', '#fff', ACC); show(13.6, 'p15', 'budgets');
+flash(13.77, 's15', DARK, '#fff'); show(13.77, 'p15', 'otherJar');
+flash(13.85, 's15', ACC, '#fff'); show(13.85, 'p15', 'streak');
+flash(13.93, 's15', DARK, '#fff'); show(13.93, 'p15', 'coins');
+flash(14.1, 's15', '#fff', ACC); show(14.1, 'p15', 'goals');
+flash(14.27, 's15', ACC, '#fff'); show(14.27, 'p15', 'plan');
+
+// 16. End card (14.43 – 16.5).
+cut(14.43, 's16');
+tl.set('#endLink', { opacity: 0 }, 14.43);
+tl.to('#endLink', { opacity: 1, duration: 0.4, ease: 'none' }, 15.0);
+tl.to({}, { duration: 0.01 }, 16.49);
+
+MK.mount(tl);
+</script>
+</body>
+</html>
