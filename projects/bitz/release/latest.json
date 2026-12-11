@@ -1,6 +1,6 @@
 {
-  "version": "1.16.1",
+  "version": "1.17.0",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "dfaf10cae31c81d3b02be1724bb3de4089e6b4567d5963fe107b4420718a7ecf",
-  "notes": "A cleaner Home: the spending, debt and savings cards now show just the amount and progress, plus a warning only when a payment is late. Tap a card for the details (next due date, weekly plan, debt-free estimate, next contribution). Activity is neater: one card per day with each entry's time and the day's totals, and the month arrows line up. Small shares show as <1% instead of 0%."
+  "sha256": "44a5ddaf986504a7d4eac396637c61714465a161ffea3ee130ebc3166bbea77b",
+  "notes": "Faster and clearer. Log a spend in two taps: pick the category and it's saved, with Undo. Every tab now shows its name. Your jar balance is bigger and bolder. The + menu uses the same words as your jar card (Expense, Add money). The streak dot only shows when your streak needs you today. Clearer first-time setup, calmer repayment-plan advice, nothing cut off on small phones or large text, and no more pep-talk lines under titles."
 }
