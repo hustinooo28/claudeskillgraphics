@@ -154,6 +154,19 @@ fun AppData.moneyFlow(month: Boolean, now: Long = today(), maxCategories: Int = 
     return MoneyFlow(slices, (if (ofIncome) income else out).pesos(), ofIncome)
 }
 
+/**
+ * The same flow in at most four parts, one per kind, in a fixed order: spending (every category
+ * together), savings, loans, and what's left. The chart colours follow the kind, never the size.
+ * Sums in centavos.
+ */
+fun MoneyFlow.byKind(): List<FlowSlice> = FlowSlice.Kind.values().mapNotNull { k ->
+    val c = slices.filter { it.kind == k }.sumOf { it.amount.cents() }
+    if (c <= 0) null else FlowSlice(when (k) {
+        FlowSlice.Kind.SPENT -> "Spending"; FlowSlice.Kind.SAVED -> "Savings"
+        FlowSlice.Kind.LOANS -> "Loans"; FlowSlice.Kind.KEPT -> "Left over"
+    }, c.pesos(), k)
+}
+
 // ---------- patterns ----------
 
 /** Something that seems to repeat: the same thing, about the same amount, at a steady interval. */

@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.drawBehind
@@ -138,24 +139,20 @@ private fun BigFigure(value: Double, cur: String, tail: String, modifier: Modifi
 }
 
 /**
- * Analytics at a glance: what you spent this week, on what, and how that compares with last week.
- * Only from what you recorded (compareWeeks), never from the income you planned. Tap for the full page.
+ * Analytics at a glance: what you spent this week, and where the week's money went (spending,
+ * savings, loans, what's left). Only from what you recorded. Tap for the full page.
  */
 @Composable
-fun AnalyticsCard(
-    data: AppData, modifier: Modifier = Modifier,
-    brush: androidx.compose.ui.graphics.Brush? = null, radius: androidx.compose.ui.unit.Dp = 26.dp, onClick: () -> Unit,
-) {
+fun AnalyticsCard(data: AppData, modifier: Modifier = Modifier, radius: androidx.compose.ui.unit.Dp = 26.dp, onClick: () -> Unit) {
     val cur = data.settings.currency
     val cmp = remember(data) { data.compareWeeks(withLoans = true) }
-    // Where the week's money went: spending, savings, loans (the same split as Analytics).
-    val slices = remember(data) { data.moneyFlow(false, maxCategories = 2).slices.map { it.name to it.amount } }
-    BCard(modifier, onClick = onClick, brush = brush, radius = radius) {
+    val flow = remember(data) { data.moneyFlow(false) }
+    BCard(modifier, onClick = onClick, radius = radius) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Analytics", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Open analytics", Modifier.size(20.dp), tint = extra.muted)
         }
-        if (slices.isEmpty()) {
+        if (flow.slices.isEmpty()) {
             Text("Nothing spent this week yet. Record what you buy and it shows up here.",
                 style = MaterialTheme.typography.bodyMedium, color = extra.muted, modifier = Modifier.padding(top = 8.dp))
             return@BCard
@@ -165,7 +162,7 @@ fun AnalyticsCard(
             Text(" spent this week", style = MaterialTheme.typography.bodyMedium, color = extra.muted, modifier = Modifier.padding(bottom = 4.dp).weight(1f))
             cmp.change?.let { ChangeChip(it) }
         }
-        ShareBar(slices, Modifier.padding(top = 12.dp))
+        FlowBar(flow.byKind(), Modifier.padding(top = 14.dp))
     }
 }
 
@@ -182,31 +179,45 @@ fun ChangeChip(change: Double) {
 }
 
 /**
- * Shades of the one brand orange, biggest slice darkest. On an orange card the slices are white and
- * cream instead, so they stand out from the card (orange on orange can't be told apart).
+ * One colour per kind, the same on every screen: spending brand orange, savings teal, loans violet.
+ * "Left over" has no colour: it is the empty part of the bar. Checked for colour-blind separation
+ * and against the card in light and dark mode.
  */
 @Composable
-fun sliceColors(): List<Color> = if (LocalOnHero.current)
-    listOf(Color.White, Color(0xFFFFE6A0), Color.White.copy(alpha = 0.62f), Color(0xFF5A1E00).copy(alpha = 0.55f), Color.White.copy(alpha = 0.32f))
-else listOf(Palette.Burnt, MaterialTheme.colorScheme.primary, Palette.OrangeBright.copy(alpha = 0.6f),
-    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), extra.muted.copy(alpha = 0.35f))
+fun kindColor(k: FlowSlice.Kind): Color {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    return when (k) {
+        FlowSlice.Kind.SPENT -> if (dark) Color(0xFFE76624) else Color(0xFFE85002)
+        FlowSlice.Kind.SAVED -> if (dark) Color(0xFF00A888) else Color(0xFF00B894)
+        FlowSlice.Kind.LOANS -> if (dark) Color(0xFF9887EF) else Color(0xFF6A4CE2)
+        FlowSlice.Kind.KEPT -> extra.panel
+    }
+}
 
-/** One bar split by category, with the names and amounts under it. */
+/** Where the money went, as one bar: a segment per kind, what's left as the empty track; names and shares under it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ShareBar(slices: List<Pair<String, Double>>, modifier: Modifier = Modifier, cur: String? = null) {
-    val total = slices.sumOf { it.second }.coerceAtLeast(0.01)
-    val colors = sliceColors()
+fun FlowBar(parts: List<FlowSlice>, modifier: Modifier = Modifier) {
+    val total = parts.sumOf { it.amount }.coerceAtLeast(0.01)
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val track = if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.07f)
+    fun pct(v: Double) = (v / total * 100).let { if (it > 0 && it < 1) "<1" else kotlin.math.round(it).toInt().toString() }
     Column(modifier) {
-        Row(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(extra.panel), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            slices.forEachIndexed { i, (_, v) -> if (v / total > 0.004) Box(Modifier.weight((v / total).toFloat()).fillMaxHeight().background(colors[i % colors.size])) }
+        Row(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(track), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            parts.forEach { p ->
+                val w = (p.amount / total).toFloat()
+                if (w > 0.004) Box(Modifier.weight(w).fillMaxHeight()
+                    .then(if (p.kind == FlowSlice.Kind.KEPT) Modifier else Modifier.background(kindColor(p.kind))))
+            }
         }
         FlowRow(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            slices.forEachIndexed { i, (name, v) ->
+            parts.forEach { p ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(colors[i % colors.size]))
-                    Text(name, style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, modifier = Modifier.padding(start = 5.dp))
-                    Text(" ${(v / total * 100).let { if (it > 0 && it < 1) "<1" else kotlin.math.round(it).toInt().toString() }}%", style = MaterialTheme.typography.labelMedium)
+                    // Left over is drawn as an empty ring, like the empty end of the bar.
+                    Box(Modifier.size(9.dp).clip(CircleShape).then(
+                        if (p.kind == FlowSlice.Kind.KEPT) Modifier.border(1.5.dp, extra.muted, CircleShape) else Modifier.background(kindColor(p.kind))))
+                    Text(p.name, style = MaterialTheme.typography.bodySmall, color = extra.muted, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+                    Text(" ${pct(p.amount)}%", style = MaterialTheme.typography.labelMedium)
                 }
             }
         }

@@ -342,6 +342,7 @@ class ScreenshotTest {
     }
     @Config(qualifiers = "w393dp-h1900dp-xxhdpi")
     @Test fun analysis() = shot("19-analytics") { AnalysisScreen(sample) }
+    @Test fun analysisDark() = shot("19c-analytics-dark", dark = true) { AnalysisScreen(sample) }
     /** A student on a school-day allowance: the chart looks a week ahead instead of stopping tomorrow. */
     @Config(qualifiers = "w393dp-h1300dp-xxhdpi")
     @Test fun analysisStudent() = shot("19c-analytics-student") {

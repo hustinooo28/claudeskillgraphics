@@ -201,6 +201,15 @@ Testers said Bitz felt "like a multiple-choice test". 1.11 gives each task a cle
 
 ## 1.17: fewer taps, clearer words
 
+- **1.17.1, charts and the plan card:** the money-flow bar has one part per kind in a fixed order
+  (`MoneyFlow.byKind`: Spending, Savings, Loans, Left over), each with its own colour on every screen
+  (`kindColor`: brand orange, teal, violet; checked for colour-blind separation in light and dark).
+  Left over is the empty part of the bar with a ring in the legend, never a second white. Home's
+  Analytics card is a plain card so the colours read. The Analytics tab's top card keeps the total,
+  one comparison line and the bar; its stats row, "Includes … loans" and "Nothing to compare" lines
+  are gone (the "Where it went" list has the detail, with bars in the same colours). The repayment
+  plan card shows the amount, done-by date, jar amount today and progress; per-day amounts, what's
+  left to live on and the next due date open under "Details".
 - **Two taps to log a spend.** A new expense saves the moment its category is picked
   (`TxnForm` → `saveNow`): `Repo.addTxn` validates and persists it first, then the sheet closes and
   a toast says "Saved ₱X for Food" with **Undo** (`Ui.toastUndo`), which deletes that same entry

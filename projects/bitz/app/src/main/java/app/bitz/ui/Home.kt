@@ -132,12 +132,9 @@ fun HomeScreen(data: AppData, stagePage: Int = 0) {
         // above already has the buttons to add them.
         if (data.debts.isNotEmpty()) item { DebtProgressCard(data, Modifier.padding(top = 12.dp).rise(3)) }
         if (data.goals.isNotEmpty()) item { SavingsProgressCard(data, Modifier.padding(top = 12.dp).rise(3)) }
-        // Analytics: what you spent this week and on what. Tap for the whole picture.
-        item {
-            Box(Modifier.padding(top = 24.dp).rise(3)) { OnWarm {
-                AnalyticsCard(data, brush = WarmBrush, radius = 36.dp) { ui.go(Route.Analysis) }
-            } }
-        }
+        // Analytics: what you spent this week and where the money went. A plain card, so the bar's
+        // colours read the same here as on the Analytics tab. Tap for the whole picture.
+        item { AnalyticsCard(data, Modifier.padding(top = 12.dp).rise(3)) { ui.go(Route.Analysis) } }
 
         val recent = data.txns.sortedWith(compareByDescending<Txn> { it.epochDay }.thenByDescending { it.minute ?: -1 }).take(3)
         item { SectionHeader("Recent", if (data.txns.isNotEmpty()) "See all" else null) { ui.go(Route.Activity) } }

@@ -6,6 +6,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.Icons
 import androidx.compose.ui.graphics.graphicsLayer
@@ -93,35 +94,46 @@ fun PayPlanScreen(data: AppData, chooseOwn: Boolean = false) {
         // The answer: what to set aside and when you're done.
         item {
             BCard(Modifier.rise(0), radius = 28.dp, padding = 20.dp) {
+                // What matters first: the amount, when you're done, what leaves the jar today, and how far along.
+                // The rest (per day, what's left to live on, the next due date) opens on a tap.
                 Text("Pay every $day", style = MaterialTheme.typography.bodyMedium, color = extra.muted)
                 MoneyText(w, cur, MaterialTheme.typography.displayLarge, decimals = false, modifier = Modifier.padding(top = 4.dp))
-                if (every != PayEvery.WEEK) Text("About ${per(w)}", style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                if (payNow.isNotEmpty())
-                    Text("+ ${money(payNow.sumOf { it.amount }, cur, false)} from your jar now", style = MaterialTheme.typography.titleSmall)
                 Text(
                     sim.doneDay?.let { "${if (openLoans.size > 1) "All ${openLoans.size} loans" else "Loan"} done by ${it.pretty()}" } ?: "Not enough to clear your loans",
                     style = MaterialTheme.typography.titleSmall,
                 )
-                room?.let { r ->
-                    Text("Leaves about ${per((r.income - r.bills - w).coerceAtLeast(0.0))} for everything else",
-                        style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 2.dp))
-                }
-                // When the next installment is actually due: paying each week gets it ready early.
-                dues.minByOrNull { it.day }?.takeIf { it.day > now + 7 }?.let { d ->
-                    Text("Next due ${d.day.pretty()} (${money(d.amount, cur, false)}). Paying weekly gets it ready early.",
-                        style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 2.dp))
-                }
-                // A plan started mid-week only asks for the allowance days that are left this week.
-                val thisWeek = remember(data) { data.planWeek(now) }
-                if (isSaved && thisWeek != null && thisWeek.dueCents < w.cents() && thisWeek.leftCents > 0)
-                    Text("This week: ${money(thisWeek.left, cur, false)}, for the days left since you started",
-                        style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 2.dp))
+                if (payNow.isNotEmpty())
+                    Text("+ ${money(payNow.sumOf { it.amount }, cur, false)} from your jar now", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp))
                 Spacer(Modifier.height(16.dp))
                 val paidSoFar = data.debts.sumOf { it.paidAmount() }
                 val total = paidSoFar + all.sumOf { it.amount }
                 Bar((paidSoFar / total).toFloat(), MaterialTheme.colorScheme.primary, height = 8.dp)
-                Text("${money(paidSoFar, cur, false)} paid of ${money(total, cur, false)}", style = MaterialTheme.typography.bodySmall,
-                    color = extra.muted, modifier = Modifier.padding(top = 6.dp))
+                val thisWeek = remember(data) { data.planWeek(now) }
+                val details = buildList {
+                    if (every != PayEvery.WEEK) add("About ${per(w)}")
+                    room?.let { r -> add("Leaves about ${per((r.income - r.bills - w).coerceAtLeast(0.0))} for everything else") }
+                    // When the next installment is actually due: paying each week gets it ready early.
+                    dues.minByOrNull { it.day }?.takeIf { it.day > now + 7 }?.let { d -> add("Next due ${d.day.pretty()} (${money(d.amount, cur, false)})") }
+                    // A plan started mid-week only asks for the allowance days that are left this week.
+                    if (isSaved && thisWeek != null && thisWeek.dueCents < w.cents() && thisWeek.leftCents > 0)
+                        add("This week: ${money(thisWeek.left, cur, false)}, for the days left since you started")
+                }
+                var more by remember { mutableStateOf(false) }
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp).then(if (details.isNotEmpty()) Modifier.pressable(scaleTo = 0.98f) { more = !more } else Modifier),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("${money(paidSoFar, cur, false)} paid of ${money(total, cur, false)}", style = MaterialTheme.typography.bodySmall,
+                        color = extra.muted, modifier = Modifier.weight(1f))
+                    if (details.isNotEmpty()) {
+                        Text(if (more) "Less" else "Details", style = MaterialTheme.typography.labelLarge, color = extra.muted)
+                        Icon(if (more) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(18.dp), tint = extra.muted)
+                    }
+                }
+                AnimatedVisibility(more, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        details.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = extra.muted) }
+                    }
+                }
                 Spacer(Modifier.height(14.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                     // A short status on a neutral chip (orange on pale orange was hard to read).

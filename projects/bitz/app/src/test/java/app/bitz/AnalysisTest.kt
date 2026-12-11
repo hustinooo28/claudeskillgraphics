@@ -146,6 +146,20 @@ class AnalysisTest {
         assertTrue(noIn.slices.none { it.kind == FlowSlice.Kind.KEPT })
     }
 
+    @Test fun theFlowBarHasOnePartPerKindInAFixedOrder() {
+        val inc = Txn(epochDay = monday, amount = 1000.0, type = TxnType.IN, category = "Allowance")
+        val loan = Txn(epochDay = monday, amount = 150.0, type = TxnType.OUT, category = LOAN_PAYMENT)
+        val g = Goal(name = "Phone", target = 5000.0, history = listOf(Deposit(monday, 140.0)))
+        val d = AppData(txns = listOf(inc, out(monday, 130.0, "Education"), out(monday, 90.0, "Transport"), out(monday, 0.1, "Food"), loan), goals = listOf(g))
+        val parts = d.moneyFlow(false, monday).byKind()
+        // Every category is one "Spending" part; colours follow the kind, so the order never changes.
+        assertEquals(listOf("Spending", "Savings", "Loans", "Left over"), parts.map { it.name })
+        assertEquals(listOf(220.1, 140.0, 150.0, 489.9), parts.map { it.amount })
+        assertEquals(1000.0, parts.sumOf { it.amount }, 1e-9)
+        // Nothing saved and no loans: those parts are left out, not shown at 0%.
+        assertEquals(listOf("Spending", "Left over"), AppData(txns = listOf(inc, out(monday, 50.0, "Food"))).moneyFlow(false, monday).byKind().map { it.name })
+    }
+
     @Test fun aNewUserGetsAnEarlyForecastLabelledAsSuch() {
         val d = AppData(profile = student, jar = Jar(balance = 500.0), txns = listOf(out(now - 1, 40.0, "Transport"), out(now, 20.0, "Transport")))
         val f = d.forecast(now, minDays = 7)!!

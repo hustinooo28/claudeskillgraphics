@@ -66,24 +66,14 @@ fun AnalysisScreen(data: AppData) {
                     MoneyText(cmp.current, cur, MaterialTheme.typography.displaySmall, decimals = false, modifier = Modifier.weight(1f))
                     cmp.change?.let { ChangeChip(it) }
                 }
-                // Loan payments are money out too, so they're in the total; this line says how much of it.
-                if (cmp.loans > 0) Text("Includes ${money(cmp.loans, cur, false)} paid to loans",
+                // One line of context, only when there is something to compare with.
+                if (cmp.previous > 0) Text("${money(cmp.previous, cur, false)} ${cmp.label}",
                     style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                Text(if (cmp.previous > 0) "${money(cmp.previous, cur, false)} ${cmp.label}" else "Nothing to compare with yet",
-                    style = MaterialTheme.typography.bodySmall, color = extra.muted)
-                // Where the money went: spending, savings and loans (and what's left of what came in), as shares.
+                // Where the money went in four parts (the list below has every category).
                 if (flow.slices.isNotEmpty()) {
-                    Text((if (flow.ofIncome) "Of the ${money(flow.base, cur, false)} that came in" else "Of the ${money(flow.base, cur, false)} that went out") +
-                        if (monthView) " this month" else " this week",
-                        style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
-                    ShareBar(flow.slices.map { it.name to it.amount })
-                }
-                Spacer(Modifier.height(14.dp)); Hairline(); Spacer(Modifier.height(12.dp))
-                val s = remember(data, monthView) { data.summary(monthView) }
-                Row {
-                    Stat("Money in", s.income, cur, Modifier.weight(1f), extra.positive)
-                    Stat("Saved", s.saved, cur, Modifier.weight(1f), MaterialTheme.colorScheme.primary)
-                    Stat("Paid to loans", s.paid, cur, Modifier.weight(1f))
+                    Text(if (flow.ofIncome) "Of the ${money(flow.base, cur, false)} that came in" else "Of the ${money(flow.base, cur, false)} that went out",
+                        style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
+                    FlowBar(flow.byKind())
                 }
             }
         }
@@ -110,7 +100,8 @@ fun AnalysisScreen(data: AppData) {
                                 Text("$pct%", style = MaterialTheme.typography.labelMedium, color = extra.muted, modifier = Modifier.padding(end = 8.dp))
                                 Text(money(c.amount, cur, false), style = MaterialTheme.typography.titleSmall)
                             }
-                            Bar(flow.share(c).toFloat().coerceIn(0f, 1f), if (c.kind == FlowSlice.Kind.KEPT) extra.muted else MaterialTheme.colorScheme.primary,
+                            // Same colour as its part of the bar above.
+                            Bar(flow.share(c).toFloat().coerceIn(0f, 1f), if (c.kind == FlowSlice.Kind.KEPT) extra.muted else kindColor(c.kind),
                                 Modifier.padding(top = 6.dp), height = 6.dp)
                             if (c.before > 0) Text("${money(c.before, cur, false)} before", style = MaterialTheme.typography.bodySmall,
                                 color = extra.muted, modifier = Modifier.padding(top = 4.dp))
