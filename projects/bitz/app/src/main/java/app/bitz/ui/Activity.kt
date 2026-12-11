@@ -111,7 +111,10 @@ fun ActivityScreen(data: AppData) {
                         if (i > 0) Hairline(inset = 56.dp)
                         ListRow(
                             title = t.note.ifBlank { t.category },
-                            subtitle = listOfNotNull(t.minute?.let { clockLabel(it) }, t.category.takeIf { t.note.isNotBlank() }).joinToString(" · ").ifBlank { null },
+                            // Every row has a second line, so rows line up: the time, and what it was for. Entries from before
+                            // times were kept (or recorded for an earlier day) say what kind of entry they are instead.
+                            subtitle = listOfNotNull(t.minute?.let { clockLabel(it) }, t.category.takeIf { t.note.isNotBlank() }).joinToString(" · ")
+                                .ifBlank { if (t.type == TxnType.IN) "Money in" else "Expense" },
                             trailing = (if (t.type == TxnType.IN) "+" else "−") + money(t.amount, cur),
                             trailingColor = if (t.type == TxnType.IN) extra.positive else MaterialTheme.colorScheme.onSurface,
                             leading = { TxnIcon(t.type, t.category) },
@@ -130,7 +133,7 @@ fun BudgetsScreen(data: AppData) {
     val status = remember(data) { data.budgets.map { data.budgetStatus(it) } }
     Page {
         item {
-            ScreenTitle("Budgets", "Spending limits per category", onBack = ui.back, actions = {
+            ScreenTitle("Budgets", onBack = ui.back, actions = {
                 RoundIcon(Icons.Outlined.Add, "Add budget", ink = false) { ui.sheet(Sheet.EditBudget()) }
             })
         }

@@ -46,9 +46,16 @@ fun DebtsScreen(data: AppData) {
                         style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 6.dp))
                     sum.next?.let { n ->
                         val late = n.epochDay < today()
-                        Text((if (late) "Late: " else "Next: ") + "${n.title} ${money(n.amount, cur, false)} · ${n.epochDay.relative()}",
-                            style = MaterialTheme.typography.bodyMedium, color = if (late) extra.negative else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(top = 12.dp))
+                        // What and when on the left, the amount on the right: nothing wraps mid-amount.
+                        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(n.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                Text((if (late) "Late · " else "Next · ") + n.epochDay.relative(), style = MaterialTheme.typography.bodySmall,
+                                    color = if (late) extra.negative else extra.muted)
+                            }
+                            Text(money(n.amount, cur, false), style = MaterialTheme.typography.titleSmall,
+                                color = if (late) extra.negative else MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(start = 12.dp))
+                        }
                     }
                     // Without a repayment plan, the end date on the lenders' schedules (the plan banner shows its own).
                     if (data.payPlan == null) sum.debtFreeDay?.let { free ->
@@ -185,7 +192,7 @@ fun DebtDetailScreen(data: AppData, id: String) {
                     if (i > 0) Hairline(56.dp)
                     val late = !inst.paid && inst.dueEpochDay < today()
                     Row(
-                        Modifier.fillMaxWidth().clickable {
+                        Modifier.fillMaxWidth().pressable(scaleTo = 0.98f) {
                             when {
                                 // Lender-confirmed: tapping takes the confirmation back. Money moved by Bitz is untouched.
                                 inst.confirmed -> Repo.confirmInstallment(d.id, inst.index, false)

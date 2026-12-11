@@ -149,7 +149,7 @@ fun GoalWizard(s: Sheet.EditGoal, data: AppData, startStep: Int = 0) {
                         JarSims.forget("goal-new")
                         feel.success()
                         val weekly = deadline?.let { ceil0(g.monthlyNeeded() / 4.33) }
-                        ui.toast(weekly?.let { "Goal added. Save ${money(it, cur, false)} a week and you're there by ${deadline!!.pretty()}." } ?: "Goal added. ${dailyMotivation()}")
+                        ui.toast(weekly?.let { "Goal added. Save ${money(it, cur, false)} a week and you're there by ${deadline!!.pretty()}." } ?: "Goal added.")
                         close()
                     }
                 }

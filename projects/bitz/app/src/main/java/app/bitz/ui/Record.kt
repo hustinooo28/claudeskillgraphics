@@ -88,7 +88,8 @@ fun groupedAmount(s: String): String {
 
 /** The amount, big and centred, sized so it always fits; one line under it says what will happen. */
 @Composable
-fun AmountDisplay(value: String, cur: String, label: String, note: String, warn: Boolean = false) {
+/** [warn] is a hard stop (red); [caution] is advice about a choice that is still allowed (amber). */
+fun AmountDisplay(value: String, cur: String, label: String, note: String, warn: Boolean = false, caution: Boolean = false) {
     val shown = groupedAmount(value)
     val size = when {
         shown.length <= 6 -> 56.sp
@@ -110,7 +111,7 @@ fun AmountDisplay(value: String, cur: String, label: String, note: String, warn:
                 color = if (empty) extra.muted.copy(alpha = 0.45f) else if (warn) extra.negative else MaterialTheme.colorScheme.onSurface,
             )
         }
-        Text(note, style = MaterialTheme.typography.bodyMedium, color = if (warn) extra.negative else extra.muted, textAlign = TextAlign.Center)
+        Text(note, style = MaterialTheme.typography.bodyMedium, color = if (warn) extra.negative else if (caution) extra.warn else extra.muted, textAlign = TextAlign.Center)
     }
 }
 
@@ -283,6 +284,10 @@ internal fun TxnForm(s: Sheet.AddTxn, data: AppData, startStep: Int? = null) {
     val close = LocalClose.current
     val quick = e == null && type == TxnType.OUT
     val spending = type == TxnType.OUT
+    val feel = rememberFeel()
+    // A new expense saves the moment its category is picked (with Undo). "details" asks for the receipt step first.
+    var details by remember { mutableStateOf(false) }
+    val direct = quick && !details && count == 0
 
     // One id per entry: a double tap records it once. A fresh id for each "add another".
     var entryId by remember { mutableStateOf(e?.id ?: newId()) }
@@ -307,13 +312,23 @@ internal fun TxnForm(s: Sheet.AddTxn, data: AppData, startStep: Int? = null) {
         return null
     }
     fun afterAmount() { step = if (picked) REVIEW else WHAT_FOR }
+    // Saved to the ledger first; only then the sheet closes and says so. Undo deletes that same entry.
+    fun saveNow() {
+        val id = entryId
+        val err = save()
+        if (err != null) { feel.error(); ui.toast(err); return }
+        feel.coin()
+        close()
+        ui.toastUndo("Saved ${money(amt, cur, false)} for $category") { Repo.deleteTxn(id)?.let { ui.toast(it) } }
+    }
+    fun choose(c: String) { category = c; picked = true; if (direct) saveNow() else step = REVIEW }
 
     val title = when (step) {
         AMOUNT -> if (e != null) "Edit entry" else null
         WHAT_FOR -> if (spending) "What was it for?" else "Where's it from?"
         else -> if (e != null) "Edit entry" else "Check and save"
     }
-    StepTop(step, if (e != null) 1 else 3, title, onBack = when {
+    StepTop(step, if (e != null) 1 else if (direct) 2 else 3, title, onBack = when {
         step == WHAT_FOR -> { { step = AMOUNT } }
         step == REVIEW && e == null -> { { step = WHAT_FOR } }
         step == AMOUNT && e != null -> { { step = REVIEW } }
@@ -365,7 +380,7 @@ internal fun TxnForm(s: Sheet.AddTxn, data: AppData, startStep: Int? = null) {
                     if (e == null && picks.isNotEmpty()) PickRow(picks, { it.label }) { p ->
                         amount = p.amount.plain()
                         if (p.category != null && (type == TxnType.IN || p.amount <= available + 0.005)) {
-                            category = p.category; p.note?.let { note = it }; picked = true; step = REVIEW
+                            p.note?.let { note = it }; choose(p.category)
                         }
                     }
                     Keypad({ amount = keypadInput(amount, it) }, { amount = "" })
@@ -375,7 +390,14 @@ internal fun TxnForm(s: Sheet.AddTxn, data: AppData, startStep: Int? = null) {
                 WHAT_FOR -> {
                     Text("${money(amt, cur)}${if (spending) " spent" else " in"}", style = MaterialTheme.typography.bodyLarge,
                         color = extra.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                    CategoryGrid(cats, if (picked) category else null) { category = it; picked = true; step = REVIEW }
+                    CategoryGrid(cats, if (picked) category else null) { choose(it) }
+                    if (quick && count == 0) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text(if (details) "Tap a category, then check and save" else "Add a note or a date first",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (details) extra.muted else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 6.dp).clip(CircleShape)
+                                .pressable(enabled = !details, feedback = { it.tap() }) { details = true }.padding(10.dp))
+                    }
                 }
                 else -> Receipt(
                     data, e, spending, amt, cur, category, note, day, repeat, available,
@@ -398,7 +420,6 @@ internal fun TxnForm(s: Sheet.AddTxn, data: AppData, startStep: Int? = null) {
         )
         if (quick && ready) {
             // Catching up on missed entries: save and start the next one in the same sheet.
-            val feel = rememberFeel()
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Text(
                 "Save and add another", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(top = 12.dp).pressable(feedback = { it.tap() }) {

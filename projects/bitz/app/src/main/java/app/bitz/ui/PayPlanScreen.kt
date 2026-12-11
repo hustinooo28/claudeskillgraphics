@@ -1,7 +1,6 @@
 package app.bitz.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeOut
@@ -31,6 +30,7 @@ private val frames = listOf<Pair<Int?, String>>(null to "Comfortable pace", 3 to
  * shows Bitzy's answer, and has one button to use it. Fine-tuning and the week-by-week detail are
  * there for those who want them, folded away for everyone else.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PayPlanScreen(data: AppData, chooseOwn: Boolean = false) {
     val ui = LocalUi.current
@@ -81,7 +81,7 @@ fun PayPlanScreen(data: AppData, chooseOwn: Boolean = false) {
     }
 
     Page {
-        item { ScreenTitle("Repayment plan", "One amount for all your loans, ${every.every}", onBack = ui.back) }
+        item { ScreenTitle("Repayment plan", onBack = ui.back) }
         if (all.isEmpty()) {
             item {
                 EmptyNote("Add a loan first", "Tell Bitz what you're paying (pay-later, loans, money you owe someone). Then come back here and Bitzy plans one amount for all of them, matched to how you get paid.",
@@ -148,14 +148,20 @@ fun PayPlanScreen(data: AppData, chooseOwn: Boolean = false) {
                         each, cur, label = "How much can you pay ${every.each}?",
                         note = when {
                             w <= 0 -> "Type an amount"
-                            sim.lateCount > 0 -> "${sim.lateCount} due date${if (sim.lateCount == 1) "" else "s"} would be missed"
+                            // It's your amount: say how to fix it, calmly, rather than flag it red.
+                            sim.lateCount > 0 && presets.gentle <= presets.fastest + 0.5 ->
+                                "Raise to ${money(every.of(presets.gentle), cur, false)} to pay every due date on time"
+                            sim.lateCount > 0 -> "${sim.lateCount} due date${if (sim.lateCount == 1) "" else "s"} would be late"
                             sim.doneDay != null -> "Loan-free by ${sim.doneDay!!.pretty()}" + if (overCap) " · more than feels comfortable" else ""
                             else -> "Not enough to clear your loans"
                         },
-                        warn = sim.lateCount > 0 || overCap,
+                        warn = overCap,
+                        caution = sim.lateCount > 0,
                     )
                     val picks = listOf("Gentle" to presets.gentle, "Balanced" to presets.balanced, "Fastest" to presets.fastest).distinctBy { it.second }
-                    Row(Modifier.fillMaxWidth().padding(top = 10.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Wraps onto a second line on narrow phones instead of sliding off the edge.
+                    FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         picks.forEach { (label, v) ->
                             val on = kotlin.math.abs(v - w) < 0.01
                             Text("$label ${money(every.of(v), cur, false)}", style = MaterialTheme.typography.labelMedium, maxLines = 1,
@@ -235,7 +241,7 @@ fun PayPlanScreen(data: AppData, chooseOwn: Boolean = false) {
 
         if (sim.lateCount > 0) item {
             BCard(Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-                Text("${sim.lateCount} due date${if (sim.lateCount == 1) "" else "s"} would be missed", style = MaterialTheme.typography.titleSmall, color = extra.negative)
+                Text("${sim.lateCount} due date${if (sim.lateCount == 1) "" else "s"} would be late", style = MaterialTheme.typography.titleSmall, color = extra.warn)
                 if (presets.gentle <= presets.fastest + 0.5) {
                     Text("The gentlest amount that never misses one is ${per(presets.gentle)}.",
                         style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 2.dp))

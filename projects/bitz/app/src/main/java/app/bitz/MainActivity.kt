@@ -166,6 +166,8 @@ class Ui(
     val back: () -> Unit,
     val sheet: (Sheet) -> Unit,
     val toast: (String) -> Unit,
+    /** A message with an Undo button; [undo] runs only if it's tapped. */
+    val toastUndo: (String, () -> Unit) -> Unit = { m, _ -> toast(m) },
 )
 
 val LocalUi = staticCompositionLocalOf<Ui> { error("Ui not provided") }
@@ -190,6 +192,12 @@ fun AppShell(data: AppData, startWithMenu: Boolean = false) {
             back = { if (stack.size > 1) stack.removeAt(stack.lastIndex) },
             sheet = { feel.pop(); sheet = it },
             toast = { m -> scope.launch { snack.currentSnackbarData?.dismiss(); snack.showSnackbar(m) } },
+            toastUndo = { m, undo ->
+                scope.launch {
+                    snack.currentSnackbarData?.dismiss()
+                    if (snack.showSnackbar(m, actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) undo()
+                }
+            },
         )
     }
     val current = stack.last()
@@ -310,7 +318,8 @@ fun AppShell(data: AppData, startWithMenu: Boolean = false) {
             }
 
             SnackbarHost(snack, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(12.dp)) { d ->
-                Snackbar(d, shape = RoundedCornerShape(20.dp), containerColor = extra.ink, contentColor = extra.onInk)
+                Snackbar(d, shape = RoundedCornerShape(20.dp), containerColor = extra.ink, contentColor = extra.onInk,
+                    actionColor = extra.onInk)
             }
         }
         sheet?.let { s -> SheetHost(s, data) { sheet = null } }
@@ -384,11 +393,8 @@ private fun BottomBar(data: AppData, current: Route, menuOpen: Boolean, onTab: (
                 Modifier.weight(1f).height(BAR_H).coachTarget("tabs").clip(CircleShape).background(pill).border(1.dp, pillEdge, CircleShape).padding(6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                // Icons only; the open tab grows into a pill with its name. Closed tabs share what's left.
-                tabs.forEach { t ->
-                    val on = current == t.route
-                    TabItem(t, on, dark, if (on) Modifier else Modifier.weight(1f)) { onTab(t.route) }
-                }
+                // Every tab shows its icon and its name; they share the bar equally.
+                tabs.forEach { t -> TabItem(t, current == t.route, dark, Modifier.weight(1f)) { onTab(t.route) } }
             }
             Spacer(Modifier.width(10.dp))
             val fabSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -415,31 +421,26 @@ private fun BottomBar(data: AppData, current: Route, menuOpen: Boolean, onTab: (
     }
 }
 
-/** A tab: just its icon, until it's open; then it stretches into an orange pill that says its name. */
+/** A tab: its icon with its name under it, always, so every tab says where it goes. The open one sits in an orange pill. */
 @Composable
 private fun TabItem(t: Tab, selected: Boolean, dark: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val activeBg = if (dark) Palette.NightBright.copy(alpha = 0.22f) else extra.tint
     val activeFg = if (dark) Color.White else MaterialTheme.colorScheme.primary
-    val idle = if (dark) Color(0xFFA0A0A0) else Color(0xFF7A7A7A)
+    val idle = if (dark) Color(0xFFA0A0A0) else Color(0xFF6E6E6E)
     val bg by animateColorAsState(if (selected) activeBg else Color.Transparent, tween(220), label = "tabBg")
     val c by animateColorAsState(if (selected) activeFg else idle, tween(220), label = "tabC")
-    Box(
-        modifier.fillMaxHeight().clip(CircleShape).pressable(scaleTo = 0.9f, feedback = { it.select() }, onClick = onClick)
+    Column(
+        modifier.fillMaxHeight().clip(CircleShape).background(bg).pressable(scaleTo = 0.9f, feedback = { it.select() }, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = t.label + if (selected) ", open" else "" },
-        contentAlignment = Alignment.Center,
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Row(
-            Modifier.clip(CircleShape).background(bg).animateContentSize(spring(dampingRatio = 0.8f, stiffness = 500f))
-                .padding(horizontal = if (selected) 14.dp else 10.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(if (selected) t.on else t.off, null, tint = c, modifier = Modifier.size(22.dp))
-            AnimatedVisibility(selected, enter = fadeIn(tween(160, 60)) + expandHorizontally(spring(dampingRatio = 0.8f, stiffness = 500f)),
-                exit = fadeOut(tween(90)) + shrinkHorizontally(spring(dampingRatio = 0.9f, stiffness = 600f))) {
-                Text(t.short, style = MaterialTheme.typography.labelLarge, color = c, maxLines = 1, softWrap = false,
-                    modifier = Modifier.padding(start = 6.dp))
-            }
-        }
+        Icon(if (selected) t.on else t.off, null, tint = c, modifier = Modifier.size(21.dp))
+        // The bar's height is fixed, so its labels grow with the phone's text size only up to 115%.
+        val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val base = MaterialTheme.typography.labelSmall
+        Text(t.short, style = base.copy(fontSize = base.fontSize * (minOf(fs, 1.15f) / fs)), color = c, maxLines = 1, softWrap = false,
+            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
+            modifier = Modifier.padding(top = 1.dp))
     }
 }
 
@@ -460,8 +461,8 @@ private fun QuickAddGrid(data: AppData, modifier: Modifier, onRoute: (Route) -> 
     Column(modifier.fillMaxSize().padding(18.dp)) {
         Text("What happened?", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp, bottom = 12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BigAdd("I spent", "Record an expense", Icons.Outlined.ArrowOutward, true, Modifier.weight(1f)) { onPick(Sheet.AddTxn(TxnType.OUT)) }
-            BigAdd("I got money", "Add to your jar", Icons.Outlined.SouthWest, false, Modifier.weight(1f)) { onPick(Sheet.AddTxn(TxnType.IN)) }
+            BigAdd("Expense", "I spent something", Icons.Outlined.ArrowOutward, true, Modifier.weight(1f)) { onPick(Sheet.AddTxn(TxnType.OUT)) }
+            BigAdd("Add money", "I got money", Icons.Outlined.SouthWest, false, Modifier.weight(1f)) { onPick(Sheet.AddTxn(TxnType.IN)) }
         }
         Text("More", style = MaterialTheme.typography.labelMedium, color = extra.muted, modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp))
         Row(Modifier.fillMaxWidth()) {

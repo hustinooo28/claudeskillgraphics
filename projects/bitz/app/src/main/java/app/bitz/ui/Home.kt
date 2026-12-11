@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.bitz.LocalUi
 import app.bitz.R
 import app.bitz.Route
@@ -141,7 +142,7 @@ fun HomeScreen(data: AppData, stagePage: Int = 0) {
         val recent = data.txns.sortedWith(compareByDescending<Txn> { it.epochDay }.thenByDescending { it.minute ?: -1 }).take(3)
         item { SectionHeader("Recent", if (data.txns.isNotEmpty()) "See all" else null) { ui.go(Route.Activity) } }
         if (recent.isEmpty()) item {
-            DashedEmpty("Nothing recorded yet. Bought something? It takes three taps.", "Record an expense", Modifier.rise(4)) {
+            DashedEmpty("Nothing recorded yet. Bought something? It takes two taps.", "Record an expense", Modifier.rise(4)) {
                 ui.sheet(Sheet.AddTxn(TxnType.OUT))
             }
         } else item {
@@ -307,10 +308,15 @@ private fun JarCard(data: AppData, hidden: Boolean, onHide: () -> Unit, modifier
                         Text("Money in your jar", style = MaterialTheme.typography.titleSmall, color = soft, maxLines = 1)
                         Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = soft)
                     }
-                    val big = if (jar.balance >= 1_000_000) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall
+                    // The balance is the card's hero: as big and heavy as the space beside the coin allows,
+                    // stepping down only for longer amounts so it always stays on one line.
+                    val len = money(jar.balance, cur, false).length
+                    val size = when { len <= 6 -> 54; len <= 7 -> 48; len <= 8 -> 42; len <= 10 -> 36; else -> 30 }.sp
+                    val big = MaterialTheme.typography.displaySmall.copy(fontSize = size, lineHeight = size * 1.05f,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Black, letterSpacing = (-1.2).sp)
                     Box(Modifier.padding(vertical = 2.dp).pressable(scaleTo = 0.97f, feedback = { it.flip() }, onClick = onHide)) {
-                        if (hidden) Text("••••••", style = big, color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
-                        else MoneyText(jar.balance, cur, big.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), Color.White, decimals = false)
+                        if (hidden) Text("••••••", style = big, color = Color.White)
+                        else MoneyText(jar.balance, cur, big, Color.White, decimals = false)
                     }
                     Row(Modifier.pressable(scaleTo = 0.97f) { ui.sheet(Sheet.EditJar) }, verticalAlignment = Alignment.CenterVertically) {
                         Text("${jar.name} · ${(fill * 100).toInt().coerceAtLeast(0)}% full", style = MaterialTheme.typography.bodyMedium, color = soft,

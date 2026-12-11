@@ -64,7 +64,7 @@ fun CoinsScreen(data: AppData) {
     }
 
     Page {
-        item { ScreenTitle("Coins", "Make your jar yours", onBack = ui.back) }
+        item { ScreenTitle("Coins", onBack = ui.back) }
         item {
             BCard(padding = 18.dp) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {

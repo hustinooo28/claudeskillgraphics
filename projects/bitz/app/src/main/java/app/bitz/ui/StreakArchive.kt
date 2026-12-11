@@ -140,7 +140,9 @@ fun StreakBadge(data: AppData, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
     val cur = Streaks.current(data)
     val done = Streaks.doneToday(data)
-    val needsYou = remember(data) { !done && !Streaks.restDay(data) }
+    // The dot means one thing you can act on: a streak that ends tonight unless you log, or a new medal to see.
+    // A brand-new user has no streak to lose, so no dot.
+    val needsYou = remember(data) { cur > 0 && !done && !Streaks.restDay(data) }
     Box(modifier) {
         Row(
             Modifier.height(44.dp).pressable(scaleTo = 0.9f) { ui.go(Route.Streak) }.lift(CircleShape, 6.dp).clip(CircleShape)
@@ -190,6 +192,8 @@ fun StreakScreen(data: AppData) {
                 Text("$cur", fontSize = 88.sp, fontWeight = FontWeight.Black, lineHeight = 90.sp,
                     style = androidx.compose.ui.text.TextStyle(brush = Brush.verticalGradient(listOf(Color(0xFFFFA53A), Palette.Orange))))
                 Text("day streak", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Palette.Orange)
+                if (cur == 0) Text("Record an expense today to start it.", style = MaterialTheme.typography.bodyMedium,
+                    color = extra.muted, modifier = Modifier.padding(top = 6.dp))
                 Spacer(Modifier.height(26.dp))
                 WeekRow(remember(data) { data.streakWeek(now) })
                 Spacer(Modifier.height(14.dp))

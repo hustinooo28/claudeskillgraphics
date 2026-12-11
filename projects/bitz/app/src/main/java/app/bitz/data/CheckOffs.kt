@@ -175,8 +175,9 @@ fun AppData.checkOffs(now: Long = today()): List<CheckOff> {
         val verb = if (g.isSetAside) "set aside" else "save"
         out += CheckOff("goal:${g.id}:$ws", CheckOff.Kind.GOAL, g.id, -1, g.name, ceil(left),
             if (done >= 1) "Did you $verb the rest for ${g.name}?" else "Did you $verb for ${g.name}?",
-            if (done >= 1) "${money(done, cur, false)} in this week · ${money(target, cur, false)} is this week's amount"
-            else (if (g.isSetAside) g.deadlineEpochDay?.let { "Needed by ${it.pretty()} · " } ?: "" else "This week's amount · ") +
+            // Short enough to fit one line on a small phone.
+            if (done >= 1) "${money(done, cur, false)} of ${money(target, cur, false)} this week"
+            else (if (g.isSetAside) g.deadlineEpochDay?.let { "Needed by ${it.pretty()} · " } ?: "" else "") +
                 "${money(g.target - g.saved, cur, false)} to go", false, payDay, blocking = jarCents >= ceil(left).cents())
     }
     return out

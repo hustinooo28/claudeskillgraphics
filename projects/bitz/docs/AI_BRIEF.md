@@ -172,7 +172,7 @@ Testers said Bitz felt "like a multiple-choice test". 1.11 gives each task a cle
   be changed. Usual entries ("Same as last", repeated spends, income sources) jump straight to the
   receipt. Editing an entry opens on the receipt. Saving is unchanged: validated, then persisted, then
   shown (`Repo.addTxn` / `editTxn`).
-- The + menu asks "What happened?". It has two big buttons, "I spent" and "I got money", and a quiet
+- The + menu asks "What happened?". It has two big buttons, "Expense" and "Add money" (1.17 names), and a quiet
   "More" row underneath (Save, To cart, Loan, Bill).
 - Home's setup checklist shows one step at a time ("Next up · step 2 of 5") and lists every step on
   a tap. Things to do come before status: Next up, then To do today, then the week's money, debt and
@@ -198,6 +198,29 @@ Testers said Bitz felt "like a multiple-choice test". 1.11 gives each task a cle
 - The repayment plan has "Choose my amount" with the keypad. Gentle, Balanced and Fastest are
   quick picks, and you see the loan-free date (or missed due dates) as you type. An amount above
   what Bitz thinks your income carries gets a warning but can still be saved: the user decides.
+
+## 1.17: fewer taps, clearer words
+
+- **Two taps to log a spend.** A new expense saves the moment its category is picked
+  (`TxnForm` → `saveNow`): `Repo.addTxn` validates and persists it first, then the sheet closes and
+  a toast says "Saved ₱X for Food" with **Undo** (`Ui.toastUndo`), which deletes that same entry
+  (`Repo.deleteTxn`). "Add a note or a date first" under the grid keeps the receipt step. Money in,
+  edits and "Save and add another" still use the receipt.
+- **Every tab is labelled**: icon plus name on all four tabs, the open one in an orange pill.
+- The + menu uses the jar card's words: "Expense" (I spent something) and "Add money" (I got money).
+- Home's streak dot only means something to act on: a streak that ends tonight, or a new medal.
+  A brand-new user (0 days) gets no dot; the streak screen says how to start one.
+- Onboarding: the name step's button is "Continue" with a small "Skip"; the amount step explains
+  that Continue needs an amount and offers "I'll add it later".
+- Repayment plan, your own amount: a shortfall is amber advice ("Raise to ₱X to pay every due date
+  on time"), not a red error, and the preset chips wrap instead of scrolling off the edge.
+- Shorter lines that used to be cut off: savings to-do ("₱X to go"), the Loans "Next" row (name and
+  when on the left, amount on the right), Bitzy's suggestions (wrapped, three at most).
+- This week: "Coming in (expected)" is one line; tap it for the breakdown and "Change income".
+- Activity rows without a time say "Expense" or "Money in", so every row has two lines.
+- No pep-talk subtitles: the Goals motivation line, the "Tap ✓" line under To do today, "Kaya mo 'yan" and similar endings on toasts and
+  milestones, and the tagline under Coins, Budgets and Repayment plan are gone.
+- Screenshot tests at 150% text size (Home, nav, Loans) and a day-one Home.
 
 ## 1.15: ranks and rewards
 

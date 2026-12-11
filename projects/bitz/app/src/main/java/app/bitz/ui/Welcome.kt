@@ -166,7 +166,7 @@ fun Welcome(startStep: Int = WelcomeStep.INTRO) {
                                 note = inc?.let {
                                     val d = it.allowanceDays().size
                                     (if (d > 0) "${money(it.amount, cur, false)} × $d days = " else "That's about ") + "${money(it.amount * it.perWeek(), cur, false)} a week"
-                                } ?: "Your ${kind.incomeLabel.lowercase()}, ${f.each()}",
+                                } ?: "Type an amount to continue. You can change it later.",
                             )
                             Spacer(Modifier.weight(1f))
                             Keypad({ amount = keypadInput(amount, it) }, { amount = "" })
@@ -186,9 +186,19 @@ fun Welcome(startStep: Int = WelcomeStep.INTRO) {
                 ) { feel.success(); finish() }
                 when (step) {
                     WelcomeStep.INTRO -> PrimaryButton("Get started", Modifier.fillMaxWidth()) { next() }
-                    WelcomeStep.NAME -> PrimaryButton(if (name.isBlank()) "Skip" else "Continue", Modifier.fillMaxWidth()) { next() }
+                    WelcomeStep.NAME -> {
+                        PrimaryButton("Continue", Modifier.fillMaxWidth(), enabled = name.isNotBlank()) { next() }
+                        if (name.isBlank()) TextButton(onClick = { next() }, modifier = Modifier.padding(top = 4.dp).align(Alignment.CenterHorizontally)) {
+                            Text("Skip")
+                        }
+                    }
                     WelcomeStep.KIND, WelcomeStep.OFTEN -> {}
-                    WelcomeStep.AMOUNT -> PrimaryButton("Continue", Modifier.fillMaxWidth(), enabled = amount.toAmount() > 0) { next() }
+                    WelcomeStep.AMOUNT -> {
+                        PrimaryButton("Continue", Modifier.fillMaxWidth(), enabled = amount.toAmount() > 0) { next() }
+                        // Continue waits for an amount; this says so, and lets it wait for later instead.
+                        if (amount.toAmount() <= 0) TextButton(onClick = { freq = null; amount = ""; feel.select(); step = WelcomeStep.HAVE },
+                            modifier = Modifier.padding(top = 4.dp).align(Alignment.CenterHorizontally)) { Text("I'll add it later") }
+                    }
                     WelcomeStep.HAVE -> PrimaryButton(if (askNotifs) "Continue" else "Start", Modifier.fillMaxWidth()) { next() }
                     else -> {
                         PrimaryButton("Allow notifications", Modifier.fillMaxWidth()) {

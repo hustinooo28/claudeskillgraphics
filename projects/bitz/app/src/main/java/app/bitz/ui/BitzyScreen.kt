@@ -5,7 +5,6 @@ import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -51,6 +50,7 @@ object BitzyChat {
     fun id() = nextId++
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BitzyScreen(data: AppData) {
     val ui = LocalUi.current
@@ -100,7 +100,7 @@ fun BitzyScreen(data: AppData) {
                 if (err != null) { feel.error(); "I couldn't save that: $err" }
                 else {
                     feel.play(if (g?.milestoneMessage(g.saved, g.saved + a.amount) != null) Feel.Kind.SUCCESS else Feel.Kind.SAVE)
-                    "Saved ${money(a.amount, cur, false)} to ${a.goalName}. ${dailyMotivation()}"
+                    "Saved ${money(a.amount, cur, false)} to ${a.goalName}."
                 }
             }
             is Bitzy.Action.NewGoal -> {
@@ -290,8 +290,10 @@ fun BitzyScreen(data: AppData) {
         // Starter chips + input.
         // Only questions not already offered under the latest answer, so nothing shows twice.
         val offered = lines.lastOrNull()?.takeIf { !it.fromUser }?.chips?.take(4).orEmpty()
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Bitzy.suggestions(data).filter { it !in offered }.forEach { s -> SuggestionChip(s) { send(s) } }
+        // Wrapped, not scrolled: every suggestion is readable without sliding off the edge.
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Bitzy.suggestions(data).filter { it !in offered }.take(3).forEach { s -> SuggestionChip(s) { send(s) } }
         }
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(

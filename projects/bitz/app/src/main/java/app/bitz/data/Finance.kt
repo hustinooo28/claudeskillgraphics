@@ -341,10 +341,10 @@ fun Goal.milestonesReached(): Int = milestones.count { target > 0 && saved / tar
 fun Goal.milestoneMessage(before: Double, after: Double): String? {
     val m = milestones.lastOrNull { target > 0 && before / target < it && after / target >= it - 1e-9 } ?: return null
     return when (m) {
-        0.25 -> "A quarter of the way to $name. Keep going!"
-        0.5 -> "Halfway to $name! Kaya mo 'yan."
-        0.75 -> "75% — $name is almost yours."
-        else -> "Goal reached: $name! You did it, bit by bit."
+        0.25 -> "A quarter of the way to $name."
+        0.5 -> "Halfway to $name."
+        0.75 -> "75% of the way to $name."
+        else -> "Goal reached: $name."
     }
 }
 
@@ -364,17 +364,6 @@ fun Goal.pace(): GoalPace {
         else -> GoalPace(Pace.BEHIND, expected - saved)
     }
 }
-
-private val lines = listOf(
-    "Every ₱20 counts. Bit by bit.",
-    "Kaya mo 'yan — konti-konti lang.",
-    "Pay yourself first, then spend what's left.",
-    "Small, steady deposits beat big, rare ones.",
-    "Ipon today, peace of mind tomorrow.",
-    "Skip one milk tea, feed one goal.",
-    "Future you says thank you.",
-)
-fun dailyMotivation(): String = lines[(today() % lines.size).toInt()]
 
 data class GoalTemplate(val name: String, val target: Double, val months: Int?, val blurb: String)
 

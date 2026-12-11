@@ -64,7 +64,6 @@ fun CheckOffCard(data: AppData, modifier: Modifier = Modifier, preview: Map<Stri
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
                 Text(if (left == 0) "All done for now" else "To do today", style = MaterialTheme.typography.titleLarge)
-                Text("Tap ✓ when you've paid or saved it.", style = MaterialTheme.typography.bodySmall, color = extra.muted)
             }
             val late = keys.count { k -> k !in checked && k !in preview && byKey.getValue(k).late }
             if (left > 0) Text(

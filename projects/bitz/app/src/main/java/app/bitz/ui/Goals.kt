@@ -59,8 +59,6 @@ fun GoalsScreen(data: AppData) {
                 if (kept > 0) Text("+ ${money(kept, cur, false)} set aside", style = MaterialTheme.typography.bodySmall,
                     color = extra.muted, modifier = Modifier.padding(top = 2.dp))
             }
-            Text(dailyMotivation(), style = MaterialTheme.typography.bodyMedium, color = extra.muted,
-                modifier = Modifier.padding(top = 14.dp, start = 4.dp, end = 4.dp).rise(1))
         }
 
         // Set-asides in use come first; until then the invitation sits at the end.

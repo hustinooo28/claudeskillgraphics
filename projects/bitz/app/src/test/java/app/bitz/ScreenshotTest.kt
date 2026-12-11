@@ -79,6 +79,12 @@ class ScreenshotTest {
 
     init { Motion.entrance = false }
 
+    @Composable
+    private fun bigText(content: @Composable () -> Unit) {
+        val d = androidx.compose.ui.platform.LocalDensity.current
+        CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, 1.5f), content = content)
+    }
+
     private fun shot(name: String, dark: Boolean = false, content: @Composable () -> Unit) =
         captureRoboImage("../screenshots/$name.png") {
             BitzTheme(if (dark) 2 else 1) {
@@ -91,6 +97,15 @@ class ScreenshotTest {
         }
 
     @Test fun home() = shot("01-home") { AppShell(sample) }
+    /** Phone text size at 150%: money rows, the nav labels and the cards must still fit without clipping. */
+    @Config(qualifiers = "w393dp-h2900dp-xxhdpi")
+    @Test fun homeLargeText() = shot("01h-home-large-text") { bigText { HomeScreen(sample) } }
+    @Test fun shellLargeText() = shot("01i-nav-large-text") { bigText { AppShell(sample) } }
+    @Test fun loansLargeText() = shot("03d-loans-large-text") { bigText { DebtsScreen(sample) } }
+    /** Day one: an empty jar, no streak to lose (so no dot), and the first setup step. */
+    @Test fun homeNewUser() = shot("01j-home-new-user") {
+        AppShell(AppData(schema = 3, profile = Profile(ProfileKind.STUDENT, "Jo", emptyList()), settings = Settings(onboarded = true, tutorialSeen = true, tipsSeen = true)))
+    }
     /** The whole Home, top to bottom, on a very tall screen. */
     @Config(qualifiers = "w393dp-h2900dp-xxhdpi")
     @Test fun homeFull() = shot("01c-home-full") { HomeScreen(sample) }

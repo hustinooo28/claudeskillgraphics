@@ -303,7 +303,7 @@ private fun ContributeForm(s: Sheet.Contribute, data: AppData) {
     FormActions(if (s.withdraw) "Withdraw" else "Save it", amount.toAmount() > 0 && !short, sound = sound, run = {
         val delta = if (s.withdraw) -amount.toAmount() else amount.toAmount()
         Repo.contribute(g.id, delta, fromJar) ?: run {
-            if (!s.withdraw) ui.toast(g.milestoneMessage(g.saved, g.saved + delta) ?: "Saved ${money(delta, "₱", false)}. ${dailyMotivation()}")
+            if (!s.withdraw) ui.toast(g.milestoneMessage(g.saved, g.saved + delta) ?: "Saved ${money(delta, "₱", false)} to ${g.name}.")
             null
         }
     })

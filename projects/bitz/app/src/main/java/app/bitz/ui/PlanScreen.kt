@@ -1,5 +1,6 @@
 package app.bitz.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -7,6 +8,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -54,8 +57,16 @@ fun PlanScreen(data: AppData) {
                     if (short) extra.negative else MaterialTheme.colorScheme.onSurface, decimals = false)
                 Spacer(Modifier.height(16.dp))
                 // The sum, line by line.
-                SumLine("Coming in", money(plan.income, cur, false), onClick = { ui.sheet(Sheet.EditProfile) }) {
-                    incomes.forEach { Text(incomeLine(it, cur), style = MaterialTheme.typography.bodySmall, color = extra.muted) }
+                // One line until tapped: the breakdown and the way to change it sit underneath.
+                var open by remember { mutableStateOf(false) }
+                SumLine("Coming in (expected)", money(plan.income, cur, false), chevron = if (open) 1 else 0, onClick = { open = !open }) {
+                    AnimatedVisibility(open) {
+                        Column(Modifier.padding(top = 4.dp)) {
+                            incomes.forEach { Text(incomeLine(it, cur), style = MaterialTheme.typography.bodySmall, color = extra.muted) }
+                            Text("Change income", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 6.dp).clip(CircleShape).pressable { ui.sheet(Sheet.EditProfile) }.padding(vertical = 6.dp))
+                        }
+                    }
                 }
                 if (plan.committed > 0) SumLine("Set aside", "− " + money(plan.committed, cur, false))
                 Hairline(); Spacer(Modifier.height(10.dp))
@@ -80,10 +91,6 @@ fun PlanScreen(data: AppData) {
                 }
             }
         }
-        item {
-            Text("Change your income anytime: tap Coming in.", style = MaterialTheme.typography.bodySmall, color = extra.muted,
-                modifier = Modifier.padding(top = 14.dp))
-        }
     }
 }
 
@@ -99,7 +106,7 @@ fun incomeLine(inc: Income, cur: String): String {
 }
 
 @Composable
-private fun SumLine(label: String, value: String, bold: Boolean = false, onClick: (() -> Unit)? = null, detail: @Composable ColumnScope.() -> Unit = {}) {
+private fun SumLine(label: String, value: String, bold: Boolean = false, chevron: Int = -1, onClick: (() -> Unit)? = null, detail: @Composable ColumnScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.pressable(scaleTo = 0.98f, onClick = onClick) else Modifier)
         .padding(bottom = 10.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
@@ -107,6 +114,9 @@ private fun SumLine(label: String, value: String, bold: Boolean = false, onClick
             detail()
         }
         Text(value, style = if (bold) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge)
+        // -1: nothing to open; 0: closed; 1: open.
+        if (chevron >= 0) Icon(if (chevron == 1) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, if (chevron == 1) "Hide details" else "Show details",
+            Modifier.padding(start = 4.dp).size(22.dp), tint = extra.muted)
     }
 }
 
