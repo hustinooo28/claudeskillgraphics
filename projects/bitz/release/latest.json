@@ -1,6 +1,6 @@
 {
-  "version": "1.15.1",
+  "version": "1.15.2",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "44a27fae0953b251f442f45869c72a6f13851f4752c982521633ea4a16b72f21",
-  "notes": "Amounts now show their centavos whenever there are any, and Bitz no longer rounds amounts up to the next peso: plan minimums, weekly goal and set-aside amounts are exact to the centavo. The glass piggy bank is gone; Legend unlocks the Bitz coin. The streak pill on Home is evenly lined up."
+  "sha256": "504ba7cfc54f9a726af639cb749019466b66514f4896bf1c44b0ef8bb984fcb1",
+  "notes": "The points chip on Home now names your real daily goal (for example, save ₱X to a goal today) and opens your streak goal, so adding funds alone no longer looks like it should count. The daily save target is exact to the centavo."
 }
