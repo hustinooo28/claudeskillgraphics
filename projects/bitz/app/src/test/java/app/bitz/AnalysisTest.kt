@@ -100,7 +100,9 @@ class AnalysisTest {
     }
 
     @Test fun forecastWarnsBeforeTheJarRunsOut() {
-        val heavy = (0..20).map { out(now - it, 400.0) }
+        // ₱2,000 a day against a ₱1,500 jar is too fast whatever today's date is: even with payday
+        // tomorrow, the safe pace is at most ₱1,500 a day. (At ₱400 a day the test depended on the date.)
+        val heavy = (0..20).map { out(now - it, 2000.0) }
         val d = AppData(profile = salary, jar = Jar(balance = 1500.0), txns = heavy)
         val f = d.forecast(now)!!
         assertTrue(f.runsShort)

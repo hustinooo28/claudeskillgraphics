@@ -1,6 +1,6 @@
 {
-  "version": "1.15.2",
+  "version": "1.16.0",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "504ba7cfc54f9a726af639cb749019466b66514f4896bf1c44b0ef8bb984fcb1",
-  "notes": "The points chip on Home now names your real daily goal (for example, save ₱X to a goal today) and opens your streak goal, so adding funds alone no longer looks like it should count. The daily save target is exact to the centavo."
+  "sha256": "bd20ac13acc117f6b905101b6195347dba5616c7c1ca73f72af208b40736ece1",
+  "notes": "Good morning! Bitz now sends a morning reminder around 8 am with today's streak goal and a money tip that changes every day. Still at most one notification each morning, and you can turn it off in Settings. Reminders are also more reliable: if one ever fails, the next one is still sent."
 }
