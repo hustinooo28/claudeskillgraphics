@@ -31,7 +31,22 @@
   /* The app screenshots have no status bar, so each screen gets one and its content starts below the island. */
   .sc { background: linear-gradient(90deg, #f1ddd2, #f1c3a9 50%, #f1ceb8); color: #111; }
   .sc.dk { background: linear-gradient(90deg, #080300, #160903 50%, #100702); color: #fff; }
-  .sc > img { position: absolute; left: 0; top: 13.4em; width: 100%; height: auto; display: block; }
+  /* .pg is the app's page; its font-size is one 720-px screenshot unit, so overlays are placed in screenshot units. */
+  .pg { position: absolute; left: 0; width: 100%; }
+  .pg > img, .pop > img { display: block; width: 100%; height: auto; border-radius: inherit; }
+  .ov, .cnt { position: absolute; }
+  .cnt { display: flex; align-items: center; white-space: nowrap; letter-spacing: -0.01em; }
+  .tap, .ripple { position: absolute; width: 84em; height: 84em; border-radius: 50%; opacity: 0; z-index: 6; }
+  .tap { background: rgba(100,100,110,.36); border: 4em solid rgba(255,255,255,.9); box-shadow: 0 6em 18em rgba(0,0,0,.25); }
+  .ripple { border: 5em solid rgba(255,255,255,.95); box-shadow: 0 0 10em rgba(0,0,0,.12); }
+  .jarClip { position: absolute; overflow: hidden; }
+  .jc { position: absolute; width: 58em; height: 58em; border-radius: 50%; display: grid; place-items: center;
+    background: radial-gradient(circle at 36% 30%, #FFF0B0 0%, #F9C93E 40%, #E59E14 78%, #B97208 100%);
+    box-shadow: inset 0 -5em 0 rgba(150,85,0,.35), inset 0 0 0 3em rgba(255,236,170,.5), 0 4em 6em rgba(120,60,0,.25); }
+  .jc::after { content: '★'; font-size: 30em; line-height: 1; color: #C9800A; }
+  .jc.pk { background: radial-gradient(circle at 36% 30%, #FFE6E9 0%, #F5A9B3 45%, #DE7684 80%, #B9505E 100%);
+    box-shadow: inset 0 -5em 0 rgba(150,40,60,.3), inset 0 0 0 3em rgba(255,225,230,.55), 0 4em 6em rgba(120,30,40,.25); }
+  .jc.pk::after { content: '♥'; color: #CF4A5E; }
   /* Screens with a bar fixed to the bottom (the nav, Bitzy's input) keep it pinned to the bottom of the phone. */
   .pin { position: absolute; left: 0; right: 0; bottom: 0; height: 22em; background-size: 100% auto; background-position: center bottom; background-repeat: no-repeat;
     -webkit-mask-image: linear-gradient(transparent, #000 20%); mask-image: linear-gradient(transparent, #000 20%); }
@@ -153,10 +168,18 @@ function phone(shot, id, pw, cx, cy, screens, pops = [], lock = false) {
   const rig = document.createElement('div');
   rig.className = 'rig'; rig.id = id;
   Object.assign(rig.style, { width: pw + 'px', height: ph + 'px', fontSize: pw / 100 + 'px', left: cx - pw / 2 + 'px', top: cy - ph / 2 + 'px' });
-  const imgs = screens.map((n) => `<div class="sc${/Dark$/.test(n) ? ' dk' : ''}" data-n="${n}">${statusBar}<img src="s/${n}.jpg" alt="">${PINNED.includes(n) ? `<div class="pin" style="background-image:url(s/${n}.jpg)"></div>` : ''}</div>`).join('');
+  const u = sw / 720; // px per screenshot unit
+  rig.dataset.u = u;
+  const imgs = screens.map((n) => `<div class="sc${/Dark$/.test(n) ? ' dk' : ''}" data-n="${n}">${statusBar}<div class="pg" style="top:${INSET * pw / 100}px; font-size:${u}px"><img src="s/${n}.jpg" alt=""></div>${PINNED.includes(n) ? `<div class="pin" style="background-image:url(s/${n}.jpg)"></div>` : ''}</div>`).join('');
   rig.innerHTML = `<div class="phone"><div class="scr">${lock ? lockScreen() : ''}${imgs}<div class="unlock"></div></div><div class="island"></div></div>`;
   for (const p of pops) {
-    const el = p.html ? Object.assign(document.createElement('div'), { innerHTML: p.html }).firstElementChild : Object.assign(document.createElement('img'), { src: `s/${p.src}.png` });
+    let el;
+    if (p.html) el = Object.assign(document.createElement('div'), { innerHTML: p.html }).firstElementChild;
+    else {
+      el = document.createElement('div');
+      el.innerHTML = `<img src="s/${p.src}.png" alt="">`;
+      Object.assign(el.style, { fontSize: u + 'px', borderRadius: 4.5 * pw / 100 + 'px' });
+    }
     el.classList.add('pop'); el.id = p.id;
     Object.assign(el.style, { left: b + p.x * k + 'px', top: b + (lock ? 0 : INSET * pw / 100) + p.y * k + 'px', width: p.w * k + 'px' });
     rig.appendChild(el);
@@ -180,7 +203,7 @@ const notifHtml = `<div class="notif"><img src="icon.png" alt=""><div><b>Bitz</b
 phone('s3', 'p3', 1750, 1240, 1280, [], [{ id: 'notif', html: notifHtml, x: 60, y: 1330, w: 1059 }], true);
 phone('s4', 'p4', 480, 540, 900, ['home'], [{ id: 'popJar', src: 'cardJar', x: 52, y: 1478, w: 1075 }]);
 phone('s5', 'p5', 390, 540, 930, ['home']);
-phone('s7', 'p7', 980, 545, 1420, ['plan']);
+phone('s7', 'p7', 980, 545, 1420, ['planFull']);
 phone('s8', 'p8', 720, 540, 1330, ['streakDark', 'loansDark', 'week', 'bitzy', 'homeDark']);
 phone('s10', 'p10', 340, 540, 930, ['goals']);
 phone('s11', 'p11', 860, 600, 1080, ['goals'], [
@@ -227,8 +250,147 @@ Object.keys(ICONS).forEach((name, i) => {
 const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
 const ACC = '#F26A1B', LITE = '#FF7A2B', DARK = '#0F0F0F';
 const cut = (t, id) => MK.cut(tl, '#' + id, t);
-const show = (t, rig, n) => { tl.set(`#${rig} .scr > .sc`, { opacity: 0 }, t); tl.set(`#${rig} .scr > .sc[data-n="${n}"]`, { opacity: 1 }, t); };
+const uOf = (rig) => +$('#' + rig).dataset.u;
+const pgOf = (rig, n) => $(`#${rig} .sc[data-n="${n}"] .pg`);
+// Each new screen slides up into place as it appears, the way an app screen settles.
+const slideIn = (t, rig, n) => tl.fromTo(pgOf(rig, n), { y: 46 * uOf(rig) }, { y: 0, duration: 0.32, ease: 'expo.out', immediateRender: false }, t);
+const show = (t, rig, n) => { tl.set(`#${rig} .scr > .sc`, { opacity: 0 }, t); tl.set(`#${rig} .scr > .sc[data-n="${n}"]`, { opacity: 1 }, t); slideIn(t, rig, n); };
+
+// ---------- life inside the app: taps, counters, coins, bars (all in screenshot units) ----------
+const pxU = (el) => parseFloat(getComputedStyle(el).fontSize);
+function add(parent, cls, x, y, w, h, css = {}) {
+  const d = document.createElement('div');
+  d.className = cls;
+  Object.assign(d.style, { left: x + 'em', top: y + 'em' }, w != null ? { width: w + 'em' } : {}, h != null ? { height: h + 'em' } : {}, css);
+  parent.appendChild(d);
+  return d;
+}
+// A finger tap: the dot comes down, presses and lifts, with a ripple.
+function tap(parent, x, y, t) {
+  const dot = add(parent, 'tap', x - 42, y - 42), ring = add(parent, 'ripple', x - 42, y - 42);
+  tl.fromTo(dot, { opacity: 0, scale: 1.5 }, { opacity: 1, scale: 1, duration: 0.12, ease: 'power2.out', immediateRender: false }, t - 0.13);
+  tl.to(dot, { scale: 0.78, duration: 0.06, ease: 'power2.in' }, t - 0.01);
+  tl.to(dot, { scale: 1.05, opacity: 0, duration: 0.2, ease: 'power2.out' }, t + 0.06);
+  tl.fromTo(ring, { opacity: 0.9, scale: 0.6 }, { opacity: 0, scale: 2.4, duration: 0.42, ease: 'power2.out', immediateRender: false }, t + 0.02);
+}
+// Text drawn over the screenshot (on a patch of the same colour) and set from the time on every frame.
+function live(parent, box, bg, spanCss, textAt) {
+  const d = add(parent, 'cnt', box[0], box[1], box[2], box[3], { background: bg });
+  const sp = document.createElement('span');
+  Object.assign(sp.style, spanCss);
+  d.appendChild(sp);
+  const draw = (t) => { const v = textAt(t); if (sp.innerHTML !== v) sp.innerHTML = v; };
+  draw(0); MK.onFrame(draw);
+  return sp;
+}
+const peso = (v) => '₱' + Math.round(v).toLocaleString('en-US');
+const ease3 = (t, t0, t1) => { const p = Math.min(1, Math.max(0, (t - t0) / (t1 - t0))); return 1 - Math.pow(1 - p, 3); };
+const count = (t0, t1, v0, v1, fmt = peso) => (t) => fmt(v0 + (v1 - v0) * ease3(t, t0, t1));
+// A colour cover over a progress bar's fill that slides off, so the bar fills up.
+function fillBar(parent, x0, x1, y, h, track, t0, dur) {
+  const d = add(parent, 'ov', x0, y, x1 - x0, h, { background: track, transformOrigin: '100% 50%' });
+  tl.fromTo(d, { scaleX: 1 }, { scaleX: 0, duration: dur, ease: 'power3.out', immediateRender: false }, t0);
+}
+// "+₱500" rising off a card.
+function chip(parent, x, y, text, t, color = '#fff') {
+  const d = add(parent, 'cnt', x, y, null, null, { color, opacity: 0 });
+  d.innerHTML = `<span style="font-size:44em; font-weight:800">${text}</span>`;
+  const u = pxU(parent);
+  tl.fromTo(d, { opacity: 0, y: 0, scale: 0.7 }, { opacity: 1, y: -26 * u, scale: 1, duration: 0.22, ease: 'back.out(2)', immediateRender: false }, t);
+  tl.to(d, { opacity: 0, y: -60 * u, duration: 0.25, ease: 'power2.in' }, t + 0.42);
+}
+// Coins dropping through the jar's neck onto the pile, with a little bounce.
+function coinRain(parent, t0, n, seed) {
+  const clip = add(parent, 'jarClip', 180, 332, 360, 460);
+  const u = pxU(parent);
+  let r = seed * 9301 + 49297;
+  const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+  for (let i = 0; i < n; i++) {
+    const x = 55 + rnd() * 190, land = 78 + rnd() * 40 + Math.abs(x + 29 - 180) * 0.25;
+    const c = add(clip, 'jc' + (rnd() < 0.35 ? ' pk' : ''), x, -70);
+    gsap.set(c, { transformPerspective: 260 * u });
+    const t = t0 + i * 0.06, d = 0.28 + rnd() * 0.08, rot = rnd() * 80 - 40;
+    tl.fromTo(c, { y: 0, rotationX: 0, rotation: rot }, { y: (land + 70) * u, rotationX: 64, rotation: rot + rnd() * 90 - 45, duration: d, ease: 'power2.in', immediateRender: false }, t);
+    tl.to(c, { y: (land + 58) * u, duration: 0.08, ease: 'power2.out' }, t + d);
+    tl.to(c, { y: (land + 70) * u, duration: 0.09, ease: 'power2.in' }, t + d + 0.08);
+  }
+}
+// Home: tap "Add money", coins fall into the jar and the jar's total counts up.
+function homeAddMoney(rig, n, tTap, from, to, cardBg, cardLayer = null) {
+  const page = pgOf(rig, n);
+  const card = cardLayer || page, ox = cardLayer ? 31.75 : 0, oy = cardLayer ? 902.6 : 0;
+  live(card, [72 - ox, 1006 - oy, 232, 66], cardBg, { fontSize: '54em', fontWeight: 700, color: '#fff' }, count(tTap + 0.06, tTap + 0.5, from, to));
+  tap(card, 508 - ox, 1205 - oy, tTap);
+  chip(card, 330 - ox, 975 - oy, '+' + peso(to - from), tTap + 0.04);
+  coinRain(page, tTap + 0.05, 7, from);
+}
 gsap.set('.rig', { transformPerspective: 0 });
+
+// ---------- what happens inside each screen ----------
+const HOME_BG = 'linear-gradient(90deg, #f69d41, #f59133)', HOME_DK_BG = 'linear-gradient(90deg, #b45f1c, #ad541c)';
+// Home (4.0 – 5.07): add ₱500, coins drop, the total counts up (the card is the flying card in shot 4, the screen in shot 5).
+homeAddMoney('p4', 'home', 4.45, 12150, 12650, HOME_BG, $('#popJar'));
+homeAddMoney('p5', 'home', 4.45, 12150, 12650, HOME_BG);
+// Repayment plan (5.57 – 6.57): scroll down to the keypad and type ₱2,600.
+{
+  const pg = pgOf('p7', 'planFull'), u = uOf('p7');
+  tl.fromTo(pg, { y: 0 }, { y: -720 * u, duration: 0.42, ease: 'power3.inOut' }, 5.62);
+  const typed = [[6.0, '2'], [6.13, '26'], [6.26, '260'], [6.39, '2,600']];
+  live(pg, [150, 912, 430, 126], '#fff', { display: 'flex', alignItems: 'center', gap: '0' }, (t) => {
+    const k = typed.filter(([tt]) => t >= tt).pop();
+    const digits = k ? `<span style="font-size:112em; font-weight:800; color:#B8400D; letter-spacing:-0.03em">${k[1]}</span>`
+      : `<span style="font-size:112em; font-weight:800; color:#D9D3CF; letter-spacing:-0.03em">0</span>`;
+    return `<span style="font-size:52em; font-weight:700; color:#5F5F5F; margin-right:.25em">₱</span>${digits}`;
+  });
+  pg.lastChild.style.justifyContent = 'center';
+  [[360, 1230], [558, 1350], [360, 1592], [360, 1592]].forEach(([x, y], i) => tap(pg, x, y, typed[i][0]));
+}
+// Streak (6.57 – 7.17): the flame flickers, Thursday checks off and the streak ticks from 3 to 4.
+{
+  const pg = pgOf('p8', 'streakDark');
+  const flame = add(pg, 'ov', 240, 115, 240, 315, { transformOrigin: '50% 88%' });
+  flame.innerHTML = '<img src="s/flameDark.png" alt="" style="width:100%; display:block">';
+  tl.fromTo(flame, { scaleY: 1, scaleX: 1, skewX: 0 }, { scaleY: 1.09, scaleX: 0.97, skewX: 2.5, duration: 0.075, ease: 'sine.inOut', yoyo: true, repeat: 7, immediateRender: false }, 6.57);
+  const num = live(pg, [296, 428, 128, 140], '#030200', { fontSize: '150em', fontWeight: 900, color: '#F17118', display: 'inline-block' }, (t) => (t < 6.86 ? '3' : '4'));
+  num.parentNode.style.justifyContent = 'center';
+  tl.fromTo(num, { scale: 1.45 }, { scale: 1, duration: 0.3, ease: 'back.out(3)', immediateRender: false }, 6.86);
+  const th = add(pg, 'ov', 322, 748, 76, 76, { borderRadius: '50%', background: '#F26A1B', display: 'grid', placeItems: 'center', boxShadow: '0 0 0 5em #F9C23C' });
+  th.innerHTML = '<svg viewBox="0 0 24 24" style="width:34em; height:34em" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  gsap.set(th, { scale: 0 });
+  tl.fromTo(th, { scale: 0 }, { scale: 1, duration: 0.28, ease: 'back.out(2.6)', immediateRender: false }, 6.82);
+  const ring = add(pg, 'ripple', 318, 744, 84, 84, { borderColor: '#F9C23C' });
+  tl.fromTo(ring, { opacity: 0.9, scale: 0.8 }, { opacity: 0, scale: 2.2, duration: 0.4, ease: 'power2.out', immediateRender: false }, 6.86);
+}
+slideIn(6.57, 'p8', 'streakDark');
+// Home, dark (7.63 – 8.13): another ₱500 in.
+homeAddMoney('p8', 'homeDark', 7.7, 12650, 13150, HOME_DK_BG);
+slideIn(8.73, 'p10', 'goals');
+// Goals (9.3 – 9.75): the lifted cards fill their bars and count their totals up.
+[['popG1', 376, 18500], ['popG2', 519, 11200]].forEach(([id, end, v]) => {
+  const card = $('#' + id);
+  fillBar(card, 233, end, 171, 13, '#f3f3f3', 9.3, 0.5);
+  live(card, [229, 116, 158, 42], '#fff', { fontSize: '42em', fontWeight: 650, color: '#111' }, count(9.3, 9.75, 0, v));
+});
+// Save it (10.3 – 11.27): saved across goals counts up and its bar fills.
+{
+  const pg = pgOf('p12', 'goals');
+  live(pg, [70, 320, 310, 80], '#fff', { fontSize: '82em', fontWeight: 800, color: '#111', letterSpacing: '-0.02em' }, count(10.32, 10.9, 0, 29700));
+  fillBar(pg, 72, 337, 420, 17, '#f3f3f3', 10.32, 0.6);
+}
+// Ranks (11.8 – 12.87): the list drifts, points count up and each earned medal bounces in turn.
+{
+  const pg = pgOf('p14', 'ranks'), u = uOf('p14');
+  tl.fromTo(pg, { y: 0 }, { y: -95 * u, duration: 1.07, ease: 'sine.inOut' }, 11.8);
+  live(pg, [32, 166, 165, 46], 'linear-gradient(90deg, #f2e4db, #f2d9c9)', { fontSize: '34em', fontWeight: 700, color: '#E8590C' }, count(11.85, 12.45, 0, 535, (v) => Math.round(v) + ' points'));
+  [297, 440, 583, 726].forEach((y, i) => {
+    const m = add(pg, 'ov', 42, y - 62, 124, 124);
+    m.innerHTML = `<img src="s/medal${i}.png" alt="" style="width:100%; display:block">`;
+    tl.fromTo(m, { scale: 1 }, { scale: i === 3 ? 1.4 : 1.28, duration: 0.11, ease: 'power2.out', yoyo: true, repeat: 1, immediateRender: false }, 12.0 + i * 0.11);
+  });
+}
+// Tailored to you (12.87 – 13.43): Home again, one more ₱500.
+slideIn(12.87, 'p15', 'home');
+homeAddMoney('p15', 'home', 12.98, 12650, 13150, HOME_BG);
 
 // 1. "This is" (0 – 2.43): holds, then shrinks and turns orange.
 cut(0, 's1');
