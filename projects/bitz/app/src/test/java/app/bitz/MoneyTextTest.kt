@@ -33,4 +33,14 @@ class MoneyTextTest {
         assertEquals(0.01, 0.001.upToCentavo(), 1e-9)
         assertEquals(1233.34, (3700.0 / 3).upToCentavo(), 1e-9)
     }
+
+    @Test fun activityLabelsTimesAndSmallShares() {
+        assertEquals("12:00 am", app.bitz.ui.clockLabel(0))
+        assertEquals("2:05 pm", app.bitz.ui.clockLabel(14 * 60 + 5))
+        assertEquals("12:30 pm", app.bitz.ui.clockLabel(12 * 60 + 30))
+        assertEquals("<1%", app.bitz.ui.shareLabel(1.5, 207.5))
+        assertEquals("72%", app.bitz.ui.shareLabel(150.0, 207.5))
+        assertEquals("8%", app.bitz.ui.shareLabel(16.0, 207.5))
+        assertEquals("0%", app.bitz.ui.shareLabel(0.0, 207.5))
+    }
 }

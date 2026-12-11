@@ -50,6 +50,11 @@ fun DebtsScreen(data: AppData) {
                             style = MaterialTheme.typography.bodyMedium, color = if (late) extra.negative else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(top = 12.dp))
                     }
+                    // Without a repayment plan, the end date on the lenders' schedules (the plan banner shows its own).
+                    if (data.payPlan == null) sum.debtFreeDay?.let { free ->
+                        Text("Debt-free around ${free.monthLabel()} on your lenders' schedules (estimate)",
+                            style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(top = 4.dp))
+                    }
                 }
                 Spacer(Modifier.height(16.dp))
                 // One action here; the repayment plan has its own banner right below.

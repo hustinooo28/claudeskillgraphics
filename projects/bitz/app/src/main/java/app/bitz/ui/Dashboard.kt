@@ -15,7 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,17 +43,19 @@ import app.bitz.data.*
  * money up on its own, so Home can never disagree with the rest of the app.
  */
 
-private fun pct(p: Float) = "${(p.coerceIn(0f, 1f) * 100).toInt()}%"
+// Something saved or paid never reads as "0%": below 1 % it says "<1%".
+private fun pct(p: Float): String {
+    val v = p.coerceIn(0f, 1f) * 100
+    return if (v > 0f && v < 1f) "<1%" else "${v.toInt()}%"
+}
 
-/** Debts at a glance: what's left, how far along, and the next two things to pay. Tap for Loans. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Debts at a glance: what's left and how far along; a warning only when something is late. Tap for Loans. */
 @Composable
 fun DebtProgressCard(data: AppData, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
     val cur = data.settings.currency
     val sum = remember(data) { data.debtSummary() }
     val week = remember(data) { data.planWeek() }
-    val sim = remember(data) { data.activePaySim() }
 
     BCard(modifier, onClick = { ui.go(Route.Debts) }) {
         if (sum.openLoans == 0) {
@@ -68,36 +70,15 @@ fun DebtProgressCard(data: AppData, modifier: Modifier = Modifier) {
         BigFigure(sum.remaining, cur, "of ${money(sum.total, cur, false)}", Modifier.padding(top = 8.dp))
         Bar(sum.progress, MaterialTheme.colorScheme.primary, Modifier.padding(top = 10.dp)
             .semantics { contentDescription = "${pct(sum.progress)} paid, ${money(sum.remaining, cur, false)} left to pay" }, height = 10.dp)
-        FlowRow(Modifier.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            sum.next?.let { n ->
-                val late = n.epochDay < today()
-                Pill(Icons.Outlined.Event, "${money(n.amount, cur, false)} · ${if (late) "late" else n.epochDay.short()}", warn = late,
-                    description = "Next installment ${money(n.amount, cur, false)}, ${n.title}, ${n.epochDay.pretty()}") { ui.go(Route.DebtDetail(n.refId)) }
-            }
-            val plan = data.payPlan
-            if (plan != null && week != null) {
-                val day = weekdayName(plan.payDay).take(3)
-                val (text, warn) = when (week.status) {
-                    WeekStatus.PAID -> "✓ paid" to false
-                    WeekStatus.PARTIALLY_PAID -> "${money(week.left, cur, false)} left" to false
-                    WeekStatus.PAUSED -> "paused" to true
-                    WeekStatus.MISSED -> "missed" to true
-                    WeekStatus.PENDING -> (if (week.isDue(today())) "today" else day) to false
-                }
-                Pill(Icons.Outlined.Payments, "${money(week.due, cur, false)} · $text", warn = warn,
-                    description = "Weekly repayment ${money(week.due, cur, false)} every ${weekdayName(plan.payDay)}, $text") { ui.go(Route.Debts) }
-            }
-            // Debt-free date is always an estimate: the "~" says so, and the description spells it out.
-            (sim?.doneDay ?: sum.debtFreeDay)?.let { free ->
-                Pill(Icons.Outlined.SportsScore, "~${free.monthYear()}", quiet = true,
-                    description = "Estimated debt-free around ${free.monthLabel()}" + if (sim != null) ", if every weekly payment is made" else ", on the lender's schedule") { ui.go(Route.Debts) }
-            }
-        }
+        // Only what needs attention stays on Home: a late installment or a missed weekly payment.
+        // The next due date, the weekly plan and the debt-free estimate are one tap away on Loans.
+        val lateNext = sum.next?.takeIf { it.epochDay < today() }
+        if (lateNext != null) Attention("${money(lateNext.amount, cur, false)} late · ${lateNext.title}") { ui.go(Route.DebtDetail(lateNext.refId)) }
+        else if (week?.status == WeekStatus.MISSED) Attention("Missed this week's ${money(week.due, cur, false)} payment") { ui.go(Route.Debts) }
     }
 }
 
-/** Savings at a glance: saved against the targets, the next contribution, and each goal's bar. */
+/** Savings at a glance: saved against the targets. Each goal and the next contribution are on Goals. */
 @Composable
 fun SavingsProgressCard(data: AppData, modifier: Modifier = Modifier) {
     val ui = LocalUi.current
@@ -115,18 +96,7 @@ fun SavingsProgressCard(data: AppData, modifier: Modifier = Modifier) {
         BigFigure(sum.saved, cur, "of ${money(sum.target, cur, false)}", Modifier.padding(top = 8.dp))
         Bar(sum.progress, MaterialTheme.colorScheme.primary, Modifier.padding(top = 10.dp)
             .semantics { contentDescription = "${pct(sum.progress)} saved" }, height = 10.dp)
-        sum.next?.let { n ->
-            Row(Modifier.padding(top = 12.dp)) {
-                Pill(Icons.Outlined.Flag, "${money(n.amount, cur, false)} → ${n.goal.name} · ${n.day.short()}",
-                    description = "Next contribution ${money(n.amount, cur, false)} to ${n.goal.name}, ${n.day.relative()}") {
-                    ui.sheet(Sheet.Contribute(n.goal.id, amount = n.amount))
-                }
-            }
-        }
-        // One goal is already the big bar; with more, each gets a slim line.
-        if (sum.ordered.size > 1) Column(Modifier.padding(top = 6.dp)) {
-            sum.ordered.take(3).forEach { g -> GoalLine(g) { ui.sheet(Sheet.EditGoal(g)) } }
-        }
+        // The next contribution and each goal's bar are on Goals, one tap away.
     }
 }
 
@@ -137,6 +107,23 @@ private fun HeadlineRow(title: String, progress: Float, word: String) {
         Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
         Text(pct(progress), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
         Text(" $word", style = MaterialTheme.typography.bodySmall, color = extra.muted, modifier = Modifier.padding(bottom = 3.dp))
+        MoreChevron()
+    }
+}
+
+/** The quiet "›" that says a card opens more. */
+@Composable
+private fun MoreChevron() = Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.padding(start = 4.dp, bottom = 2.dp).size(20.dp), tint = extra.muted)
+
+/** One line under a card's bar, only when something is late. */
+@Composable
+private fun Attention(text: String, onClick: () -> Unit) {
+    Row(Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).pressable(scaleTo = 0.98f, onClick = onClick)
+        .background(extra.negative.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.WarningAmber, null, Modifier.size(18.dp), tint = extra.negative)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = extra.negative, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 8.dp))
     }
 }
 
@@ -147,63 +134,6 @@ private fun BigFigure(value: Double, cur: String, tail: String, modifier: Modifi
         MoneyText(value, cur, MaterialTheme.typography.headlineSmall, Color.Unspecified, decimals = false)
         Text(" $tail", style = MaterialTheme.typography.bodyMedium, color = extra.muted, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 3.dp))
-    }
-}
-
-/** A small tappable chip: an icon and a few words. */
-@Composable
-private fun Pill(
-    icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, warn: Boolean = false, quiet: Boolean = false,
-    description: String = text, onClick: () -> Unit,
-) {
-    val tint = when { warn -> extra.warn; quiet -> extra.muted; else -> MaterialTheme.colorScheme.primary }
-    Row(Modifier.clip(CircleShape).pressable(scaleTo = 0.96f, onClick = onClick)
-        .background(if (warn) extra.warn.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainer)
-        .semantics { contentDescription = description }
-        .padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(if (warn) Icons.Outlined.WarningAmber else icon, null, Modifier.size(15.dp), tint = tint)
-        Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            color = if (quiet) extra.muted else MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(start = 6.dp))
-    }
-}
-
-private val shortFmt = java.time.format.DateTimeFormatter.ofPattern("MMM d")
-private val monthYearFmt = java.time.format.DateTimeFormatter.ofPattern("MMM yyyy")
-
-/** "today", "tmrw" or "Jan 5": fits in a chip. */
-private fun Long.short(): String = when (this - today()) {
-    0L -> "today"
-    1L -> "tmrw"
-    else -> java.time.LocalDate.ofEpochDay(this).format(shortFmt)
-}
-
-private fun Long.monthYear(): String = java.time.LocalDate.ofEpochDay(this).format(monthYearFmt)
-
-@Composable
-private fun GoalLine(g: Goal, onClick: () -> Unit) {
-    val done = g.saved >= g.target
-    Column(Modifier.fillMaxWidth().pressable(scaleTo = 0.98f, onClick = onClick).padding(vertical = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(g.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            if (done) { Spacer(Modifier.width(8.dp)); ReachedChip() }
-            Spacer(Modifier.weight(1f))
-            Text(pct(g.progress()), style = MaterialTheme.typography.labelLarge, color = extra.muted)
-        }
-        Bar(g.progress(), MaterialTheme.colorScheme.primary, Modifier.padding(top = 5.dp), height = 4.dp)
-    }
-}
-
-/** A finished goal gets a little pop the first time it shows. */
-@Composable
-private fun ReachedChip() {
-    var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { shown = true }
-    AnimatedVisibility(shown, enter = scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy)) + fadeIn()) {
-        Row(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Celebration, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary)
-            Text(" Reached", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-        }
     }
 }
 
@@ -223,7 +153,7 @@ fun AnalyticsCard(
     BCard(modifier, onClick = onClick, brush = brush, radius = radius) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Analytics", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            Icon(Icons.AutoMirrored.Outlined.ArrowForward, "Open analytics", Modifier.size(20.dp), tint = extra.muted)
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Open analytics", Modifier.size(20.dp), tint = extra.muted)
         }
         if (slices.isEmpty()) {
             Text("Nothing spent this week yet. Record what you buy and it shows up here.",
@@ -370,6 +300,7 @@ fun WeekMoneyCard(data: AppData, modifier: Modifier = Modifier) {
             val used = if (budget > 0) (o.weekSpent / budget).toFloat() else if (o.weekSpent > 0) 1f else 0f
             Row(verticalAlignment = Alignment.Bottom) {
                 Text("Spending money this week", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                MoreChevron()
             }
             if (left >= 0) BigFigure(left, cur, "left of ${money(budget, cur, false)}", Modifier.padding(top = 8.dp))
             else Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Bottom) {
@@ -382,27 +313,10 @@ fun WeekMoneyCard(data: AppData, modifier: Modifier = Modifier) {
                     contentDescription = "${money(o.weekSpent, cur, false)} spent of ${money(budget, cur, false)} this week"
                 }, height = 10.dp)
         }
-        o.nextDue?.let { n ->
-            val late = n.epochDay < today()
-            Spacer(Modifier.height(14.dp)); Hairline()
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp).pressable(scaleTo = 0.98f) {
+        // A late payment is the one thing worth showing here; what's next is on Home's to-do and on Plan.
+        o.nextDue?.takeIf { it.epochDay < today() }?.let { n ->
+            Attention("${money(n.amount, cur, false)} late · ${n.title}" + if (o.lateCount > 1) " (+${o.lateCount - 1} more)" else "") {
                 if (n.kind == DueKind.DEBT && n.refId != PLAN_ID) ui.go(Route.DebtDetail(n.refId)) else ui.go(Route.Debts)
-            }.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (late) Icons.Outlined.WarningAmber else Icons.Outlined.Event, null, Modifier.size(20.dp),
-                    tint = if (late) extra.negative else MaterialTheme.colorScheme.primary)
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(if (late) "Late payment" else "Next payment", style = MaterialTheme.typography.bodySmall,
-                        color = if (late) extra.negative else extra.muted)
-                    Text(n.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(money(n.amount, cur, false), style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        if (late) (if (o.lateCount > 1) "${o.lateCount} late" else "since ${n.epochDay.short()}")
-                        else n.epochDay.relative().replaceFirstChar { it.uppercase() },
-                        style = MaterialTheme.typography.bodySmall, color = if (late) extra.negative else extra.muted,
-                    )
-                }
             }
         }
     }

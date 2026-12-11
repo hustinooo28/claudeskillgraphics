@@ -49,6 +49,12 @@ fun GoalsScreen(data: AppData) {
                     Text("${(sum.progress * 100).toInt()}% of ${money(sum.target, cur, false)}", style = MaterialTheme.typography.bodySmall,
                         color = extra.muted, modifier = Modifier.padding(top = 6.dp))
                 }
+                // The next planned contribution (shown on Home's card before; it lives here now). Tap to add it.
+                sum.next?.let { n ->
+                    Text("Next: ${money(n.amount, cur, false)} to ${n.goal.name} · ${n.day.relative()}", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 10.dp)
+                            .pressable(scaleTo = 0.97f) { ui.sheet(Sheet.Contribute(n.goal.id, amount = n.amount)) })
+                }
                 val kept = asides.sumOf { it.saved }
                 if (kept > 0) Text("+ ${money(kept, cur, false)} set aside", style = MaterialTheme.typography.bodySmall,
                     color = extra.muted, modifier = Modifier.padding(top = 2.dp))
