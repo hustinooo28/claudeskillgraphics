@@ -26,8 +26,17 @@
   .phone { position: absolute; inset: 0; border-radius: 15.5em; background: #0B0B0C; padding: 3.5em;
     box-shadow: 0 0 0 0.45em #2A2A2C inset, 0 6em 12em -3em rgba(0,0,0,.35), 0 2em 4em rgba(0,0,0,.15); }
   .scr { position: relative; width: 100%; height: 100%; border-radius: 12.2em; overflow: hidden; background: #fff; }
-  .scr > img, .scr > .lock { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+  .scr > .sc, .scr > .lock { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0; overflow: hidden; }
   .scr > :first-child { opacity: 1; }
+  /* The app screenshots have no status bar, so each screen gets one and its content starts below the island. */
+  .sc { background: linear-gradient(90deg, #f1ddd2, #f1c3a9 50%, #f1ceb8); color: #111; }
+  .sc.dk { background: linear-gradient(90deg, #080300, #160903 50%, #100702); color: #fff; }
+  .sc > img { position: absolute; left: 0; top: 13.4em; width: 100%; height: auto; display: block; }
+  .sb { position: absolute; left: 0; right: 0; top: 4.1em; height: 4.6em; display: flex; align-items: center; justify-content: space-between; padding: 0 9.5em 0 11em;
+    font-size: 1em; letter-spacing: -0.01em; }
+  .sb b { font-size: 4.3em; font-weight: 650; }
+  .sb i { display: flex; gap: 1.6em; align-items: center; }
+  .sb svg { height: 3.4em; width: auto; display: block; }
   .island { position: absolute; left: 50%; top: 5.6em; width: 30em; height: 8.6em; margin-left: -15em; border-radius: 5em; background: #000; z-index: 3; }
   .pop { position: absolute; display: block; border-radius: 4.5em; box-shadow: 0 4em 9em -2em rgba(0,0,0,.35); will-change: transform; }
 
@@ -141,17 +150,22 @@ function phone(shot, id, pw, cx, cy, screens, pops = [], lock = false) {
   const rig = document.createElement('div');
   rig.className = 'rig'; rig.id = id;
   Object.assign(rig.style, { width: pw + 'px', height: ph + 'px', fontSize: pw / 100 + 'px', left: cx - pw / 2 + 'px', top: cy - ph / 2 + 'px' });
-  const imgs = screens.map((n) => `<img data-n="${n}" src="s/${n}.jpg" alt="">`).join('');
+  const imgs = screens.map((n) => `<div class="sc${/Dark$/.test(n) ? ' dk' : ''}" data-n="${n}">${statusBar}<img src="s/${n}.jpg" alt=""></div>`).join('');
   rig.innerHTML = `<div class="phone"><div class="scr">${lock ? lockScreen() : ''}${imgs}<div class="unlock"></div></div><div class="island"></div></div>`;
   for (const p of pops) {
     const el = p.html ? Object.assign(document.createElement('div'), { innerHTML: p.html }).firstElementChild : Object.assign(document.createElement('img'), { src: `s/${p.src}.png` });
     el.classList.add('pop'); el.id = p.id;
-    Object.assign(el.style, { left: b + p.x * k + 'px', top: b + p.y * k + 'px', width: p.w * k + 'px' });
+    Object.assign(el.style, { left: b + p.x * k + 'px', top: b + (lock ? 0 : INSET * pw / 100) + p.y * k + 'px', width: p.w * k + 'px' });
     rig.appendChild(el);
   }
   $('#' + shot).appendChild(rig);
   return rig;
 }
+const INSET = 13.4; // em: how far the app's screenshot sits below the top of the screen
+const statusBar = `<div class="sb"><b>9:41</b><i>
+  <svg viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+  <svg viewBox="0 0 16 12" fill="currentColor"><path d="M8 2.2c2.4 0 4.6.9 6.3 2.5l1.2-1.3A10.6 10.6 0 0 0 8 .4 10.6 10.6 0 0 0 .5 3.4l1.2 1.3A9 9 0 0 1 8 2.2zm0 3.6c1.4 0 2.7.5 3.7 1.4l1.2-1.3A7.3 7.3 0 0 0 8 4a7.3 7.3 0 0 0-4.9 1.9l1.2 1.3c1-.9 2.3-1.4 3.7-1.4zM8 9.4l-2.3-1.7a3.6 3.6 0 0 1 4.6 0z"/></svg>
+  <svg viewBox="0 0 27 12" fill="none"><rect x=".5" y=".5" width="23" height="11" rx="3.2" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="20" height="8" rx="2" fill="currentColor"/><path d="M25 4v4c.8-.3 1.4-1.1 1.4-2s-.6-1.7-1.4-2z" fill="currentColor" opacity=".45"/></svg></i></div>`;
 function lockScreen() {
   return `<div class="lock"><div class="date">Thursday, December 11</div><div class="time">9:41</div>
     <div class="btn" style="left:9%"></div><div class="btn" style="right:9%"></div><div class="bar"></div></div>`;
@@ -209,7 +223,7 @@ Object.keys(ICONS).forEach((name, i) => {
 const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
 const ACC = '#F26A1B', LITE = '#FF7A2B', DARK = '#0F0F0F';
 const cut = (t, id) => MK.cut(tl, '#' + id, t);
-const show = (t, rig, n) => { tl.set(`#${rig} .scr > img`, { opacity: 0 }, t); tl.set(`#${rig} .scr > img[data-n="${n}"]`, { opacity: 1 }, t); };
+const show = (t, rig, n) => { tl.set(`#${rig} .scr > .sc`, { opacity: 0 }, t); tl.set(`#${rig} .scr > .sc[data-n="${n}"]`, { opacity: 1 }, t); };
 gsap.set('.rig', { transformPerspective: 0 });
 
 // 1. "This is" (0 – 2.43): holds, then shrinks and turns orange.
