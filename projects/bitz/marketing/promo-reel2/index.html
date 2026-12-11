@@ -32,6 +32,9 @@
   .sc { background: linear-gradient(90deg, #f1ddd2, #f1c3a9 50%, #f1ceb8); color: #111; }
   .sc.dk { background: linear-gradient(90deg, #080300, #160903 50%, #100702); color: #fff; }
   .sc > img { position: absolute; left: 0; top: 13.4em; width: 100%; height: auto; display: block; }
+  /* Screens with a bar fixed to the bottom (the nav, Bitzy's input) keep it pinned to the bottom of the phone. */
+  .pin { position: absolute; left: 0; right: 0; bottom: 0; height: 22em; background-size: 100% auto; background-position: center bottom; background-repeat: no-repeat;
+    -webkit-mask-image: linear-gradient(transparent, #000 20%); mask-image: linear-gradient(transparent, #000 20%); }
   .sb { position: absolute; left: 0; right: 0; top: 4.1em; height: 4.6em; display: flex; align-items: center; justify-content: space-between; padding: 0 9.5em 0 11em;
     font-size: 1em; letter-spacing: -0.01em; }
   .sb b { font-size: 4.3em; font-weight: 650; }
@@ -106,8 +109,8 @@
   <section class="shot" id="s7" style="background:#fff"></section>
   <!-- 6.57 – 8.13 "Your money companion" -->
   <section class="shot" id="s8" style="background:var(--dark)">
-    <div class="big" id="t8a" style="left:-8px; top:96px; font-size:196px"><span class="w">Your</span> <span class="w">money</span></div>
-    <div class="big" id="t8b" style="left:52px; top:270px; font-size:186px"><span class="w">companion</span></div>
+    <div class="big" id="t8a" style="left:-6px; top:100px; font-size:180px"><span class="w">Your</span> <span class="w">money</span></div>
+    <div class="big" id="t8b" style="left:52px; top:268px; font-size:180px"><span class="w">companion</span></div>
   </section>
   <!-- 8.13 – 8.73 feature rows -->
   <section class="shot" id="s9" style="background:#fff"><div class="rows" id="rows"></div></section>
@@ -126,7 +129,7 @@
   <!-- 12.87 – 14.43 "Tailored to you" -->
   <section class="shot" id="s15" style="background:var(--dark)">
     <div class="big" id="t15a" style="left:-8px; top:96px; font-size:206px"><span class="w">Tailored</span></div>
-    <div class="big" id="t15b" style="right:-6px; top:282px; font-size:206px"><span class="w">to</span> <span class="w">you</span></div>
+    <div class="big" id="t15b" style="right:28px; top:282px; font-size:206px"><span class="w">to</span> <span class="w">you</span></div>
   </section>
   <!-- 14.43 – 16.5 end card -->
   <section class="shot" id="s16" style="background:#fff">
@@ -150,7 +153,7 @@ function phone(shot, id, pw, cx, cy, screens, pops = [], lock = false) {
   const rig = document.createElement('div');
   rig.className = 'rig'; rig.id = id;
   Object.assign(rig.style, { width: pw + 'px', height: ph + 'px', fontSize: pw / 100 + 'px', left: cx - pw / 2 + 'px', top: cy - ph / 2 + 'px' });
-  const imgs = screens.map((n) => `<div class="sc${/Dark$/.test(n) ? ' dk' : ''}" data-n="${n}">${statusBar}<img src="s/${n}.jpg" alt=""></div>`).join('');
+  const imgs = screens.map((n) => `<div class="sc${/Dark$/.test(n) ? ' dk' : ''}" data-n="${n}">${statusBar}<img src="s/${n}.jpg" alt="">${PINNED.includes(n) ? `<div class="pin" style="background-image:url(s/${n}.jpg)"></div>` : ''}</div>`).join('');
   rig.innerHTML = `<div class="phone"><div class="scr">${lock ? lockScreen() : ''}${imgs}<div class="unlock"></div></div><div class="island"></div></div>`;
   for (const p of pops) {
     const el = p.html ? Object.assign(document.createElement('div'), { innerHTML: p.html }).firstElementChild : Object.assign(document.createElement('img'), { src: `s/${p.src}.png` });
@@ -161,6 +164,7 @@ function phone(shot, id, pw, cx, cy, screens, pops = [], lock = false) {
   $('#' + shot).appendChild(rig);
   return rig;
 }
+const PINNED = ['home', 'homeDark', 'bitzy']; // screens whose bottom bar stays fixed while the rest scrolls
 const INSET = 13.4; // em: how far the app's screenshot sits below the top of the screen
 const statusBar = `<div class="sb"><b>9:41</b><i>
   <svg viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
