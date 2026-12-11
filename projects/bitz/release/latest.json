@@ -1,6 +1,6 @@
 {
-  "version": "1.16.0",
+  "version": "1.16.1",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "bd20ac13acc117f6b905101b6195347dba5616c7c1ca73f72af208b40736ece1",
-  "notes": "Good morning! Bitz now sends a morning reminder around 8 am with today's streak goal and a money tip that changes every day. Still at most one notification each morning, and you can turn it off in Settings. Reminders are also more reliable: if one ever fails, the next one is still sent."
+  "sha256": "dfaf10cae31c81d3b02be1724bb3de4089e6b4567d5963fe107b4420718a7ecf",
+  "notes": "A cleaner Home: the spending, debt and savings cards now show just the amount and progress, plus a warning only when a payment is late. Tap a card for the details (next due date, weekly plan, debt-free estimate, next contribution). Activity is neater: one card per day with each entry's time and the day's totals, and the month arrows line up. Small shares show as <1% instead of 0%."
 }
