@@ -1,6 +1,6 @@
 {
-  "version": "1.17.1",
+  "version": "1.18.0",
   "apk": "https://raw.githubusercontent.com/hustinooo28/claudeskillgraphics/claude/inspiring-lovelace-ryimcq/projects/bitz/release/bitz.apk",
-  "sha256": "673c26a6e7d0819f48313c0627fea89a4fd3adcf05745b93f0c65f763369f66d",
-  "notes": "Cleaner charts and cards. Where your money went now uses one colour per part, the same everywhere: spending orange, savings teal, loans violet, and what's left is the empty part of the bar (no more two whites). The Analytics card shows the total, one comparison and the bar; every category is in the list below it. The repayment plan card shows the amount, when you're done, what leaves your jar today and your progress, with the rest under Details."
+  "sha256": "97187096874405062d704e3345470e2a4fb1d02f8f1c686ca64d1705d7470296",
+  "notes": "Every day counts now, weekends included. On a day without allowance, just open Bitz and your streak keeps going. Days off before this update still rest, so no streak breaks. The streak calendar opens when you tap the week. A calculator in the + menu adds up receipts or splits a bill, then records the answer as an expense if you want. And the bottom bar is back to icons that grow into a pill."
 }
