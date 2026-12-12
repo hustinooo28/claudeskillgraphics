@@ -630,6 +630,7 @@ fun streakToday(data: AppData, now: Long = today()): String {
     return when {
         Streaks.doneToday(data, now) || Streaks.goalMet(data, now) -> "Today counts ✓"
         Streaks.restDay(data, now) -> "No allowance today. Your streak rests."
+        Streaks.openDay(data, now) -> "Open Bitz today and it counts. No allowance needed."
         target != null -> {
             val saved = Streaks.savedCentsOn(data, now).coerceAtLeast(0) / 100.0
             "Save ${money(target - saved, cur, false)} more to a goal today and it counts by itself" +

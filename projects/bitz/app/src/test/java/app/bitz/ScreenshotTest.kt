@@ -111,12 +111,14 @@ class ScreenshotTest {
     @Test fun homeFull() = shot("01c-home-full") { HomeScreen(sample) }
     /** The streak, opened from the flame: the flame, today's check-in and every month as day cards. */
     @Config(qualifiers = "w393dp-h2200dp-xxhdpi")
-    @Test fun streakArchive() = shot("01d-streak-archive") { StreakScreen(sample) }
+    @Test fun streakArchive() = shot("01d-streak-archive") { StreakScreen(sample, calendarOpen = true) }
+    /** As it opens: the flame, the week and the medal; the calendar waits for a tap on the week. */
+    @Test fun streakClosed() = shot("01l-streak-closed") { StreakScreen(sample) }
     /** Today's goal just done: the confetti, caught mid-fall over the streak screen. */
     @Test fun confetti() = shot("01f-streak-confetti") {
         androidx.compose.foundation.layout.Box { StreakScreen(sample); app.bitz.ui.Confetti(frozenAt = 0.32f) {} }
     }
-    @Test fun streakArchiveDark() = shot("01e-streak-archive-dark", dark = true) { StreakScreen(sample) }
+    @Test fun streakArchiveDark() = shot("01e-streak-archive-dark", dark = true) { StreakScreen(sample, calendarOpen = true) }
     @Config(qualifiers = "w393dp-h1500dp-xxhdpi")
     @Test fun planOwnAmount() = shot("05b-plan-choose-amount") { PayPlanScreen(sample, chooseOwn = true) }
     @Test fun flames() = shot("01k-streak-flames") {
@@ -316,6 +318,8 @@ class ScreenshotTest {
         }
     }
     @Test fun safeToSpend() = shot("27-safe-to-spend") { col { SafeToSpendSheet(sample) } }
+    /** The + menu's calculator, mid-sum: the expression above, the answer below, "Record" ready. */
+    @Test fun calculator() = shot("27b-calculator") { col { CalculatorSheet(sample, keys = "1250×3") } }
     @Test fun quickCapture() = shot("28-quick-capture") {
         val d = sample.copy(txns = sample.txns + listOf(
             Txn(epochDay = t - 1, amount = 26.0, type = TxnType.OUT, category = "Transport", note = "Jeep"),

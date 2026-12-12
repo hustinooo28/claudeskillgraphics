@@ -57,6 +57,13 @@ object Repo {
         appCtx?.let { app.bitz.widget.Widgets.refresh(it) }
     }
 
+    /** The app was opened: on a day without allowance that keeps the streak. Saves only if something changed. */
+    fun openedToday() {
+        val d = _data.value
+        if (!d.settings.onboarded) return
+        if (Streaks.openedApp(d) !== d) update { Streaks.openedApp(it) }
+    }
+
     /** Writes the current data right away (for notification buttons, which may not live long enough for the background save). */
     fun saveNow() = synchronized(this) { persist(_data.value) }
 

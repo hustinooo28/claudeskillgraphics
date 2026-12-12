@@ -52,8 +52,28 @@ object Streaks {
         return s
     }
 
-    /** Whether [day] is a streak day: one of your allowance days, or any day if you're paid weekly, monthly… */
-    fun counts(d: AppData, day: Long): Boolean = d.allowanceDays()?.let { java.time.LocalDate.ofEpochDay(day).dayOfWeek.value in it } ?: true
+    /** One of your allowance days, or any day if you're paid weekly, monthly… */
+    fun allowanceDay(d: AppData, day: Long): Boolean = d.allowanceDays()?.let { java.time.LocalDate.ofEpochDay(day).dayOfWeek.value in it } ?: true
+
+    /**
+     * Whether [day] is a streak day. Since 1.18 every day is, weekends included: on a day without
+     * allowance, opening Bitz keeps the streak ([openedApp]). Before [Settings.everyDaySince] only
+     * allowance days were, so streaks from then stay whole.
+     */
+    fun counts(d: AppData, day: Long): Boolean = day >= (d.settings.everyDaySince ?: Long.MAX_VALUE) || allowanceDay(d, day)
+
+    /** A day without allowance that counts: opening Bitz is enough to keep the streak. */
+    fun openDay(d: AppData, day: Long): Boolean = !allowanceDay(d, day) && counts(d, day)
+
+    /** Opening the app: on a day without allowance, that alone keeps the streak. Unchanged data if there's nothing to record. */
+    fun openedApp(d: AppData, now: Long = today()): AppData {
+        val s = d.settings
+        val since = s.everyDaySince ?: now
+        val add = !allowanceDay(d, now) && now !in s.checkIns
+        if (!add && since == s.everyDaySince) return d
+        return d.copy(settings = s.copy(everyDaySince = since,
+            checkIns = if (add) (s.checkIns + now).sorted().takeLast(MAX_DAYS) else s.checkIns))
+    }
 
     /** The day this week's plan payment was complete (plan or direct loan payments, or paid ahead), or null. */
     private fun planPaidOn(d: AppData, weekStart: Long): Long? = d.planPaidOn(weekStart)
@@ -139,6 +159,8 @@ object Streaks {
 
     /** [day]'s goal is met: the jar was updated, or (with a saving goal) the daily amount was saved. Whole centavos, no rounding. */
     fun goalMet(d: AppData, day: Long): Boolean {
+        // A day without allowance has no saving goal: updating the jar (or just opening Bitz) keeps it.
+        if (!allowanceDay(d, day)) return updatedOn(d, day)
         val target = saveTarget(d, day) ?: return updatedOn(d, day)
         return savedCentsOn(d, day) >= target.cents()
     }
@@ -154,10 +176,13 @@ object Streaks {
         val s0 = d.settings
         var checkIns = s0.checkIns
         val met = goalMet(d, now)
-        if (!met && now in checkIns) checkIns = checkIns - now
+        // On a day without allowance, opening Bitz checked the day in; that stays.
+        if (!met && now in checkIns && allowanceDay(d, now)) checkIns = checkIns - now
         else if (met && now !in checkIns) checkIns = (checkIns + now).sorted().takeLast(MAX_DAYS)
         val since = s0.streakRuleSince ?: now
-        if (checkIns != s0.checkIns || since != s0.streakRuleSince) d = d.copy(settings = s0.copy(checkIns = checkIns, streakRuleSince = since))
+        val everyDay = s0.everyDaySince ?: now
+        if (checkIns != s0.checkIns || since != s0.streakRuleSince || everyDay != s0.everyDaySince)
+            d = d.copy(settings = s0.copy(checkIns = checkIns, streakRuleSince = since, everyDaySince = everyDay))
         val cur = current(d, now)
         val best = max(d.settings.bestStreak, cur)
         return if (best == d.settings.bestStreak) d else d.copy(settings = d.settings.copy(bestStreak = best))

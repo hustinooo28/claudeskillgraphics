@@ -278,6 +278,7 @@ fun todayPointsText(data: AppData, now: Long = today()): String {
     return when {
         got > 0 -> "Today counts · +$got points"
         Streaks.restDay(data, now) -> "No allowance today · your streak rests"
+        Streaks.openDay(data, now) -> "Open Bitz today for +${Ranks.DAY} points"
         target != null -> {
             val saved = Streaks.savedCentsOn(data, now).coerceAtLeast(0) / 100.0
             if (saved > 0) "Save ${money(target - saved, cur, false)} more to a goal for +${Ranks.DAY} points"

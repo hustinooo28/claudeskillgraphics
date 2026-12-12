@@ -308,6 +308,11 @@ data class Settings(
     val streakSaveDaily: Double = 0.0,
     /** The day the streak started following [streakRule]. Loan grace days before it still don't break old streaks. */
     val streakRuleSince: Long? = null,
+    /**
+     * The day every day started counting for the streak (1.18). On days without allowance, opening
+     * Bitz keeps it. Days before this keep the old rule (days without allowance were skipped).
+     */
+    val everyDaySince: Long? = null,
 )
 
 /**

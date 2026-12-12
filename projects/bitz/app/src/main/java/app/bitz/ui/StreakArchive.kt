@@ -11,11 +11,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -171,11 +174,12 @@ fun StreakBadge(data: AppData, modifier: Modifier = Modifier) {
  * thing in the cart that day, or what was spent. Tap a day for its receipt and that week's.
  */
 @Composable
-fun StreakScreen(data: AppData) {
+fun StreakScreen(data: AppData, calendarOpen: Boolean = false) {
     val ui = LocalUi.current
     val feel = rememberFeel()
     val now = today()
     val cur = Streaks.current(data, now)
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(calendarOpen) }
     val start = remember(data) { data.archiveStart(now) }
     val days = remember(data) { data.streakArchive(start, now) }
     // Newest month first.
@@ -195,8 +199,15 @@ fun StreakScreen(data: AppData) {
                 if (cur == 0) Text("Record an expense today to start it.", style = MaterialTheme.typography.bodyMedium,
                     color = extra.muted, modifier = Modifier.padding(top = 6.dp))
                 Spacer(Modifier.height(26.dp))
-                WeekRow(remember(data) { data.streakWeek(now) })
-                Spacer(Modifier.height(14.dp))
+                // The week is the way into the calendar: tap it to open every month, tap again to close.
+                Column(Modifier.clip(RoundedCornerShape(24.dp)).pressable(scaleTo = 0.97f) { feel.select(); open = !open }
+                    .semantics { contentDescription = if (open) "Hide the calendar" else "Show the calendar" }.padding(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    WeekRow(remember(data) { data.streakWeek(now) })
+                    Icon(if (open) androidx.compose.material.icons.Icons.Outlined.ExpandLess else androidx.compose.material.icons.Icons.Outlined.ExpandMore,
+                        null, Modifier.padding(top = 2.dp).size(22.dp), tint = extra.muted)
+                }
+                Spacer(Modifier.height(8.dp))
                 TodayPoints(data, now)
             }
         }
@@ -205,13 +216,18 @@ fun StreakScreen(data: AppData) {
         item { RankCard(data, Modifier.padding(top = 22.dp)) }
         item { RewardsStrip(data, Modifier.padding(top = 14.dp)) }
         item { Spacer(Modifier.height(8.dp)) }
-        months.forEach { m ->
-            item(key = m.toString()) { MonthArchive(m, days, now, data.settings.currency) { d -> feel.select(); ui.sheet(Sheet.Day(d)) } }
+        // The month calendar stays out of the way until the week above is tapped.
+        if (open) {
+            months.forEach { m ->
+                item(key = m.toString()) { MonthArchive(m, days, now, data.settings.currency) { d -> feel.select(); ui.sheet(Sheet.Day(d)) } }
+            }
+            item {
+                Text("Tap a day to see its receipt: what you spent, saved and paid, and that week's cart.",
+                    style = MaterialTheme.typography.bodySmall, color = extra.muted, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 18.dp))
+            }
         }
         item {
-            Text("Tap a day to see its receipt: what you spent, saved and paid, and that week's cart.",
-                style = MaterialTheme.typography.bodySmall, color = extra.muted, textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 18.dp))
             GhostButton("Your coins and jars", Modifier.fillMaxWidth().padding(top = 14.dp)) { ui.go(Route.Coins) }
         }
     }

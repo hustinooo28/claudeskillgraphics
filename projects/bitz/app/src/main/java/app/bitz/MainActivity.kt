@@ -80,6 +80,12 @@ object Launch { var ready by mutableStateOf(false) }
 
 class MainActivity : ComponentActivity() {
 
+    /** Each time Bitz comes to the front: on a day without allowance, that keeps the streak. */
+    override fun onResume() {
+        super.onResume()
+        Repo.openedToday()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
@@ -393,8 +399,11 @@ private fun BottomBar(data: AppData, current: Route, menuOpen: Boolean, onTab: (
                 Modifier.weight(1f).height(BAR_H).coachTarget("tabs").clip(CircleShape).background(pill).border(1.dp, pillEdge, CircleShape).padding(6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                // Every tab shows its icon and its name; they share the bar equally.
-                tabs.forEach { t -> TabItem(t, current == t.route, dark, Modifier.weight(1f)) { onTab(t.route) } }
+                // Icons only; the open tab grows into a pill with its name. Closed tabs share what's left.
+                tabs.forEach { t ->
+                    val on = current == t.route
+                    TabItem(t, on, dark, if (on) Modifier else Modifier.weight(1f)) { onTab(t.route) }
+                }
             }
             Spacer(Modifier.width(10.dp))
             val fabSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -421,26 +430,31 @@ private fun BottomBar(data: AppData, current: Route, menuOpen: Boolean, onTab: (
     }
 }
 
-/** A tab: its icon with its name under it, always, so every tab says where it goes. The open one sits in an orange pill. */
+/** A tab: just its icon, until it's open; then it stretches into an orange pill that says its name. */
 @Composable
 private fun TabItem(t: Tab, selected: Boolean, dark: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val activeBg = if (dark) Palette.NightBright.copy(alpha = 0.22f) else extra.tint
     val activeFg = if (dark) Color.White else MaterialTheme.colorScheme.primary
-    val idle = if (dark) Color(0xFFA0A0A0) else Color(0xFF6E6E6E)
+    val idle = if (dark) Color(0xFFA0A0A0) else Color(0xFF7A7A7A)
     val bg by animateColorAsState(if (selected) activeBg else Color.Transparent, tween(220), label = "tabBg")
     val c by animateColorAsState(if (selected) activeFg else idle, tween(220), label = "tabC")
-    Column(
-        modifier.fillMaxHeight().clip(CircleShape).background(bg).pressable(scaleTo = 0.9f, feedback = { it.select() }, onClick = onClick)
+    Box(
+        modifier.fillMaxHeight().clip(CircleShape).pressable(scaleTo = 0.9f, feedback = { it.select() }, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = t.label + if (selected) ", open" else "" },
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(if (selected) t.on else t.off, null, tint = c, modifier = Modifier.size(21.dp))
-        // The bar's height is fixed, so its labels grow with the phone's text size only up to 115%.
-        val fs = androidx.compose.ui.platform.LocalDensity.current.fontScale
-        val base = MaterialTheme.typography.labelSmall
-        Text(t.short, style = base.copy(fontSize = base.fontSize * (minOf(fs, 1.15f) / fs)), color = c, maxLines = 1, softWrap = false,
-            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
-            modifier = Modifier.padding(top = 1.dp))
+        Row(
+            Modifier.clip(CircleShape).background(bg).animateContentSize(spring(dampingRatio = 0.8f, stiffness = 500f))
+                .padding(horizontal = if (selected) 14.dp else 10.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(if (selected) t.on else t.off, null, tint = c, modifier = Modifier.size(22.dp))
+            AnimatedVisibility(selected, enter = fadeIn(tween(160, 60)) + expandHorizontally(spring(dampingRatio = 0.8f, stiffness = 500f)),
+                exit = fadeOut(tween(90)) + shrinkHorizontally(spring(dampingRatio = 0.9f, stiffness = 600f))) {
+                Text(t.short, style = MaterialTheme.typography.labelLarge, color = c, maxLines = 1, softWrap = false,
+                    modifier = Modifier.padding(start = 6.dp))
+            }
+        }
     }
 }
 
@@ -457,6 +471,7 @@ private fun QuickAddGrid(data: AppData, modifier: Modifier, onRoute: (Route) -> 
         Q("To cart", Icons.Outlined.ShoppingBasket) { onPick(Sheet.AddToCart) },
         Q("Loan", Icons.Outlined.CreditCard) { onPick(Sheet.EditDebt()) },
         Q("Bill", Icons.Outlined.ReceiptLong) { onPick(Sheet.EditBill()) },
+        Q("Calculator", Icons.Outlined.Calculate) { onPick(Sheet.Calculator) },
     )
     Column(modifier.fillMaxSize().padding(18.dp)) {
         Text("What happened?", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp, bottom = 12.dp))
@@ -498,6 +513,10 @@ private fun SmallAdd(label: String, icon: ImageVector, modifier: Modifier, onCli
         Box(Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
             Icon(icon, null, modifier = Modifier.size(22.dp))
         }
-        Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp), maxLines = 1)
+        // Five to a row: with very large text the labels grow a little less, so "Calculator" still fits.
+        val d = androidx.compose.ui.platform.LocalDensity.current
+        CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, minOf(d.fontScale, 1.1f))) {
+            Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp), maxLines = 1, softWrap = false)
+        }
     }
 }

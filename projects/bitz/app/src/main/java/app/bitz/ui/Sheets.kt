@@ -40,6 +40,7 @@ sealed interface Sheet {
     /** A day on the streak calendar: that day and week, and the week's cart. */
     data class Day(val day: Long) : Sheet
     data object AddToCart : Sheet
+    data object Calculator : Sheet
     data object StreakGoal : Sheet
     data object Support : Sheet
     data class CartItem(val id: String) : Sheet
@@ -90,6 +91,7 @@ fun SheetHost(sheet: Sheet, data: AppData, dismiss: () -> Unit) {
                 Sheet.EditProfile -> ProfileForm(data)
                 Sheet.EditJar -> JarForm(data)
                 Sheet.SafeToSpend -> SafeToSpendSheet(data)
+                Sheet.Calculator -> CalculatorSheet(data)
                 Sheet.StreakGoal -> StreakGoalForm(data)
                 Sheet.Support -> SupportSheet()
                 Sheet.RankList -> RanksSheet(data)

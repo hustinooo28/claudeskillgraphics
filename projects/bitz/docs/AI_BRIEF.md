@@ -199,6 +199,20 @@ Testers said Bitz felt "like a multiple-choice test". 1.11 gives each task a cle
   quick picks, and you see the loan-free date (or missed due dates) as you type. An amount above
   what Bitz thinks your income carries gets a warning but can still be saved: the user decides.
 
+## 1.18: every day counts, a calculator, the morphing tabs again
+
+- **Streaks count every day, weekends included.** On a day without allowance there is no saving goal:
+  opening Bitz keeps the day (`Streaks.openedApp`, called from `MainActivity.onResume` through
+  `Repo.openedToday`). Allowance days keep their usual goal. The new rule starts the first time 1.18
+  opens (`Settings.everyDaySince`), so days off before that still rest and no streak breaks on upgrade.
+  Weekly or monthly pay already counted every day and is unchanged.
+- **Streak screen:** the month calendar is hidden until you tap the week row (tap again to close).
+- **Bottom bar:** back to the morphing tabs: icons only, and the open tab grows into a pill with its name.
+- **Calculator in the + menu:** add up a receipt or split a bill. Exact decimals (`data/Calc.kt`,
+  BigDecimal, never floating point; ÷ 0 says so). It shows the sum as you type it and what it comes
+  to. "Record ₱X as an expense" opens the usual expense form with the amount filled in; the
+  calculator itself never saves anything.
+
 ## 1.17: fewer taps, clearer words
 
 - **1.17.1, charts and the plan card:** the money-flow bar has one part per kind in a fixed order
