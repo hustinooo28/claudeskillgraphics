@@ -4,12 +4,14 @@ Claude Code skills for 3D, animation, and visual design, vendored under `.claude
 
 | Skills | Source |
 | --- | --- |
-| `threejs-*` (animation, fundamentals, geometry, interaction, lighting, loaders, materials, postprocessing, shaders, textures) | [cloudai-x/threejs-skills](https://github.com/cloudai-x/threejs-skills) |
+| `threejs-*` (18 skills, three.js r188) | [CloudAI-X/threejs-skills](https://github.com/CloudAI-X/threejs-skills) |
 | `gsap-*` (core, frameworks, performance, plugins, react, scrolltrigger, timeline, utils) | [greensock/gsap-skills](https://github.com/greensock/gsap-skills) |
 | `design-dna` | [zanwei/design-dna](https://github.com/zanwei/design-dna) |
 | `motion-design` | [lottiefiles/motion-design-skill](https://github.com/lottiefiles/motion-design-skill) |
 | `genjutsu` | [genjutsu.athevon.dev](https://genjutsu.athevon.dev) |
 | `hyperframes`, `hyperframes-cli`, `hyperframes-registry`, `media-use`, `reverse-any-video`, `style-sampling` | [heygen-com/hyperframes](https://github.com/heygen-com/hyperframes) core set, v0.10.81 (Apache-2.0). HTML → video |
+| `ghost-editor` | [kurbaitaev/ghost-editor](https://github.com/kurbaitaev/ghost-editor) v0.5.0 (MIT), without its demo media. Talking-head recordings → vertical reels |
+| `animated-infographic`, `animation-principles`, `chart-animation`, `explainer-video`, `javascript-animation`, `lower-thirds`, `motion-art-direction`, `remotion-video`, `repo-launch-video`, `talking-head-b-roll` | [iart-ai/motion-skills](https://github.com/iart-ai/motion-skills) |
 | `ui-promo-motion` | Original. Learned from nine reference promo videos: style guide, GSAP motion kit, a CSS 3D camera rig, an HTML → MP4 frame-by-frame renderer, and voice-over / music / SFX tools |
 
 ## Using them
@@ -32,6 +34,18 @@ node scripts/render.cjs kit/template.html demo.mp4 --fps 30 --mb 4
 
 Requires Node 18+, `ffmpeg`, and Playwright with Chromium (`npm i -g playwright && npx playwright install chromium`).
 
+## Video tools
+
+`ffmpeg`, [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [Whisper](https://github.com/openai/whisper) are programs, not skills. Install them with:
+
+```sh
+bash scripts/setup-video-tools.sh
+```
+
+`ghost-editor` also needs its sound library (`python3 .claude/skills/ghost-editor/scripts/library_restore.py`) and, for its B-roll checks, a `GEMINI_API_KEY`.
+
+Not vendored: [MotionClone](https://github.com/blixvip/MotionClone) (a Windows desktop app) and [awesome-claude-video-skills](https://github.com/zhuyansen/awesome-claude-video-skills) (a directory of links).
+
 ## HyperFrames
 
 Ask for a video with `/hyperframes`. The skills run the `hyperframes` CLI from npm (downloaded on first use); rendering needs `ffmpeg` and Chrome.
@@ -43,6 +57,7 @@ For the third-party skills, re-run the installer from the repo root without `-g`
 
 ```sh
 npx skills add cloudai-x/threejs-skills -a claude-code -y
+npx skills add iart-ai/motion-skills -a claude-code -y
 npx skills add greensock/gsap-skills -a claude-code -y
 npx skills add zanwei/design-dna -a claude-code -y
 npx skills add lottiefiles/motion-design-skill -a claude-code -y
