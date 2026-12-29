@@ -19,7 +19,9 @@ else
   uv tool install -q --python 3.12 openai-whisper
 fi
 python3 -m pip install -q numpy opencv-python-headless google-genai pillow   # ghost-editor
+python3 -m pip install -q "earshot[listen] @ git+https://github.com/Leonxlnx/earshot"
 
 echo "ffmpeg  $(ffmpeg -version | head -1 | cut -d' ' -f3)"
 echo "yt-dlp  $(yt-dlp --version)"
 echo "whisper $(command -v whisper)"
+echo "$(earshot --version)"
