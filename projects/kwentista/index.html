@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="fil">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kwentista</title>
+<style>
+  :root { --bg:#14211f; --panel:#1c2d2a; --line:#35504a; --ink:#f3ecdc; --dim:#a9b8b0; --lamp:#f2b349; --err:#ff9c85; }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 system-ui,sans-serif; }
+  select { flex:1 1 auto; min-width:0; text-overflow:ellipsis }
+  main { max-width:780px; margin:0 auto; padding:28px 18px 60px }
+  h1 { font:600 30px/1.1 Georgia,serif; margin:0 0 4px }
+  header p { margin:0 0 22px; color:var(--dim) }
+  form { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px }
+  textarea { width:100%; min-height:110px; resize:vertical; background:none; border:0; color:inherit; font:inherit; padding:4px }
+  textarea::placeholder { color:var(--dim) }
+  .row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:10px }
+  button, select { font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 13px; min-height:42px; max-width:100% }
+  button { cursor:pointer } button:hover:not(:disabled) { border-color:var(--lamp) }
+  button:disabled { opacity:.45; cursor:default }
+  :focus-visible { outline:2px solid var(--lamp); outline-offset:2px }
+  .go { background:var(--lamp); color:#1b1406; border-color:var(--lamp); font-weight:600; margin-left:auto }
+  .modes button[aria-pressed=true] { border-color:var(--lamp); color:var(--lamp) }
+  .rec { background:#7c2a1e }
+  label { color:var(--dim); font-size:14px; display:flex; gap:8px; align-items:center; min-width:0; max-width:100% }
+  #status { min-height:26px; margin:16px 2px; color:var(--dim) } #status.err { color:var(--err) }
+  #stage h2 { font:600 23px/1.25 Georgia,serif; margin:0 0 12px }
+  .line { padding:9px 12px; border-radius:8px; color:var(--dim); overflow-wrap:anywhere }
+  .line p { margin:0; font:18px/1.5 Georgia,serif }
+  .line small { font-size:13px }
+  .take.on .line { color:var(--ink); background:var(--panel) } .take.done .line { color:#d3d3c6 }
+</style>
+</head>
+<body><main>
+<header><h1>Kwentista</h1><p>Humiling ng kwento, o ipabasa ang sarili mong script.</p></header>
+<form id="form">
+  <div class="row modes" style="margin:0 0 8px">
+    <button type="button" data-mode="tell" aria-pressed="true">Magkwento</button>
+    <button type="button" data-mode="read" aria-pressed="false">Basahin ang script ko</button>
+  </div>
+  <textarea id="text" aria-label="Kwento o script"></textarea>
+  <div class="row">
+    <label>Narrator <select id="voice"></select></label>
+    <label>Emosyon <select id="intensity"><option value="natural">Natural</option><option value="madamdamin" selected>Madamdamin</option><option value="teleserye">Teleserye</option></select></label>
+    <label title="Mas kaunting request sa bawat kwento. Patayin kung may billing na ang key mo."><input type="checkbox" id="saver" checked> Tipid sa quota</label>
+  </div>
+  <div class="row">
+    <button type="button" id="mic">Magsalita</button>
+    <button class="go" id="go">Simulan</button>
+  </div>
+</form>
+<div id="status" role="status"></div>
+<div class="row" id="controls" hidden style="margin:0 0 18px">
+  <button id="pause">I-pause</button><button id="stop">Itigil</button><button id="replay" disabled>Ulitin</button><button id="save" disabled>I-download (WAV)</button>
+</div>
+<section id="stage"></section>
+</main>
+<script>
+const $ = id => document.getElementById(id), RATE = 24000;
+const hints = {
+  tell: "Hal. Kwentuhan mo ako tungkol sa isang tindera sa Quiapo na nakakita ng multo. Pagkatapos: “Ituloy mo” o “Gawin mong mas nakakaiyak.”",
+  read: "I-paste ang script. Gagampanan ito nang salita por salita.\nPwede ring may tags:  JUAN: [sighs] Pagod na ako. [pause 1 s] [softly] Uuwi na ako."
+};
+let mode = "tell", history = [], ctx, job = null, audio = [];
+
+const status = (t, err) => { $("status").textContent = t; $("status").className = err ? "err" : ""; };
+async function api(path, body, signal) {
+  const r = await fetch(path, { method: "POST", signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error((await r.json()).error);
+  return r;
+}
+function setMode(m) {
+  mode = m; $("text").placeholder = hints[m]; $("mic").hidden = m === "read";
+  document.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === m));
+}
+document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+setMode("tell");
+fetch("/api/voices").then(r => r.json()).then(v => v.forEach(x => $("voice").add(new Option(`${x.label}: ${x.about.split(";")[0]}`, x.id))))
+  .catch(() => status("Hindi maabot ang server.", true));
+
+function el(tag, text, cls) { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; }
+function show(plan) {
+  $("stage").replaceChildren(el("h2", plan.title));
+  return plan.takes.map(t => {
+    const take = el("div", "", "take");
+    t.turns.forEach(u => {
+      const line = el("div", "", "line");
+      line.append(el("small", [u.speaker, u.emotion].filter(Boolean).join(" · ")), el("p", u.text.replace(/<[^<>]*>/g, "").trim() || "♪"));
+      take.append(line);
+    });
+    $("stage").append(take); return take;
+  });
+}
+function halt() {
+  if (!job) return;
+  job.abort.abort(); job.nodes.forEach(n => { try { n.stop(); } catch {} }); job = null;
+}
+// Takes are fetched a few at a time and scheduled back to back on the audio clock.
+async function play(takes, els, ready) {
+  halt();
+  const me = job = { abort: new AbortController(), nodes: [] };
+  $("controls").hidden = false; $("pause").textContent = "I-pause"; $("replay").disabled = $("save").disabled = true;
+  await ctx.resume();
+  const pcm = ready || []; let next = 0, at = ctx.currentTime + .1, last;
+  const slots = takes.map(() => { let ok, no; const p = new Promise((a, b) => { ok = a; no = b; }); p.catch(() => {}); return { p, ok, no }; });
+  const worker = async () => {
+    while (next < takes.length && job === me) {
+      const i = next++;
+      try {
+        pcm[i] ||= new Int16Array(await (await api("/api/speak", { turns: takes[i].turns }, me.abort.signal)).arrayBuffer());
+        slots[i].ok();
+      } catch (e) { slots[i].no(e); }
+    }
+  };
+  for (let k = 0; k < 3; k++) worker();
+  if (!ready) status("Inihahanda ang boses…");
+  for (let i = 0; i < takes.length; i++) {
+    await slots[i].p;
+    if (job !== me) return;
+    const buf = ctx.createBuffer(1, pcm[i].length, RATE), ch = buf.getChannelData(0);
+    for (let k = 0; k < ch.length; k++) ch[k] = pcm[i][k] / 32768;
+    const n = ctx.createBufferSource(); n.buffer = buf; n.connect(ctx.destination);
+    at = Math.max(at, ctx.currentTime + .05); n.start(at);
+    const wait = (at - ctx.currentTime) * 1000;
+    last = new Promise(done => n.onended = () => { els[i].classList.remove("on"); els[i].classList.add("done"); done(); });
+    me.nodes.push(n); at += buf.duration + Math.max(250, takes[i].pause_ms) / 1000;
+    const light = () => {
+      if (job !== me) return;
+      if (ctx.state === "suspended" || ctx.currentTime < n.t0) return setTimeout(light, 60);
+      els[i].classList.add("on"); els[i].scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    };
+    n.t0 = at - buf.duration - Math.max(250, takes[i].pause_ms) / 1000; setTimeout(light, wait);
+    status(i < takes.length - 1 ? "Nagkukwento…" : "Huling bahagi…");
+  }
+  audio = pcm; $("save").disabled = false;
+  await last;
+  if (job === me) { status("Tapos na."); $("replay").disabled = false; }
+}
+let current = null;
+async function run(clip) {
+  const text = $("text").value.trim();
+  if (!text && !clip) return status("Magsulat muna ng hiling o script.", true);
+  ctx ||= new AudioContext(); ctx.resume(); halt();
+  const me = job = { abort: new AbortController(), nodes: [] };
+  $("go").disabled = $("mic").disabled = true; status("Pinag-iisipan ang kwento at emosyon…");
+  try {
+    const plan = await (await api("/api/direct", { mode, text, audio: clip, history: mode === "tell" ? history : [],
+      voice: $("voice").value, intensity: $("intensity").value, saver: $("saver").checked }, me.abort.signal)).json();
+    if (mode === "tell") {
+      const { title, cast, segments } = plan;
+      history.push({ role: "user", parts: [{ text: text || "(Spoken request)" }] },
+        { role: "model", parts: [{ text: JSON.stringify({ title, cast: Object.entries(cast).map(([speaker, voice]) => ({ speaker, voice })), segments }) }] });
+      history = history.slice(-8); $("text").value = "";
+    }
+    current = { takes: plan.takes, els: show(plan) };
+    $("go").disabled = $("mic").disabled = false;
+    await play(current.takes, current.els);
+  } catch (e) {
+    if (e.name !== "AbortError") { halt(); status(e.message, true); if (current) $("replay").disabled = false; }
+  } finally { $("go").disabled = $("mic").disabled = false; }
+}
+$("form").onsubmit = e => { e.preventDefault(); run(); };
+$("stop").onclick = () => { halt(); ctx.resume(); status("Itinigil."); $("replay").disabled = !current; };
+$("pause").onclick = async () => {
+  if (ctx.state === "running") { await ctx.suspend(); $("pause").textContent = "Ituloy"; } else { await ctx.resume(); $("pause").textContent = "I-pause"; }
+};
+$("replay").onclick = () => {
+  current.els.forEach(e => e.className = "take");
+  play(current.takes, current.els, audio.length === current.takes.length ? audio : null).catch(e => { if (e.name !== "AbortError") { halt(); status(e.message, true); $("replay").disabled = false; } });
+};
+function wav(chunks) {
+  const n = chunks.reduce((s, c) => s + c.length, 0), v = new DataView(new ArrayBuffer(44 + n * 2));
+  const str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, RATE, true); v.setUint32(28, RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, n * 2, true);
+  const out = new Int16Array(v.buffer, 44); let o = 0; chunks.forEach(c => { out.set(c, o); o += c.length; });
+  return new Uint8Array(v.buffer);
+}
+$("save").onclick = () => {
+  const parts = audio.flatMap((a, i) => [a, new Int16Array(RATE * Math.max(250, current.takes[i].pause_ms) / 1000 | 0)]);
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([wav(parts)], { type: "audio/wav" }));
+  a.download = "kwento.wav"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+// Mic: record, convert to 24 kHz WAV, and let the director hear it directly.
+let rec = null;
+$("mic").onclick = async () => {
+  if (rec) return rec.stop();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true }), bits = [];
+    ctx ||= new AudioContext(); halt();
+    rec = new MediaRecorder(stream);
+    rec.ondataavailable = e => bits.push(e.data);
+    rec.onstop = async () => {
+      rec = null; stream.getTracks().forEach(t => t.stop()); $("mic").textContent = "Magsalita"; $("mic").className = "";
+      try {
+        const src = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await new Blob(bits).arrayBuffer());
+        const bytes = wav([Int16Array.from(src.getChannelData(0), x => Math.max(-1, Math.min(1, x)) * 32767)]);
+        let s = ""; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192));
+        run(btoa(s));
+      } catch { status("Hindi nabasa ang recording. Subukan ulit.", true); }
+    };
+    rec.start(); $("mic").textContent = "Tapos na, ipadala"; $("mic").className = "rec"; status("Nakikinig…");
+  } catch { status("Hindi magamit ang mikropono. Payagan ito sa browser, o mag-type na lang.", true); }
+};
+</script>
+</body></html>
