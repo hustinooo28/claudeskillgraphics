@@ -309,6 +309,14 @@ def split_by_words(pcm, turns):
     return spans if all(e > b for b, e in spans) else None
 
 
+def lift(x, ratio):
+    """Raise or lower a voice without changing who it sounds like."""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(R), "-ac", "1", "-i", "-", "-af",
+                          f"rubberband=pitch={ratio}:formant=preserved", "-f", "f32le", "-"],
+                         input=x.astype("<f4").tobytes(), capture_output=True, check=True).stdout
+    return np.frombuffer(raw, "<f4").astype(float)
+
+
 # ---------- assembly ----------
 def level(x, style):
     """Bring every line to a comparable loudness so soft lines stay clear."""
@@ -384,6 +392,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("script")
     ap.add_argument("--cast", action="append", default=[], metavar="NAME=VOICE")
+    ap.add_argument("--pitch", action="append", default=[], metavar="NAME=RATIO", help="lift a voice, e.g. JUAN=1.12")
     ap.add_argument("--check", action="store_true", help="cut every line by transcribing it, and report doubtful ones (slower)")
     ap.add_argument("--pack", type=int, default=600, help="most characters per request; higher saves quota")
     ap.add_argument("--plan", action="store_true", help="show the recording plan without recording")
@@ -455,6 +464,10 @@ def main():
     for i, s in enumerate(segs):
         if whispered(raw[i]):
             print(f"note: line {i} sounds whispered: {s['speaker']}: {s['text'][:60]}")
+    ratios = {k: float(v) for k, v in (p.split("=", 1) for p in a.pitch)}
+    for i, s in enumerate(segs):
+        if s["speaker"] in ratios:
+            raw[i] = lift(raw[i], ratios[s["speaker"]])
     clips = [fade(level(raw[i], segs[i]["raw_style"]), .008, .02) for i in range(len(segs))]
     mix, marks = assemble(segs, clips)
     pcm = (np.clip(mix, -1, 1) * 32767).astype("<i2").tobytes()
