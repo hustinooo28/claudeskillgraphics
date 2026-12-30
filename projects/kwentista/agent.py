@@ -50,6 +50,7 @@ VOICES = {
     "Leda": ("Leda", "young woman or girl, youthful"),
     "Achernar": ("Achernar", "woman, soft, high; good for a child or a ghost"),
     "Algenib": ("Algenib", "man, gravelly; good for a lolo, villain or monster"),
+    "Achird": ("Achird", "man, friendly, casual, 30s; good for an ordinary guy"),
     "Algieba": ("Algieba", "man, smooth, warm, 30s; good for a romantic lead"),
     "Charon": ("Charon", "man, deep, serious"),
     "Enceladus": ("Enceladus", "man, breathy, tired or menacing"),
@@ -313,7 +314,8 @@ def screenplay(text, narrator=DEFAULT_VOICE, cast=None):
     for line in filter(None, map(str.strip, text.splitlines())):
         cue, heading, action = CUE.fullmatch(line), HEADING.fullmatch(line), ACTION.fullmatch(line)
         if cue:
-            new = cue_segments(cue[1], (f"[{cue[2]}] " if cue[2] else "") + re.sub(r"\s[-–—]\s", " ", cue[3]))
+            speaker = "Narrator" if cue[1] in ("NARRATOR", "NARRATION", "NARRASYON", "TAGAPAGSALAYSAY") else cue[1]
+            new = cue_segments(speaker, (f"[{cue[2]}] " if cue[2] else "") + re.sub(r"\s[-–—]\s", " ", cue[3]))
         elif action:
             events.append(action[1])
             if segments and not action[1].upper().startswith("SFX") and not events[:-1]:
@@ -479,8 +481,10 @@ def legacy_body(turns, voices):
         "speakerVoiceConfigs": [{"speaker": s, **voice(v)} for s, v in voices.items()]}}
     return {"contents": [{"parts": [{"text":
         "Perform this story in natural Manila Tagalog. Full, clear voices at normal speaking volume, engaging and "
-        "emotionally alive. NEVER whisper: gentle and sad lines stay voiced and easy to hear. Text in [brackets] is direction and is never spoken. Leave one full second of silence "
-        "between lines.\n\n" + lines}]}],
+        "emotionally alive. NEVER whisper: gentle and sad lines stay voiced and easy to hear. Text in [brackets] is direction and is never spoken. Everyone talks "
+        "casually, like real people in daily life: never flirty, seductive, breathy or like an announcer. Each "
+        "character keeps exactly the same voice, pitch range and accent in every line; only the emotion changes. "
+        "Leave one full second of silence between lines.\n\n" + lines}]}],
         "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": speech}}
 
 

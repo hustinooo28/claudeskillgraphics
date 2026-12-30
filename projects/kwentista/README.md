@@ -22,7 +22,7 @@ python3 agent.py --read script.txt --cast JUAN=fil-ph-assistant-2 --cast THEA=fi
 Mixes a dialogue script into a finished audio film: voices, camera shutter, phone ringing, airport chime, ambience for each scene, and a phone effect on calls. Needs `numpy` and `ffmpeg`.
 
 ```sh
-python3 film.py script.txt --cast JUAN=Algieba --cast THEA=Sulafat --cast DANIEL=Puck -o film.mp3
+python3 film.py script.txt --cast JUAN=Algieba --cast THEA=Sulafat --cast DANIEL=Puck --cast NARRATOR=Charon -o film.mp3
 ```
 
 - `[SFX: CAMERA SHUTTER]`, `[SFX: PHONE RINGING]`, `[SFX: CALL DISCONNECTED]` and `[SFX: AIRPORT ANNOUNCEMENT]` go on their own lines.

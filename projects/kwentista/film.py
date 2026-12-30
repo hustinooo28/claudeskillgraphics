@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Turn a screenplay into a mixed audio film: voices, sound effects, ambience. Needs numpy and ffmpeg.
 
-  python3 film.py script.txt --cast JUAN=Algieba --cast THEA=Sulafat --cast DANIEL=Puck -o film.mp3
+  python3 film.py script.txt --cast JUAN=Algieba --cast THEA=Sulafat --cast DANIEL=Puck \\
+      --cast NARRATOR=Charon -o film.mp3
 """
-import argparse, difflib, re, subprocess, sys
+import argparse, base64, difflib, hashlib, json, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -23,8 +24,15 @@ def packs(segments, limit=600):
     scenes = {}
     for i, s in enumerate(segments):
         scenes.setdefault(s["scene"], []).append(i)
-    out = []
+    out, told = [], [i for i, s in enumerate(segments) if s["speaker"] == "Narrator"]
+    while told:  # the narrator is recorded alone, in as few requests as possible, to keep one voice
+        n = next((k for k in range(1, len(told)) if sum(len(segments[i]["text"]) for i in told[:k + 1]) > 2500), len(told))
+        out.append({"ids": told[:n], "who": {"Narrator", ""}, "size": 0})
+        told = told[n:]
     for ids in scenes.values():
+        ids = [i for i in ids if segments[i]["speaker"] != "Narrator"]
+        if not ids:
+            continue
         names = list(dict.fromkeys(segments[i]["speaker"] for i in ids))
         groups = [ids] if len(names) <= 2 else [
             [i for i in ids if segments[i]["speaker"] in names[:2]],
@@ -205,6 +213,32 @@ def whispered(x):
     return active > 10 and np.count_nonzero(pitches(x)) < .4 * active
 
 
+def line_times(pcm, turns):
+    """Ask a listening model roughly when each line starts, in seconds. [] if it cannot say."""
+    mp3 = subprocess.run(["ffmpeg", "-v", "error", "-i", "-", "-ar", "16000", "-b:a", "48k", "-f", "mp3", "-"],
+                         input=A.wav(pcm), capture_output=True, check=True).stdout
+    script = "\n".join(f"{i}. {t['speaker']}: {re.sub('<[^>]*>', '', t['text'])}" for i, t in enumerate(turns))
+    file = A.CACHE / (hashlib.sha256(pcm + script.encode()).hexdigest()[:24] + ".json")
+    if file.exists():
+        return json.loads(file.read_text())
+    try:
+        got = A.ask_director({"contents": [{"parts": [
+            {"inlineData": {"mimeType": "audio/mp3", "data": base64.b64encode(mp3).decode()}},
+            {"text": f"The recording is {len(pcm) / 2 / R:.1f} seconds long and contains these lines in order. For every "
+                     f"line give the start time in seconds, or -1 if it is not spoken.\n\n{script}"}]}],
+            "generationConfig": {"responseMimeType": "application/json", "responseSchema": {
+                "type": "ARRAY", "items": {"type": "OBJECT", "required": ["line", "start"], "properties": {
+                    "line": {"type": "INTEGER"}, "start": {"type": "NUMBER"}}}}}})
+        times = [-1.0] * len(turns)
+        for g in got:
+            if 0 <= g["line"] < len(turns):
+                times[g["line"]] = g["start"]
+    except (A.AgentError, KeyError, TypeError):
+        return []
+    file.write_text(json.dumps(times))
+    return times
+
+
 def split_by_words(pcm, turns, pool):
     """Find each line by what is said: transcribe every phrase, then match phrases to the script."""
     x = np.frombuffer(pcm, "<i2").astype(np.int32)
@@ -251,7 +285,7 @@ def level(x, style):
     gain = (.105 / np.sqrt((voiced ** 2).mean())) ** .85
     if re.search("shout|angry", style):
         gain *= 1.3
-    elif HUSHED.search(style) or "soft" in style:
+    elif HUSHED.search(style) or re.search("soft|quiet", style):
         gain *= .85
     return np.tanh(x * min(gain, 8) * 1.05) / 1.05
 
@@ -281,7 +315,7 @@ def assemble(segments, clips):
                 at += .12 + len(sound) / R + .25
         timeline.append((at, clip, "phone" if s["phone"] else "voice"))
         cut_off = s["text"].rstrip().endswith(("—", "pero...", "sa..."))
-        at += len(clip) / R + (.02 if cut_off else .30 if "narrating" not in style else .7)
+        at += len(clip) / R + (.02 if cut_off else .30 if not re.search("narrating|storytelling", style) else .7)
         wait = s["pause_ms"] / 1000
     for cue in segments[-1].get("after", []):
         up = cue.upper()
@@ -316,27 +350,29 @@ def main():
     ap.add_argument("script")
     ap.add_argument("--cast", action="append", default=[], metavar="NAME=VOICE")
     ap.add_argument("--check", action="store_true", help="cut and verify every line by transcription (slower)")
+    ap.add_argument("--pack", type=int, default=600, help="most characters per request; higher saves quota")
     ap.add_argument("--plan", action="store_true", help="show the recording plan without recording")
     ap.add_argument("-o", "--out", default="film.mp3")
     a = ap.parse_args()
     cast = dict(c.split("=", 1) for c in a.cast)
-    plan = A.screenplay(Path(a.script).read_text(encoding="utf-8"), cast=cast)
+    plan = A.screenplay(Path(a.script).read_text(encoding="utf-8"),
+                        cast.pop("NARRATOR", A.DEFAULT_VOICE), cast)
     segs = plan["segments"]
     for i, s in enumerate(segs):
         s.setdefault("scene", segs[i - 1]["scene"] if i else "")
         s["raw_style"] = s["style"]
         s["phone"] = bool(re.search("phone|voice message", s["style"])
-                          or s["speaker"] != "JUAN" and "STUDIO" in s["scene"].upper())
-        s["style"] = HUSHED.sub("intimate, low chest voice", s["style"])
-        s["style"] = re.sub(r"\bsoft(ly)?\b", "gentle, warm, normal speaking volume", s["style"])
-        s["style"] = re.sub(r"narrating", "narrating a story to the listener, engaging, full voice", s["style"])
+                          or s["speaker"] not in ("JUAN", "Narrator") and "STUDIO" in s["scene"].upper())
+        s["style"] = HUSHED.sub("quiet, plain, clearly spoken", s["style"])
+        s["style"] = re.sub(r"\bsoft(ly)?\b", "quiet, sincere, plain", s["style"])
+        s["style"] = re.sub(r"narrating", "telling a story to the listener, casual", s["style"])
         nxt = segs[i + 1].get("before", []) if i + 1 < len(segs) else []
         if any(re.match(r"They laugh|.*\bchuckles", c) for c in nxt):
             s["text"] += " <laugh>"
     for s in segs:  # the person who is not JUAN is on the line in the phone scenes
         if re.search("RESTAURANT|VIDEO CALL|APARTMENT - NIGHT|ANG TAWAG", s["scene"].upper()) and s["speaker"] == "THEA":
             s["phone"] = True
-    groups = packs(segs)
+    groups = packs(segs, a.pack)
     print(f"{len(segs)} lines, {len(groups)} requests")
     if a.plan:
         for g in groups:
@@ -351,16 +387,22 @@ def main():
         pcm = A.record(turns)
         x = np.frombuffer(pcm, "<i2") / 32768
         hz = pitches(x)
+        mixed = len({t["voice"] in WOMEN for t in turns}) > 1
         high, low = np.cumsum(hz > 165), np.cumsum((hz > 0) & (hz < 140))
 
-        def misfit(turn, b, e):  # a man's pitch on a woman's line, or the reverse
+        times = line_times(pcm, turns)
+        order = {id(t): n for n, t in enumerate(turns)}
+
+        def misfit(turn, b, e):  # the wrong pitch for the speaker, or far from where the line was heard
+            heard = times[order[id(turn)]] if times else -1
+            late = min(abs(b / R - heard), 6) * .35 if heard >= 0 else 0
             b, e = b // 480, min(e // 480, len(hz) - 1)
             up, down = high[e] - high[b], low[e] - low[b]
             wrong = down if turn["voice"] in WOMEN else up if turn["voice"] not in WOMEN else 0
-            return .9 * wrong / max(up + down, 1)
+            return late + (.9 * wrong / max(up + down, 1) if mixed else 0)
 
         spans = None
-        if a.check or len({t["voice"] in WOMEN for t in turns}) == 1:  # pitch cannot tell them apart
+        if a.check:
             spans = split_by_words(pcm, turns, listeners)
         spans = spans or A.split_turns(pcm, turns, misfit)
         if not spans:
