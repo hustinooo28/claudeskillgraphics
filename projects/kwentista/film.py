@@ -16,6 +16,7 @@ R = A.RATE
 WOMEN = {v for v, (_, about) in A.VOICES.items() if re.search("woman|Filipina", about)}
 rng = np.random.default_rng(7)
 CALL = re.compile(r"APARTMENT - NIGHT|ANG TAWAG")  # rain here, the airport on the other end of the line
+TOLD = re.compile(r"narrating|narration|storytelling")
 HUSHED = re.compile(r"whisper\w*|barely audible|quietly", re.I)
 
 
@@ -24,19 +25,26 @@ def packs(segments, limit=600):
     scenes = {}
     for i, s in enumerate(segments):
         scenes.setdefault(s["scene"], []).append(i)
-    out, told = [], [i for i, s in enumerate(segments) if s["speaker"] == "Narrator"]
-    while told:  # the narrator is recorded alone, in as few requests as possible, to keep one voice
-        n = next((k for k in range(1, len(told)) if sum(len(segments[i]["text"]) for i in told[:k + 1]) > 2500), len(told))
-        out.append({"ids": told[:n], "who": {"Narrator", ""}, "size": 0})
+    narration = {i for i, s in enumerate(segments) if s["speaker"] == "Narrator" or TOLD.search(s["style"])}
+    out, told = [], sorted(narration, key=lambda i: (segments[i]["speaker"], i))
+    while told:  # narration is recorded on its own, in as few requests as possible, to keep one voice
+        n = next((k for k in range(1, len(told)) if sum(len(segments[i]["text"]) for i in told[:k + 1]) > 2500
+                  or segments[told[k]]["speaker"] != segments[told[0]]["speaker"]), len(told))
+        out.append({"ids": told[:n], "who": {"", "narration"}, "size": 0})
         told = told[n:]
     for ids in scenes.values():
-        ids = [i for i in ids if segments[i]["speaker"] != "Narrator"]
+        ids = [i for i in ids if i not in narration]
         if not ids:
             continue
         names = list(dict.fromkeys(segments[i]["speaker"] for i in ids))
         groups = [ids] if len(names) <= 2 else [
             [i for i in ids if segments[i]["speaker"] in names[:2]],
             [i for i in ids if segments[i]["speaker"] not in names[:2]]]
+        if len(groups) == 1 and len(names) == 2 and not any(set(names) == p["who"] for p in out):
+            # both actors already have a take elsewhere: join those instead of opening a new one
+            if all(any(n in p["who"] and len(p["who"]) == 2 and p["size"] < limit * .9 and "narration" not in p["who"]
+                       for p in out) for n in names):
+                groups = [[i for i in ids if segments[i]["speaker"] == n] for n in names]
         for g in groups:
             who = {segments[i]["speaker"] for i in g}
             size = sum(len(segments[i]["text"]) for i in g)
@@ -239,39 +247,66 @@ def line_times(pcm, turns):
     return times
 
 
-def split_by_words(pcm, turns, pool):
+def split_by_words(pcm, turns):
     """Find each line by what is said: transcribe every phrase, then match phrases to the script."""
     x = np.frombuffer(pcm, "<i2").astype(np.int32)
     n = len(x) // 240
     loud = np.abs(x[:n * 240].reshape(n, 240)).max(1) >= 180
     on = np.flatnonzero(loud)
-    cut = np.flatnonzero(np.diff(on) > 22)  # silences over 0.22 s
+    cut = np.flatnonzero(np.diff(on) > 14)  # silences over 0.14 s
     phrases = [(b * 240, (e + 1) * 240) for b, e in zip(np.r_[on[0], on[cut + 1]], np.r_[on[cut], on[-1]]) if e - b > 5]
     pad = np.zeros(2400, "<i2").tobytes()
-    said = ["".join(A.words(t)) for t in pool.map(
-        lambda p: A.transcribe(pad + pcm[p[0] * 2:p[1] * 2] + pad), phrases)]
+    said = ["".join(A.words(t)) for t in A.transcribe_many(
+        [pad + pcm[b * 2:e * 2] + pad for b, e in phrases])]
     want = ["".join(A.words(t["text"])) for t in turns]
-    T, P = len(want), len(phrases)
-    best, back = np.full((T + 1, P + 1), np.inf), np.zeros((T + 1, P + 1), int)
-    best[0, 0] = 0
-    for t in range(1, T + 1):
-        for k in range(t, P + 1):
-            for p in range(t - 1, k):
-                got = "".join(said[p:k])
-                if best[t - 1, p] == np.inf or len(got) > 2 * len(want[t - 1]) + 12:
-                    continue
-                m = difflib.SequenceMatcher(None, want[t - 1], got, False)
-                cost = best[t - 1, p] + (1 - m.ratio()) * (len(want[t - 1]) + len(got)) / 2 + .5
-                if cost < best[t, k]:
-                    best[t, k], back[t, k] = cost, p
-    if best[T, P] == np.inf:
+    script, heard = "".join(want), "".join(said)
+    if len(heard) < .6 * len(script):
         return None
-    spans, k = [], P
-    for t in range(T, 0, -1):
-        p = back[t, k]
-        spans.append((int(phrases[p][0]), int(phrases[k - 1][1])))
-        k = p
-    return spans[::-1]
+    # Edit distance between the script and what was heard gives the place of every line change.
+    H = np.frombuffer(heard.encode("utf-32-le"), "<u4")
+    cost = np.zeros((len(script) + 1, len(heard) + 1), "f4")
+    cost[0] = np.arange(len(heard) + 1)
+    ramp = np.arange(len(heard) + 1, dtype="f4")
+    for i, ch in enumerate(script, 1):
+        row = np.empty(len(heard) + 1, "f4")
+        row[0] = i
+        row[1:] = np.minimum(cost[i - 1, :-1] + 1.2 * (H != ord(ch)), cost[i - 1, 1:] + 1)
+        cost[i] = np.minimum.accumulate(row - ramp) + ramp
+    place, j = np.zeros(len(script) + 1, int), len(heard)
+    for i in range(len(script), 0, -1):
+        place[i] = j
+        while j and cost[i, j] >= cost[i, j - 1] + 1 - 1e-3:
+            j -= 1
+        if j and cost[i, j] >= cost[i - 1, j - 1] + 1.2 * (heard[j - 1] != script[i - 1]) - 1e-3:
+            j -= 1
+    ends = np.cumsum([len(t) for t in said])  # characters heard by the end of each phrase
+    energy = np.convolve(np.abs(x).astype(float), np.ones(960) / 960, "same")
+    edges, at = [phrases[0][0]], 0
+    for n, line in enumerate(want[:-1]):
+        at += len(line)
+        c = place[at]
+        if not line or not want[n + 1]:  # a line that is only a sound, e.g. a laugh
+            return None
+        k = int(np.argmin(np.abs(ends[:-1] - c))) if len(ends) > 1 else 0
+        if len(ends) > 1 and abs(ends[k] - c) <= 2:  # the change falls on a silence
+            edges += [phrases[k][1], phrases[k + 1][0]]
+            continue
+        k = min(int(np.searchsorted(ends, c)), len(phrases) - 1)
+        b, e = phrases[k]
+        mid = b + (e - b) * (c - (ends[k] - len(said[k]))) / max(len(said[k]), 1)
+        lo, hi = int(max(b, mid - .3 * R)), int(min(e, mid + .3 * R))
+        cut_at = lo + int(np.argmin(energy[lo:hi])) if hi > lo else int(mid)
+        edges += [cut_at, cut_at]
+    edges.append(phrases[-1][1])
+    spans = [(int(b), int(e)) for b, e in zip(edges[::2], edges[1::2])]
+    at = 0
+    for t, line, (b, e) in zip(turns, want, spans):
+        got = heard[place[at]:place[at + len(line)]]
+        at += len(line)
+        score = difflib.SequenceMatcher(None, line, got, False).ratio()
+        if score < .7 or e - b < .15 * R:
+            print(f"check {t['speaker']} {score:.0%} {(e - b) / R:.1f}s: {t['text']!r} heard as {got!r}")
+    return spans if all(e > b for b, e in spans) else None
 
 
 # ---------- assembly ----------
@@ -315,7 +350,7 @@ def assemble(segments, clips):
                 at += .12 + len(sound) / R + .25
         timeline.append((at, clip, "phone" if s["phone"] else "voice"))
         cut_off = s["text"].rstrip().endswith(("—", "pero...", "sa..."))
-        at += len(clip) / R + (.02 if cut_off else .30 if not re.search("narrating|storytelling", style) else .7)
+        at += len(clip) / R + (.02 if cut_off else .30 if not TOLD.search(style) else .7)
         wait = s["pause_ms"] / 1000
     for cue in segments[-1].get("after", []):
         up = cue.upper()
@@ -349,7 +384,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("script")
     ap.add_argument("--cast", action="append", default=[], metavar="NAME=VOICE")
-    ap.add_argument("--check", action="store_true", help="cut and verify every line by transcription (slower)")
+    ap.add_argument("--check", action="store_true", help="cut every line by transcribing it, and report doubtful ones (slower)")
     ap.add_argument("--pack", type=int, default=600, help="most characters per request; higher saves quota")
     ap.add_argument("--plan", action="store_true", help="show the recording plan without recording")
     ap.add_argument("-o", "--out", default="film.mp3")
@@ -365,12 +400,12 @@ def main():
                           or s["speaker"] not in ("JUAN", "Narrator") and "STUDIO" in s["scene"].upper())
         s["style"] = HUSHED.sub("quiet, plain, clearly spoken", s["style"])
         s["style"] = re.sub(r"\bsoft(ly)?\b", "quiet, sincere, plain", s["style"])
-        s["style"] = re.sub(r"narrating", "telling a story to the listener, casual", s["style"])
+        s["style"] = re.sub(r"narrating|narration", "storytelling", s["style"])
         nxt = segs[i + 1].get("before", []) if i + 1 < len(segs) else []
-        if any(re.match(r"They laugh|.*\bchuckles", c) for c in nxt):
+        if any(re.match(r"They laugh", c) for c in nxt):
             s["text"] += " <laugh>"
     for s in segs:  # the person who is not JUAN is on the line in the phone scenes
-        if re.search("RESTAURANT|VIDEO CALL|APARTMENT - NIGHT|ANG TAWAG", s["scene"].upper()) and s["speaker"] == "THEA":
+        if re.search("RESTAURANT|VIDEO CALL|APARTMENT - NIGHT|ANG TAWAG", s["scene"].upper()) and s["speaker"] == "THEA" and not TOLD.search(s["style"]):
             s["phone"] = True
     groups = packs(segs, a.pack)
     print(f"{len(segs)} lines, {len(groups)} requests")
@@ -403,27 +438,18 @@ def main():
 
         spans = None
         if a.check:
-            spans = split_by_words(pcm, turns, listeners)
+            spans = split_by_words(pcm, turns)
         spans = spans or A.split_turns(pcm, turns, misfit)
         if not spans:
             raise A.AgentError("Could not separate the lines of a take; record it again.")
         pad = int(.03 * R)
-        return [(i, x[max(0, b - pad):e + pad]) for i, (b, e) in zip(ids, spans)]
+        lo = [0] + [e for _, e in spans[:-1]]
+        hi = [b for b, _ in spans[1:]] + [len(x)]
+        return [(i, x[max(p, b - pad):min(q, e + pad)]) for i, (b, e), p, q in zip(ids, spans, lo, hi)]
 
     try:
-        with ThreadPoolExecutor(3) as pool, ThreadPoolExecutor(6) as listeners:
+        with ThreadPoolExecutor(3) as pool:
             raw = dict(c for t in pool.map(take, groups) for c in t)
-            if a.check:
-                def heard(i):
-                    want = "".join(A.words(segs[i]["text"]))
-                    text = A.transcribe((raw[i] * 32767).astype("<i2").tobytes())
-                    return i, difflib.SequenceMatcher(None, want, "".join(A.words(text)), False).ratio(), text
-                try:
-                    for i, score, text in pool.map(heard, range(len(segs))):
-                        if score < .75:
-                            print(f"check {i} {segs[i]['speaker']} {score:.0%}: {segs[i]['text']!r} heard as {text!r}")
-                except A.AgentError as e:  # out of transcription quota: the film is still fine
-                    print(f"warning: checking stopped early ({str(e)[:120]})")
     except A.AgentError as e:
         sys.exit(f"error: {e}")
     for i, s in enumerate(segs):

@@ -28,7 +28,7 @@ python3 film.py script.txt --cast JUAN=Algieba --cast THEA=Sulafat --cast DANIEL
 - `[SFX: CAMERA SHUTTER]`, `[SFX: PHONE RINGING]`, `[SFX: CALL DISCONNECTED]` and `[SFX: AIRPORT ANNOUNCEMENT]` go on their own lines.
 - Ambience follows the scene heading (KALYE/STREET, AIRPORT, ANG TAWAG, VENUE, SIMBAHAN/CHURCH).
 - `[softly]` and `[whispers]` are played gently but voiced, and any line that still comes out whispered is reported.
-- `--check` cuts and verifies every line by transcription. It uses about two transcription requests per line, and the free tier allows 300 a day.
+- `--check` cuts and verifies every line by transcription. It uses one or two transcription requests per line; the free tier allows a few hundred a day.
 
 ## Tagged scripts
 

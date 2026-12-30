@@ -33,7 +33,7 @@ if (HERE / ".env").exists():
 # Tried in order: the free tier is often over quota or overloaded on the first ones.
 DIRECTORS = os.environ.get("KWENTISTA_DIRECTORS",
                            "gemini-3.5-flash,gemini-3.8-flash,gemini-3.5-flash-lite,gemini-flash-lite-latest").split(",")
-TRANSCRIBER = "gemini-transcribe-1"
+TRANSCRIBERS = ["gemini-transcribe-1", "gemini-3.5-transcribe"]  # each has its own daily quota
 CACHE = HERE / "out" / "cache"  # finished takes, so a re-run only pays for what changed
 # The free tier allows about 10 requests a day PER MODEL, so Lite takes over when Flash runs out.
 TTS = os.environ.get("KWENTISTA_TTS", "gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts,gemini-3.1-flash-tts-preview").split(",")
@@ -51,6 +51,7 @@ VOICES = {
     "Achernar": ("Achernar", "woman, soft, high; good for a child or a ghost"),
     "Algenib": ("Algenib", "man, gravelly; good for a lolo, villain or monster"),
     "Achird": ("Achird", "man, friendly, casual, 30s; good for an ordinary guy"),
+    "Sadachbia": ("Sadachbia", "young man, lively, light, casual; good for an ordinary guy"),
     "Algieba": ("Algieba", "man, smooth, warm, 30s; good for a romantic lead"),
     "Charon": ("Charon", "man, deep, serious"),
     "Enceladus": ("Enceladus", "man, breathy, tired or menacing"),
@@ -255,7 +256,7 @@ DIRECTIONS = {"whispers": "whispered", "whispering": "whispered", "shouts": "sho
 # "JUAN: line" or "JUAN (tired, softly): line"
 CUE = re.compile(r"([A-ZÑ][A-ZÑ0-9 .'-]{0,30}?)\s*(?:\(([^)]*)\))?:\s*(.+)")
 HEADING = re.compile(r"(?:\d+[.)]|#{2,}|(?=SCENE \d))\s*(.+)")
-ACTION = re.compile(r"\[([^\]]+)\]")  # a line of its own: something happens, nobody speaks
+ACTION = re.compile(r"[\[(]([^\[\]()]+)[\])]")  # a line of its own: something happens, nobody speaks
 
 
 def is_screenplay(text):
@@ -330,7 +331,7 @@ def screenplay(text, narrator=DEFAULT_VOICE, cast=None):
         elif not started and not segments:  # title and notes above the first scene are not performed
             title = title or line.strip("# *")
             continue
-        elif re.fullmatch(r"\*\*.+\*\*", line):  # a title card
+        elif re.fullmatch(r"\*\*.+\*\*", line) or words(line) == words(title):  # a title card
             continue
         else:
             new = cue_segments("Narrator", line)
@@ -409,21 +410,23 @@ def trim(pcm, floor=90, keep=0.05):
 spent = set()  # speech models whose daily quota ran out
 
 
-def split_turns(pcm, turns, misfit=None):
+def split_turns(pcm, turns, misfit=None, shortest=20):
     """Find each turn in a take, as (start, end) samples, or None. The boundaries are the
     silences that best fit the length of every line (dynamic programming). misfit(turn, start, end)
     can add a cost, e.g. when the pitch belongs to another speaker."""
     a, step = array.array("h", pcm), RATE // 100  # 10 ms frames
     quiet = [max(map(abs, a[i:i + step])) < 180 for i in range(0, len(a), step)]
-    runs, i = [], 0  # silences of 0.2 s or more, as (start, end) frames
+    runs, i = [], 0  # silences of `shortest` frames or more, as (start, end)
     while i < len(quiet):
         j = i
         while j < len(quiet) and quiet[j]:
             j += 1
-        if j - i >= 20 and i and j < len(quiet):
+        if j - i >= shortest and i and j < len(quiet):
             runs.append((i, j))
         i = max(j, i + 1)
     n, m = len(turns), len(runs)
+    if m < 1.3 * (n - 1) and shortest > 5:  # a fast exchange: look for shorter gaps
+        return split_turns(pcm, turns, misfit, shortest - 5)
     if m < n - 1:
         return None
     marks, prev = [0], 0  # frames of sound before each silence
@@ -572,12 +575,53 @@ def transcribe(pcm):
     file = CACHE / (hashlib.sha256(pcm).hexdigest()[:24] + ".txt")
     if file.exists():
         return file.read_text(encoding="utf-8")
-    res = call(f"models/{TRANSCRIBER}:generateContent", {"contents": [{"parts": [
-        {"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(wav(pcm)).decode()}}]}]})
+    body = {"contents": [{"parts": [
+        {"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(wav(pcm)).decode()}}]}]}
+    for model in TRANSCRIBERS:
+        if model in spent and model != TRANSCRIBERS[-1]:
+            continue
+        try:
+            res = call(f"models/{model}:generateContent", body)
+            break
+        except AgentError as e:
+            if e.code != 429 or model == TRANSCRIBERS[-1]:
+                raise
+            spent.add(model)
     text = " ".join(p.get("text", "") for p in res["candidates"][0].get("content", {}).get("parts", []))
     CACHE.mkdir(parents=True, exist_ok=True)
     file.write_text(text, encoding="utf-8")
     return text
+
+
+def transcribe_many(clips, batch=14):
+    """Transcribe short clips, many per request, with the director models."""
+    files = [CACHE / (hashlib.sha256(c).hexdigest()[:24] + ".txt") for c in clips]
+    todo = [i for i, f in enumerate(files) if not f.exists()]
+
+    def run(ids):
+        parts = []
+        for n, i in enumerate(ids):
+            parts += [{"text": f"CLIP {n}"}, {"inlineData": {
+                "mimeType": "audio/wav", "data": base64.b64encode(wav(clips[i])).decode()}}]
+        parts.append({"text": f"These are {len(ids)} separate short Tagalog/Taglish clips. Transcribe each one verbatim, "
+                              "only the words in that clip. Use an empty string for a clip with no words."})
+        got = ask_director({"contents": [{"parts": parts}], "generationConfig": {
+            "responseMimeType": "application/json", "responseSchema": {"type": "ARRAY", "items": {
+                "type": "OBJECT", "required": ["clip", "text"],
+                "properties": {"clip": {"type": "INTEGER"}, "text": {"type": "STRING"}}}}}})
+        said = {g["clip"]: g["text"] for g in got}
+        if set(said) != set(range(len(ids))):
+            if len(ids) == 1:
+                said = {0: " ".join(said.values())}
+            else:  # it lost count: try smaller batches
+                run(ids[:len(ids) // 2])
+                return run(ids[len(ids) // 2:])
+        for n, i in enumerate(ids):
+            files[i].write_text(said[n], encoding="utf-8")
+
+    with ThreadPoolExecutor(3) as pool:
+        list(pool.map(run, [todo[i:i + batch] for i in range(0, len(todo), batch)]))
+    return [f.read_text(encoding="utf-8") for f in files]
 
 
 def perform(plan, check=False, saver=False):
