@@ -36,7 +36,7 @@ DIRECTORS = os.environ.get("KWENTISTA_DIRECTORS",
 TRANSCRIBER = "gemini-transcribe-1"
 CACHE = HERE / "out" / "cache"  # finished takes, so a re-run only pays for what changed
 # The free tier allows about 10 requests a day PER MODEL, so Lite takes over when Flash runs out.
-TTS = os.environ.get("KWENTISTA_TTS", "gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts").split(",")
+TTS = os.environ.get("KWENTISTA_TTS", "gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts,gemini-3.1-flash-tts-preview").split(",")
 
 # id: (label, what the director is told when casting)
 VOICES = {
@@ -50,6 +50,7 @@ VOICES = {
     "Leda": ("Leda", "young woman or girl, youthful"),
     "Achernar": ("Achernar", "woman, soft, high; good for a child or a ghost"),
     "Algenib": ("Algenib", "man, gravelly; good for a lolo, villain or monster"),
+    "Algieba": ("Algieba", "man, smooth, warm, 30s; good for a romantic lead"),
     "Charon": ("Charon", "man, deep, serious"),
     "Enceladus": ("Enceladus", "man, breathy, tired or menacing"),
     "Fenrir": ("Fenrir", "man, excitable, young"),
@@ -250,12 +251,15 @@ SOUNDS = {"sigh": "sigh", "exhale": "exhales", "breath": "breath", "inhale": "br
           "groan": "groan", "scream": "scream", "whimper": "whimper", "cough": "cough", "yawn": "yawn",
           "clears throat": "throat-clearing", "cackle": "cackle", "growl": "growl"}
 DIRECTIONS = {"whispers": "whispered", "whispering": "whispered", "shouts": "shouting"}
-CUE = re.compile(r"([A-ZÑ][A-ZÑ0-9 .'-]{0,30}):\s*(.+)")
-HEADING = re.compile(r"\d+[.)]\s+(.+)")
+# "JUAN: line" or "JUAN (tired, softly): line"
+CUE = re.compile(r"([A-ZÑ][A-ZÑ0-9 .'-]{0,30}?)\s*(?:\(([^)]*)\))?:\s*(.+)")
+HEADING = re.compile(r"(?:\d+[.)]|#{2,}|(?=SCENE \d))\s*(.+)")
+ACTION = re.compile(r"\[([^\]]+)\]")  # a line of its own: something happens, nobody speaks
 
 
 def is_screenplay(text):
     lines = [l.strip() for l in text.splitlines() if l.strip()]
+    lines = [l for l in lines if not ACTION.fullmatch(l) and not l.startswith("#")]
     return len(lines) > 0 and sum(bool(CUE.fullmatch(l)) for l in lines) >= max(2, len(lines) / 2)
 
 
@@ -276,6 +280,7 @@ def cue_segments(speaker, body):
             segments[-1][key] += pause
         text = ""
 
+    body = re.sub(r"^\s*(?:\.{3}|…)\s*(?=\[)", "[pause 1 s] ", body)  # "JUAN: ... [softly]" is a beat
     tokens = re.split(r"\[([^\]]+)\]", body)
     for i, token in enumerate(tokens):
         if i % 2 == 0:
@@ -304,18 +309,26 @@ def cue_segments(speaker, body):
 
 def screenplay(text, narrator=DEFAULT_VOICE, cast=None):
     """Read a tagged dialogue script exactly as written. No model touches the words."""
-    title, segments, started = "", [], False
+    title, segments, started, scene, events = "", [], False, "", []
     for line in filter(None, map(str.strip, text.splitlines())):
-        cue, heading = CUE.fullmatch(line), HEADING.fullmatch(line)
+        cue, heading, action = CUE.fullmatch(line), HEADING.fullmatch(line), ACTION.fullmatch(line)
         if cue:
-            new = cue_segments(cue[1], cue[2])
+            new = cue_segments(cue[1], (f"[{cue[2]}] " if cue[2] else "") + re.sub(r"\s[-–—]\s", " ", cue[3]))
+        elif action:
+            events.append(action[1])
+            if segments and not action[1].upper().startswith("SFX") and not events[:-1]:
+                segments[-1]["pause_ms"] += 1300 if "silence" in action[1].lower() else 700
+            continue
         elif heading:
-            started = True
+            started, scene = True, heading[1]
+            events = []
             if segments:
                 segments[-1]["pause_ms"] = max(segments[-1]["pause_ms"], SCENE_GAP)
             continue
         elif not started and not segments:  # title and notes above the first scene are not performed
-            title = title or line
+            title = title or line.strip("# *")
+            continue
+        elif re.fullmatch(r"\*\*.+\*\*", line):  # a title card
             continue
         else:
             new = cue_segments("Narrator", line)
@@ -323,7 +336,12 @@ def screenplay(text, narrator=DEFAULT_VOICE, cast=None):
             lead = new.pop(0)["lead_ms"]
             if segments:
                 segments[-1]["pause_ms"] += lead
+        if new:
+            new[0].update(before=events, scene=scene)  # used by film.py
+            events = []
         segments += new
+    if segments:
+        segments[-1]["after"] = events
     speakers = list(dict.fromkeys(s["speaker"] for s in segments))
     cast = {k: v for k, v in (cast or {}).items() if k in speakers}
     missing = [s for s in speakers if s not in cast and s != "Narrator"]
@@ -389,9 +407,10 @@ def trim(pcm, floor=90, keep=0.05):
 spent = set()  # speech models whose daily quota ran out
 
 
-def retime(pcm, turns):
-    """Set the silence before each turn to its gap_ms. The turn boundaries are the silences
-    that best fit the length of every line (dynamic programming)."""
+def split_turns(pcm, turns, misfit=None):
+    """Find each turn in a take, as (start, end) samples, or None. The boundaries are the
+    silences that best fit the length of every line (dynamic programming). misfit(turn, start, end)
+    can add a cost, e.g. when the pitch belongs to another speaker."""
     a, step = array.array("h", pcm), RATE // 100  # 10 ms frames
     quiet = [max(map(abs, a[i:i + step])) < 180 for i in range(0, len(a), step)]
     runs, i = [], 0  # silences of 0.2 s or more, as (start, end) frames
@@ -403,14 +422,15 @@ def retime(pcm, turns):
             runs.append((i, j))
         i = max(j, i + 1)
     n, m = len(turns), len(runs)
-    if n < 2 or m < n - 1:
-        return pcm
+    if m < n - 1:
+        return None
     marks, prev = [0], 0  # frames of sound before each silence
     for start, end in [*runs, (len(quiet), 0)]:
         marks.append(marks[-1] + start - prev)
         prev = end
     size = [len("".join(words(t["text"]))) + 5 + 7 * len(re.findall(r"<(?!\w+ pause>)", t["text"])) for t in turns]
     rate = marks[-1] / sum(size)
+    heads, tails = [0] + [e for _, e in runs], [b for b, _ in runs] + [len(quiet)]
     best = [[math.inf] * (m + 2) for _ in range(n + 1)]
     back = [[0] * (m + 2) for _ in range(n + 1)]
     best[0][0] = 0
@@ -420,24 +440,48 @@ def retime(pcm, turns):
             for p in range(t - 1, k):
                 cost = best[t - 1][p] - bonus + math.log(
                     (marks[k] - marks[p] + 5) / (size[t - 1] * rate + 5)) ** 2
+                if misfit and cost < best[t][k]:
+                    cost += misfit(turns[t - 1], heads[p] * step, tails[k - 1] * step)
                 if cost < best[t][k]:
                     best[t][k], back[t][k] = cost, p
     cuts, k = [], m + 1
     for t in range(n, 1, -1):
         k = back[t][k]
         cuts.insert(0, k)
-    out, pos, edge = array.array("h"), 0, 4  # keep 40 ms of room tone on each side
-    for cut, turn in zip(cuts, turns[1:]):
-        start, end = runs[cut - 1]
-        out += a[pos:(start + edge) * step]
-        out += array.array("h", bytes(2 * max(0, RATE * turn.get("gap_ms", TURN_GAP) // 1000 - 2 * edge * step)))
-        pos = (end - edge) * step
-    return (out + a[pos:]).tobytes()
+    edges = [0] + [x * step for c in cuts for x in runs[c - 1]] + [len(a)]
+    return list(zip(edges[::2], edges[1::2]))
+
+
+def retime(pcm, turns):
+    """Set the silence before each turn to its gap_ms."""
+    spans = split_turns(pcm, turns) if len(turns) > 1 else None
+    if not spans:
+        return pcm
+    a, out, edge = array.array("h", pcm), array.array("h"), RATE // 25  # keep 40 ms of room tone
+    for i, (start, end) in enumerate(spans):
+        if i:
+            out += array.array("h", bytes(2 * max(0, RATE * turns[i].get("gap_ms", TURN_GAP) // 1000 - 2 * edge)))
+        out += a[max(0, start - edge):end + edge]
+    return out.tobytes()
 
 
 def speak(turns, fresh=False):
     """Perform one take. Returns 24 kHz mono 16-bit PCM."""
     return retime(record(turns, fresh), turns)
+
+
+def legacy_body(turns, voices):
+    """Request for the 3.1 model, which takes its directions inside the prompt."""
+    lines = "\n".join(f"{t['speaker']}: " + (f"[{t['style']}] " if t.get("style") else "")
+                      + re.sub(r"<([^<>]+)>", r"[\1]", t["text"]) for t in turns)
+    voice = lambda v: {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": v}}}
+    speech = voice(next(iter(voices.values()))) if len(voices) == 1 else {"multiSpeakerVoiceConfig": {
+        "speakerVoiceConfigs": [{"speaker": s, **voice(v)} for s, v in voices.items()]}}
+    return {"contents": [{"parts": [{"text":
+        "Perform this story in natural Manila Tagalog. Full, clear voices at normal speaking volume, engaging and "
+        "emotionally alive. NEVER whisper: gentle and sad lines stay voiced and easy to hear. Text in [brackets] is direction and is never spoken. Leave one full second of silence "
+        "between lines.\n\n" + lines}]}],
+        "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": speech}}
 
 
 def record(turns, fresh=False):
@@ -463,8 +507,15 @@ def record(turns, fresh=False):
             {"speakers": [{"speaker": s, "voice": v} for s, v in voices.items()]} if duo
             else [{"voice": next(iter(voices.values()))}]},
     }
-    files = {m: CACHE / (hashlib.sha256(json.dumps({**body, "model": m}, sort_keys=True).encode()).hexdigest()[:24]
-                         + ".pcm") for m in TTS}
+    bodies = {m: {**body, "model": m} for m in TTS}
+    for m in TTS:
+        if "3.8" not in m:
+            if any("-" in v for v in voices.values()):  # library voices need a 3.8 model
+                del bodies[m]
+            else:
+                bodies[m] = {"model": m, **legacy_body(turns, voices)}
+    files = {m: CACHE / (hashlib.sha256(json.dumps(b, sort_keys=True).encode()).hexdigest()[:24]
+                         + ".pcm") for m, b in bodies.items()}
     if not fresh:
         for file in files.values():
             if file.exists():
@@ -472,10 +523,13 @@ def record(turns, fresh=False):
     for model, file in files.items():
         if model in spent:
             continue
-        body["model"] = model
         for _ in range(2):  # the model occasionally returns no audio
             try:
-                res = call("interactions", body, timeout=300)
+                if "contents" in bodies[model]:
+                    res = call(f"models/{model}:generateContent",
+                               {k: v for k, v in bodies[model].items() if k != "model"}, timeout=300)
+                else:
+                    res = call("interactions", bodies[model], timeout=300)
             except AgentError as e:
                 if e.code == 429 and "per day" in str(e):
                     spent.add(model)
@@ -484,6 +538,10 @@ def record(turns, fresh=False):
                 raise
             pcm = b"".join(base64.b64decode(c["data"]) for s in res.get("steps", [])
                            for c in s.get("content", []) if c.get("type") == "audio")
+            pcm = pcm or b"".join(base64.b64decode(p["inlineData"]["data"]) for c in res.get("candidates", [])
+                                  for p in c.get("content", {}).get("parts", []) if "inlineData" in p)
+            if pcm[:4] == b"RIFF":
+                pcm = pcm[44:]
             if pcm:
                 pcm = trim(pcm[:len(pcm) // 2 * 2])
                 CACHE.mkdir(parents=True, exist_ok=True)
@@ -491,7 +549,7 @@ def record(turns, fresh=False):
                 tmp.write_bytes(pcm)
                 tmp.replace(file)
                 return pcm
-    if spent.issuperset(TTS):
+    if spent.issuperset(bodies):
         spent.clear()  # look again next time: the quota resets daily
         raise AgentError("Today's Gemini speech quota is used up. It resets at midnight Pacific time, or turn on "
                          "billing in AI Studio. Finished takes are saved, so running this again continues from here.", 429)
@@ -507,9 +565,15 @@ def wav(pcm):
 
 
 def transcribe(pcm):
+    file = CACHE / (hashlib.sha256(pcm).hexdigest()[:24] + ".txt")
+    if file.exists():
+        return file.read_text(encoding="utf-8")
     res = call(f"models/{TRANSCRIBER}:generateContent", {"contents": [{"parts": [
         {"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(wav(pcm)).decode()}}]}]})
-    return " ".join(p.get("text", "") for p in res["candidates"][0].get("content", {}).get("parts", []))
+    text = " ".join(p.get("text", "") for p in res["candidates"][0].get("content", {}).get("parts", []))
+    CACHE.mkdir(parents=True, exist_ok=True)
+    file.write_text(text, encoding="utf-8")
+    return text
 
 
 def perform(plan, check=False, saver=False):

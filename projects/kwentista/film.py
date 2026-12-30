@@ -1,0 +1,402 @@
+#!/usr/bin/env python3
+"""Turn a screenplay into a mixed audio film: voices, sound effects, ambience. Needs numpy and ffmpeg.
+
+  python3 film.py script.txt --cast JUAN=Algieba --cast THEA=Sulafat --cast DANIEL=Puck -o film.mp3
+"""
+import argparse, difflib, re, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import numpy as np
+
+import agent as A
+
+R = A.RATE
+WOMEN = {v for v, (_, about) in A.VOICES.items() if re.search("woman|Filipina", about)}
+rng = np.random.default_rng(7)
+CALL = re.compile(r"APARTMENT - NIGHT|ANG TAWAG")  # rain here, the airport on the other end of the line
+HUSHED = re.compile(r"whisper\w*|barely audible|quietly", re.I)
+
+
+def packs(segments, limit=600):
+    """Lines are recorded out of story order: each request holds two speakers and whole scenes."""
+    scenes = {}
+    for i, s in enumerate(segments):
+        scenes.setdefault(s["scene"], []).append(i)
+    out = []
+    for ids in scenes.values():
+        names = list(dict.fromkeys(segments[i]["speaker"] for i in ids))
+        groups = [ids] if len(names) <= 2 else [
+            [i for i in ids if segments[i]["speaker"] in names[:2]],
+            [i for i in ids if segments[i]["speaker"] not in names[:2]]]
+        for g in groups:
+            who = {segments[i]["speaker"] for i in g}
+            size = sum(len(segments[i]["text"]) for i in g)
+            for p in out:
+                if len(p["who"] | who) <= 2 and p["size"] + size <= limit:
+                    p["ids"] += g
+                    p["who"] |= who
+                    p["size"] += size
+                    break
+            else:
+                out.append({"ids": list(g), "who": who, "size": size})
+    return [p["ids"] for p in out]
+
+
+# ---------- sound ----------
+def band(x, lo, hi):
+    f = np.fft.rfft(x)
+    hz = np.fft.rfftfreq(len(x), 1 / R)
+    f *= 1 / (1 + (lo / np.maximum(hz, 1)) ** 4) / (1 + (hz / hi) ** 4)
+    return np.fft.irfft(f, len(x))
+
+
+def noise(sec, lo, hi):
+    x = band(rng.standard_normal(int(sec * R)), lo, hi)
+    return x / (np.std(x) + 1e-9)
+
+
+def tone(sec, *freqs):
+    t = np.arange(int(sec * R)) / R
+    return sum(np.sin(2 * np.pi * f * t) for f in freqs) / len(freqs)
+
+
+def fade(x, a, b):
+    x, a, b = x.copy(), min(int(a * R), len(x)), min(int(b * R), len(x))
+    if a:
+        x[:a] *= np.linspace(0, 1, a)
+    if b:
+        x[-b:] *= np.linspace(1, 0, b)
+    return x
+
+
+def room(x, sec, wet):
+    n = int(sec * R)
+    tail = rng.standard_normal(n) * np.exp(-6 * np.arange(n) / n)
+    tail = band(tail, 200, 4000)
+    size = len(x) + n
+    y = np.fft.irfft(np.fft.rfft(x, size) * np.fft.rfft(tail / np.sqrt(np.sum(tail ** 2)), size), size)
+    y[:len(x)] += x * (1 - wet) / max(wet, 1e-6)
+    return y * wet
+
+
+def add(buf, x, at):
+    at = int(at)
+    if at < 0:
+        x, at = x[-at:], 0
+    if at < len(buf):
+        x = x[:len(buf) - at]
+        buf[at:at + len(x)] += x
+
+
+def shutter():
+    out = np.zeros(int(.35 * R))
+    for at, g, d in ((0, 1, .012), (.018, .5, .02), (.105, .8, .014), (.125, .4, .03)):
+        n = noise(.09, 900, 9000) * np.exp(-np.arange(int(.09 * R)) / R / d) * g
+        add(out, n, at * R)
+        add(out, tone(.05, 170) * np.exp(-np.arange(int(.05 * R)) / R / .012) * g * 1.3, at * R)
+    return out * .11
+
+
+def ringing():
+    ring = np.concatenate([fade(tone(.4, 440, 480), .01, .02), np.zeros(int(.2 * R))] * 2 + [np.zeros(int(.9 * R))])
+    return band(np.tile(ring, 2), 350, 3000) * .13
+
+
+def hangup():
+    return np.concatenate([np.zeros(int(.25 * R))] + [fade(tone(.28, 425), .01, .01), np.zeros(int(.25 * R))] * 3) * .1
+
+
+def chime():
+    out = np.zeros(int(3.2 * R))
+    for i, f in enumerate((784, 659, 523)):
+        t = np.arange(int(1.6 * R)) / R
+        add(out, (np.sin(2 * np.pi * f * t) + .3 * np.sin(4 * np.pi * f * t)) * np.exp(-t * 2.6), i * .42 * R)
+    return room(out, 1.8, .5) * .09
+
+
+def crowd(sec, voices, count):
+    """Walla made from the recorded voices, reversed, so no word can be made out."""
+    out = np.zeros(int(sec * R))
+    for _ in range(max(1, int(count * sec / 3))):
+        v = voices[rng.integers(len(voices))][::-1]
+        speed = rng.uniform(.82, 1.2)
+        v = np.interp(np.arange(0, len(v) - 1, speed), np.arange(len(v)), v)
+        add(out, v * rng.uniform(.3, 1), rng.uniform(-.5, sec) * R if sec > 1 else 0)
+    out = band(room(out, 1.4, .8)[:len(out)], 180, 2200)
+    return out / (np.std(out) + 1e-9)
+
+
+def steps(sec, every, level):
+    out, at = np.zeros(int(sec * R)), .4
+    while at < sec:
+        add(out, noise(.07, 90, 900) * np.exp(-np.arange(int(.07 * R)) / R / .018) * rng.uniform(.4, 1), at * R)
+        at += every * rng.uniform(.85, 1.2)
+    return room(out, .9, .4)[:len(out)] * level
+
+
+def ambience(name, sec, voices):
+    """Background for a scene, chosen from its heading."""
+    n, h = int(sec * R), name.upper()
+    t = np.arange(n) / R
+    if "STREET" in h or "KALYE" in h:
+        out = noise(sec, 60, 700) * .008 + crowd(sec, voices, 3) * .004
+        at = .3
+        while at < sec:  # a jeepney goes by
+            d = rng.uniform(5, 7)
+            k = np.arange(int(d * R)) / R
+            f = 62 * rng.uniform(.85, 1.15) * (1.05 - .1 / (1 + np.exp(-(k - d / 2) * 3)))
+            ph = 2 * np.pi * np.cumsum(f) / R
+            eng = sum(np.sin(ph * m) / m ** .8 for m in range(1, 9)) * (1 + .4 * np.sin(ph / 2))
+            add(out, band(eng, 50, 900) * np.exp(-((k - d / 2) / (d / 5)) ** 2) * .022, at * R)
+            at += d * rng.uniform(.9, 1.5)
+        return out
+    if "AIRPORT" in h:
+        out = crowd(sec, voices, 6) * .010 + noise(sec, 60, 350) * .005 + steps(sec, .55, .02)
+        add(out, chime() * .5, .2 * R)
+        return out
+    if "RESTAURANT" in h:
+        out = noise(sec, 80, 500) * .003
+        busy = min(sec, 4.0)
+        b = crowd(busy, voices, 7) * .012
+        for _ in range(9):
+            f, k = rng.uniform(2200, 4800), np.arange(int(.25 * R)) / R
+            add(b, (np.sin(2 * np.pi * f * k) + .5 * np.sin(2 * np.pi * f * 1.51 * k)) * np.exp(-k * 28) * .03,
+                rng.uniform(0, busy - .3) * R)
+        add(out, fade(b, .3, 1.5), 0)
+        return out
+    if CALL.search(h):
+        out = noise(sec, 700, 8000) * .007 * (1 + .15 * np.sin(2 * np.pi * .13 * t)) + noise(sec, 80, 400) * .003
+        for _ in range(int(sec * 14)):
+            k = np.arange(int(.012 * R)) / R
+            add(out, np.sin(2 * np.pi * rng.uniform(1200, 4200) * k) * np.exp(-k * 400) * rng.uniform(.005, .02),
+                rng.uniform(0, sec) * R)
+        return out
+    if "CHURCH" in h or "SIMBAHAN" in h:
+        chords = [(131, 196, 262, 330), (110, 220, 262, 330), (87, 175, 262, 349), (98, 196, 247, 294)]
+        out = np.zeros(n)
+        for i in range(int(sec / 4) + 1):
+            c = sum(tone(4.8, f, 2 * f) / (1 + j * .3) for j, f in enumerate(chords[i % 4]))
+            add(out, fade(c, 1.2, 1.4) * .012, i * 4 * R)
+        return room(out, 2.2, .5)[:n] + noise(sec, 60, 300) * .002
+    if "VENUE" in h:
+        return crowd(sec, voices, 4) * .006 + noise(sec, 80, 400) * .003
+    return noise(sec, 70, 400) * .003
+
+
+def pitches(x):
+    """Pitch in Hz of every 20 ms frame, 0 where there is no voice (silence or whisper)."""
+    out = np.zeros(len(x) // 480 + 1)
+    for i in range(0, len(x) - 960, 480):
+        w = x[i:i + 960]
+        if np.sqrt(np.mean(w ** 2)) > .012:
+            w = w - w.mean()
+            f = np.abs(np.fft.rfft(w, 2048)) ** 2
+            ac = np.fft.irfft(f)[:344]
+            lag = 60 + np.argmax(ac[60:])
+            if ac[lag] > .45 * ac[0]:
+                out[i // 480] = R / lag
+    return out
+
+
+def whispered(x):
+    """True if most of a line has no pitch."""
+    active = sum(np.sqrt(np.mean(x[i:i + 960] ** 2)) > .012 for i in range(0, len(x) - 960, 480))
+    return active > 10 and np.count_nonzero(pitches(x)) < .4 * active
+
+
+def split_by_words(pcm, turns, pool):
+    """Find each line by what is said: transcribe every phrase, then match phrases to the script."""
+    x = np.frombuffer(pcm, "<i2").astype(np.int32)
+    n = len(x) // 240
+    loud = np.abs(x[:n * 240].reshape(n, 240)).max(1) >= 180
+    on = np.flatnonzero(loud)
+    cut = np.flatnonzero(np.diff(on) > 22)  # silences over 0.22 s
+    phrases = [(b * 240, (e + 1) * 240) for b, e in zip(np.r_[on[0], on[cut + 1]], np.r_[on[cut], on[-1]]) if e - b > 5]
+    pad = np.zeros(2400, "<i2").tobytes()
+    said = ["".join(A.words(t)) for t in pool.map(
+        lambda p: A.transcribe(pad + pcm[p[0] * 2:p[1] * 2] + pad), phrases)]
+    want = ["".join(A.words(t["text"])) for t in turns]
+    T, P = len(want), len(phrases)
+    best, back = np.full((T + 1, P + 1), np.inf), np.zeros((T + 1, P + 1), int)
+    best[0, 0] = 0
+    for t in range(1, T + 1):
+        for k in range(t, P + 1):
+            for p in range(t - 1, k):
+                got = "".join(said[p:k])
+                if best[t - 1, p] == np.inf or len(got) > 2 * len(want[t - 1]) + 12:
+                    continue
+                m = difflib.SequenceMatcher(None, want[t - 1], got, False)
+                cost = best[t - 1, p] + (1 - m.ratio()) * (len(want[t - 1]) + len(got)) / 2 + .5
+                if cost < best[t, k]:
+                    best[t, k], back[t, k] = cost, p
+    if best[T, P] == np.inf:
+        return None
+    spans, k = [], P
+    for t in range(T, 0, -1):
+        p = back[t, k]
+        spans.append((int(phrases[p][0]), int(phrases[k - 1][1])))
+        k = p
+    return spans[::-1]
+
+
+# ---------- assembly ----------
+def level(x, style):
+    """Bring every line to a comparable loudness so soft lines stay clear."""
+    f = x[:len(x) // 480 * 480].reshape(-1, 480)
+    rms = np.sqrt((f ** 2).mean(1))
+    voiced = rms[rms > max(rms.max() * .12, .002)]
+    if not len(voiced):
+        return x
+    gain = (.105 / np.sqrt((voiced ** 2).mean())) ** .85
+    if re.search("shout|angry", style):
+        gain *= 1.3
+    elif HUSHED.search(style) or "soft" in style:
+        gain *= .85
+    return np.tanh(x * min(gain, 8) * 1.05) / 1.05
+
+
+def assemble(segments, clips):
+    walla = [c for c in clips if len(c) > R]
+    timeline, scenes, at, prev = [], [], 1.2, None
+    for s, clip in zip(segments, clips):
+        style = s["raw_style"]
+        cues = s.get("before", [])
+        if s["scene"] != prev:
+            if prev is not None:
+                at += 1.0
+                scenes[-1][2] = at
+                at += .3
+            scenes.append([s["scene"], max(0, at - 1.0), None])
+            at += 1.3 if prev is not None else .3
+            prev = s["scene"]
+        else:  # beats and stage actions
+            at += wait
+        for cue in cues:
+            up = cue.upper()
+            sound = (shutter() if "SHUTTER" in up and up.startswith("SFX") else ringing() if "RINGING" in up else
+                     hangup() if "DISCONNECT" in up else chime() if up.startswith("SFX") and "ANNOUNCE" in up else None)
+            if sound is not None:
+                timeline.append((at + .12, sound, "fx"))
+                at += .12 + len(sound) / R + .25
+        timeline.append((at, clip, "phone" if s["phone"] else "voice"))
+        cut_off = s["text"].rstrip().endswith(("—", "pero...", "sa..."))
+        at += len(clip) / R + (.02 if cut_off else .30 if "narrating" not in style else .7)
+        wait = s["pause_ms"] / 1000
+    for cue in segments[-1].get("after", []):
+        up = cue.upper()
+        if up.startswith("SFX"):
+            timeline.append((at + .4, chime() if "ANNOUNCE" in up else shutter(), "fx"))
+            at += 3
+    at += 3
+    scenes[-1][2] = at
+    mix, speech = np.zeros(int((at + .5) * R)), np.zeros(int((at + .5) * R))
+    for start, x, kind in timeline:
+        if kind == "phone":
+            x = np.tanh(band(np.pad(x, 400), 380, 3300) * 1.7) * .8
+        add(speech if kind != "fx" else mix, x, start * R)
+    for name, a, b in scenes:
+        bed = ambience(name, b - a, walla)
+        add(mix, fade(bed, .8, 3.5 if b == at else .9), a * R)
+    # The airport behind Thea is heard only down the phone line.
+    calls = [(s0, len(x) / R) for s0, x, k in timeline if k == "phone"]
+    for name, a, b in scenes:
+        if CALL.search(name.upper()):
+            inside = [c for c in calls if a <= c[0] < b]
+            if inside:
+                start, end = inside[0][0] - .8, inside[-1][0] + inside[-1][1]
+                bed = band(crowd(end - start + 1.2, walla, 7) * .016 + steps(end - start + 1.2, .45, .02), 380, 3300)
+                add(bed, band(chime(), 380, 3300) * .6, 5 * R)
+                add(mix, fade(bed, .3, .1), start * R)
+    return mix + speech, [(round(a, 1), n) for n, a, _ in scenes]
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("script")
+    ap.add_argument("--cast", action="append", default=[], metavar="NAME=VOICE")
+    ap.add_argument("--check", action="store_true", help="cut and verify every line by transcription (slower)")
+    ap.add_argument("--plan", action="store_true", help="show the recording plan without recording")
+    ap.add_argument("-o", "--out", default="film.mp3")
+    a = ap.parse_args()
+    cast = dict(c.split("=", 1) for c in a.cast)
+    plan = A.screenplay(Path(a.script).read_text(encoding="utf-8"), cast=cast)
+    segs = plan["segments"]
+    for i, s in enumerate(segs):
+        s.setdefault("scene", segs[i - 1]["scene"] if i else "")
+        s["raw_style"] = s["style"]
+        s["phone"] = bool(re.search("phone|voice message", s["style"])
+                          or s["speaker"] != "JUAN" and "STUDIO" in s["scene"].upper())
+        s["style"] = HUSHED.sub("intimate, low chest voice", s["style"])
+        s["style"] = re.sub(r"\bsoft(ly)?\b", "gentle, warm, normal speaking volume", s["style"])
+        s["style"] = re.sub(r"narrating", "narrating a story to the listener, engaging, full voice", s["style"])
+        nxt = segs[i + 1].get("before", []) if i + 1 < len(segs) else []
+        if any(re.match(r"They laugh|.*\bchuckles", c) for c in nxt):
+            s["text"] += " <laugh>"
+    for s in segs:  # the person who is not JUAN is on the line in the phone scenes
+        if re.search("RESTAURANT|VIDEO CALL|APARTMENT - NIGHT|ANG TAWAG", s["scene"].upper()) and s["speaker"] == "THEA":
+            s["phone"] = True
+    groups = packs(segs)
+    print(f"{len(segs)} lines, {len(groups)} requests")
+    if a.plan:
+        for g in groups:
+            print([f"{segs[i]['speaker']}|{segs[i]['style']}|{segs[i]['text'][:40]}" for i in g])
+        return
+
+
+
+    def take(ids):
+        turns = [{"speaker": segs[i]["speaker"], "voice": plan["cast"][segs[i]["speaker"]],
+                  "style": segs[i]["style"], "text": segs[i]["text"]} for i in ids]
+        pcm = A.record(turns)
+        x = np.frombuffer(pcm, "<i2") / 32768
+        hz = pitches(x)
+        high, low = np.cumsum(hz > 165), np.cumsum((hz > 0) & (hz < 140))
+
+        def misfit(turn, b, e):  # a man's pitch on a woman's line, or the reverse
+            b, e = b // 480, min(e // 480, len(hz) - 1)
+            up, down = high[e] - high[b], low[e] - low[b]
+            wrong = down if turn["voice"] in WOMEN else up if turn["voice"] not in WOMEN else 0
+            return .9 * wrong / max(up + down, 1)
+
+        spans = None
+        if a.check or len({t["voice"] in WOMEN for t in turns}) == 1:  # pitch cannot tell them apart
+            spans = split_by_words(pcm, turns, listeners)
+        spans = spans or A.split_turns(pcm, turns, misfit)
+        if not spans:
+            raise A.AgentError("Could not separate the lines of a take; record it again.")
+        pad = int(.03 * R)
+        return [(i, x[max(0, b - pad):e + pad]) for i, (b, e) in zip(ids, spans)]
+
+    try:
+        with ThreadPoolExecutor(3) as pool, ThreadPoolExecutor(6) as listeners:
+            raw = dict(c for t in pool.map(take, groups) for c in t)
+            if a.check:
+                def heard(i):
+                    want = "".join(A.words(segs[i]["text"]))
+                    text = A.transcribe((raw[i] * 32767).astype("<i2").tobytes())
+                    return i, difflib.SequenceMatcher(None, want, "".join(A.words(text)), False).ratio(), text
+                try:
+                    for i, score, text in pool.map(heard, range(len(segs))):
+                        if score < .75:
+                            print(f"check {i} {segs[i]['speaker']} {score:.0%}: {segs[i]['text']!r} heard as {text!r}")
+                except A.AgentError as e:  # out of transcription quota: the film is still fine
+                    print(f"warning: checking stopped early ({str(e)[:120]})")
+    except A.AgentError as e:
+        sys.exit(f"error: {e}")
+    for i, s in enumerate(segs):
+        if whispered(raw[i]):
+            print(f"note: line {i} sounds whispered: {s['speaker']}: {s['text'][:60]}")
+    clips = [fade(level(raw[i], segs[i]["raw_style"]), .008, .02) for i in range(len(segs))]
+    mix, marks = assemble(segs, clips)
+    pcm = (np.clip(mix, -1, 1) * 32767).astype("<i2").tobytes()
+    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", "-", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "44100",
+                    "-b:a", "192k", a.out], input=A.wav(pcm), check=True)
+    for t, name in marks:
+        print(f"{int(t // 60)}:{t % 60:04.1f}  {name}")
+    print(f"{a.out}  ({len(mix) / R:.0f}s)")
+
+
+if __name__ == "__main__":
+    main()
