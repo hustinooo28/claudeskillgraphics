@@ -247,6 +247,11 @@ def line_times(pcm, turns):
     return times
 
 
+# The transcriber sometimes writes a short Tagalog word in another alphabet.
+SCRIPTS = {"हिंदी": "hindi", "पा": "pa", "아이돌": "idol", "מוקדמה אני דול": "huwag naman idol", "はい": "hi",
+           "이사": "isa", "사": "sa", "de la loi": "dalawa", "de loi": "dalawa", "안녕": "ano"}
+
+
 def split_by_words(pcm, turns):
     """Find each line by what is said: transcribe every phrase, then match phrases to the script."""
     x = np.frombuffer(pcm, "<i2").astype(np.int32)
@@ -256,8 +261,15 @@ def split_by_words(pcm, turns):
     cut = np.flatnonzero(np.diff(on) > 14)  # silences over 0.14 s
     phrases = [(b * 240, (e + 1) * 240) for b, e in zip(np.r_[on[0], on[cut + 1]], np.r_[on[cut], on[-1]]) if e - b > 5]
     pad = np.zeros(2400, "<i2").tobytes()
-    said = ["".join(A.words(t)) for t in A.transcribe_many(
-        [pad + pcm[b * 2:e * 2] + pad for b, e in phrases])]
+    clips = [pad + pcm[b * 2:e * 2] + pad for b, e in phrases]
+    try:
+        with ThreadPoolExecutor(6) as pool:
+            said = list(pool.map(A.transcribe, clips))
+    except A.AgentError:  # out of quota: many clips per request, less exact
+        said = A.transcribe_many(clips)
+    for heard, plain in SCRIPTS.items():
+        said = [t.replace(heard, plain) for t in said]
+    said = ["".join(A.words(t)) for t in said]
     want = ["".join(A.words(t["text"])) for t in turns]
     script, heard = "".join(want), "".join(said)
     if len(heard) < .6 * len(script):
@@ -281,23 +293,45 @@ def split_by_words(pcm, turns):
             j -= 1
     ends = np.cumsum([len(t) for t in said])  # characters heard by the end of each phrase
     energy = np.convolve(np.abs(x).astype(float), np.ones(960) / 960, "same")
-    edges, at = [phrases[0][0]], 0
+    # Each line change can fall on a silence or inside a phrase. Choose them all together, so
+    # that every line also gets a believable length.
+    options, at = [[(0.0, phrases[0][0], phrases[0][0])]], 0
     for n, line in enumerate(want[:-1]):
         at += len(line)
         c = place[at]
-        if not line or not want[n + 1]:  # a line that is only a sound, e.g. a laugh
-            return None
-        k = int(np.argmin(np.abs(ends[:-1] - c))) if len(ends) > 1 else 0
-        if len(ends) > 1 and abs(ends[k] - c) <= 2:  # the change falls on a silence
-            edges += [phrases[k][1], phrases[k + 1][0]]
-            continue
+        near = [(.6 * abs(int(ends[k]) - c), phrases[k][1], phrases[k + 1][0])
+                for k in range(len(phrases) - 1) if abs(int(ends[k]) - c) <= 9]
         k = min(int(np.searchsorted(ends, c)), len(phrases) - 1)
         b, e = phrases[k]
         mid = b + (e - b) * (c - (ends[k] - len(said[k]))) / max(len(said[k]), 1)
         lo, hi = int(max(b, mid - .3 * R)), int(min(e, mid + .3 * R))
-        cut_at = lo + int(np.argmin(energy[lo:hi])) if hi > lo else int(mid)
-        edges += [cut_at, cut_at]
-    edges.append(phrases[-1][1])
+        if hi > lo:
+            q = lo + int(np.argmin(energy[lo:hi]))
+            near.append((2.5, q, q))
+        options.append(near)
+    options.append([(0.0, phrases[-1][1], phrases[-1][1])])
+    total, back = [[0.0]], []
+    for n, line in enumerate(want):
+        row, link = [], []
+        for price, stop, _ in options[n + 1]:
+            ranked = []
+            for m, (_, _, start) in enumerate(options[n]):
+                length = (stop - start) / R
+                least = .16 + .035 * len(line)
+                ranked.append((total[-1][m] + price + (0 if length >= least else 1e3 if length <= .1
+                                                       else 25 * (least - length)), m))
+            got = min(ranked, default=(1e9, 0))
+            row.append(got[0])
+            link.append(got[1])
+        total.append(row)
+        back.append(link)
+    if not total[-1] or total[-1][0] >= 1e3:
+        return None
+    edges, m = [], 0
+    for n in range(len(want), 0, -1):
+        prev = back[n - 1][m]
+        edges[:0] = [options[n - 1][prev][2], options[n][m][1]]
+        m = prev
     spans = [(int(b), int(e)) for b, e in zip(edges[::2], edges[1::2])]
     at = 0
     for t, line, (b, e) in zip(turns, want, spans):
@@ -392,7 +426,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("script")
     ap.add_argument("--cast", action="append", default=[], metavar="NAME=VOICE")
-    ap.add_argument("--pitch", action="append", default=[], metavar="NAME=RATIO", help="lift a voice, e.g. JUAN=1.12")
+    ap.add_argument("--pitch", action="append", default=[], metavar="NAME=RATIO", help="lift a voice, e.g. JUAN=1.12; "
+                    "NAME:NARRATION=1.2 sets their narration apart")
+    ap.add_argument("--lead", metavar="NAME: LINE", help="unused line another character says before the narration; "
+                    "helps when the speech model refuses a long solo recording")
+    ap.add_argument("--redo", action="append", default=[], metavar="6,12,40", help="retake these lines of one character "
+                    "alone, e.g. when the model read them in the wrong voice")
     ap.add_argument("--check", action="store_true", help="cut every line by transcribing it, and report doubtful ones (slower)")
     ap.add_argument("--pack", type=int, default=600, help="most characters per request; higher saves quota")
     ap.add_argument("--plan", action="store_true", help="show the recording plan without recording")
@@ -428,6 +467,10 @@ def main():
     def take(ids):
         turns = [{"speaker": segs[i]["speaker"], "voice": plan["cast"][segs[i]["speaker"]],
                   "style": segs[i]["style"], "text": segs[i]["text"]} for i in ids]
+        lead = bool(a.lead and TOLD.search(segs[ids[0]]["raw_style"]))
+        if lead:
+            who, line = a.lead.split(":", 1)
+            turns.insert(0, {"speaker": who, "voice": plan["cast"][who], "style": "casual", "text": line.strip()})
         pcm = A.record(turns)
         x = np.frombuffer(pcm, "<i2") / 32768
         hz = pitches(x)
@@ -454,11 +497,12 @@ def main():
         pad = int(.03 * R)
         lo = [0] + [e for _, e in spans[:-1]]
         hi = [b for b, _ in spans[1:]] + [len(x)]
-        return [(i, x[max(p, b - pad):min(q, e + pad)]) for i, (b, e), p, q in zip(ids, spans, lo, hi)]
+        return [(i, x[max(p, b - pad):min(q, e + pad)]) for i, (b, e), p, q in list(zip([None] * lead + ids, spans, lo, hi))[lead:]]
 
     try:
         with ThreadPoolExecutor(3) as pool:
-            raw = dict(c for t in pool.map(take, groups) for c in t)
+            redo = [[int(n) for n in r.split(",")] for r in a.redo]
+            raw = dict(c for t in pool.map(take, groups + redo) for c in t)
     except A.AgentError as e:
         sys.exit(f"error: {e}")
     for i, s in enumerate(segs):
@@ -466,8 +510,11 @@ def main():
             print(f"note: line {i} sounds whispered: {s['speaker']}: {s['text'][:60]}")
     ratios = {k: float(v) for k, v in (p.split("=", 1) for p in a.pitch)}
     for i, s in enumerate(segs):
-        if s["speaker"] in ratios:
-            raw[i] = lift(raw[i], ratios[s["speaker"]])
+        hz = pitches(raw[i])
+        told = f"{s['speaker']}:NARRATION"
+        ratio = ratios.get(told if TOLD.search(s["raw_style"]) and told in ratios else s["speaker"])
+        if ratio and (not (hz > 0).any() or np.median(hz[hz > 0]) < 150):  # leave raised voices alone
+            raw[i] = lift(raw[i], ratio)
     clips = [fade(level(raw[i], segs[i]["raw_style"]), .008, .02) for i in range(len(segs))]
     mix, marks = assemble(segs, clips)
     pcm = (np.clip(mix, -1, 1) * 32767).astype("<i2").tobytes()
